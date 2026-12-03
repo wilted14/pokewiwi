@@ -72,7 +72,7 @@ function makeWild(isl, spec, pos, legend) {
   const shiny = rand() < CFG.shinyChance, alpha = !legend && rand() < CFG.alphaChance;
   const sizeClass = legend ? 'normal' : alpha ? (rand() < 0.5 ? 'grand' : 'geant') : rollSize();
   const level = spec.lv ? Math.round(lerp(spec.lv[0], spec.lv[1], rand())) + (alpha ? 3 : 0) : legend ? isl.levels[1] + 5 : Math.min(100, Math.round(lerp(isl.levels[0], isl.levels[1], rand())) + (alpha ? 12 : 0));
-  const hReal = legend ? (BIG_LEGENDS[spec.dex] || SIZE.L) * 0.8 : monHeight(spec.dex) * SIZES[sizeClass].scale * (alpha ? 1.15 : 1) * (0.98 + rand() * 0.04);
+  const hReal = legend ? monHeight(spec.dex) : monHeight(spec.dex) * SIZES[sizeClass].scale * (alpha ? 1.15 : 1) * (0.98 + rand() * 0.04);
   const size = hReal / 0.8;   // estimation, corrigée dès que la silhouette de l'image est connue
   const tex = monTexture(spec.dex, shiny);
   const sprite = new THREE.Sprite(inkSprite(new THREE.SpriteMaterial({ map: tex, transparent: true, alphaTest: 0.08 })));
@@ -242,14 +242,23 @@ export function updateWilds(dt, trainerPos, ctx = null) {
     w.pos.y = ground;
     const t = G.time + w.phase;
     const moving = w.state === 'walk' || w.state === 'flee' || w.state === 'charge' || (w.state === 'follow' && w.dist > 3.6);
-    const hop = moving && !w.fly && !w.swim ? Math.abs(Math.sin(t * (w.state === 'walk' || w.state === 'follow' ? 8 : 13))) * (w.state === 'alert' ? 0 : 0.5) : w.state === 'alert' ? Math.max(0, Math.sin(Math.min(1, (w.alert0 - w.timer) / w.alert0) * Math.PI)) * 0.6 : 0;
+    // pas sautillés : les petits bondissent, les gros avancent lourdement ; écrasés à l'atterrissage, étirés en l'air
+    const hr = w.hReal || w.size * 0.8, amp = hr > 6 ? 0.12 : Math.min(0.55, 0.18 + hr * 0.12);
+    const ph = t * (w.state === 'walk' || w.state === 'follow' ? (hr > 6 ? 4.5 : 8) : 13);
+    const walking = moving && !w.fly && !w.swim;
+    const hop = walking ? Math.abs(Math.sin(ph)) * amp : w.state === 'alert' ? Math.max(0, Math.sin(Math.min(1, (w.alert0 - w.timer) / w.alert0) * Math.PI)) * 0.6 : 0;
+    const stretch = walking ? 1 - 0.1 * Math.cos(2 * ph) : 1;
+    // demi-tour en douceur (l'image pivote au lieu de se retourner d'un coup) et dandinement en marchant
+    w.fs = w.fs == null ? w.facing : w.fs + (w.facing - w.fs) * Math.min(1, dt * 9);
+    const lean = walking ? Math.sin(ph) * 0.07 * (hr > 6 ? 0.5 : 1) : w.fly ? Math.sin(t * 1.6) * 0.05 : 0;
+    w.sprite.material.rotation += (lean - w.sprite.material.rotation) * Math.min(1, dt * 12);
     // taille réelle : la silhouette visible mesure hReal, quel que soit le cadrage de l'image
     const box = w.tex && w.tex.userData.box;
     if (box && !w.boxed) { w.boxed = true; const fh = Math.max(0.2, box.bottom - box.top); w.size = (w.hReal || w.size * 0.8) / fh; w.feet = box.bottom; w.wide = box.right - box.left; }
     const hover = w.fly ? 1.6 + Math.sin(t * 1.6) * 0.5 : w.swim ? Math.sin(t * 2) * 0.15 - (w.hReal || w.size) * 0.15 : 0;
-    const breathe = 1 + Math.sin(t * 2.4) * 0.03;
-    const s = w.size * (w.shrink ?? 1);
-    w.sprite.scale.set(s * w.facing / breathe, s * breathe, 1);
+    const breathe = (1 + Math.sin(t * 2.4) * 0.03) * stretch;
+    const s = w.size * (w.shrink ?? 1), fsx = Math.sign(w.fs || 1) * Math.max(0.08, Math.abs(w.fs));
+    w.sprite.scale.set(s * fsx / Math.sqrt(breathe), s * breathe, 1);
     w.sprite.position.set(w.pos.x, w.pos.y + s * breathe * ((w.feet ?? 0.96) - 0.5) + hop + hover, w.pos.z);
     w.sprite.material.opacity = w.fadeIn * (w.fade ?? 1);
     w.sprite.material.color.setScalar(w.flash ? 1 + w.flash * 1.2 : 1);

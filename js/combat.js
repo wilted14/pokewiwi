@@ -1120,14 +1120,13 @@ export class Battle {
 const idxOf = (m, id) => m.moves.findIndex(x => x.id === id);
 
 /** Taille d'affichage d'un Pokémon d'après sa vraie taille (un dresseur ≈ 1,6 m ≈ 2,9 unités) */
-/** hauteur visible réaliste d'un Pokémon, en unités du monde (le dresseur mesure 1,60 m = 2,9 unités).
- *  Les extrêmes sont adoucis : au moins 40 cm, et au-delà de 3 m la taille augmente moins vite. */
+/** hauteur visible d'un Pokémon, en unités du monde, d'après sa VRAIE taille du Pokédex (le dresseur mesure 1,60 m = 2,9 unités).
+ *  Pikachu 0,4 m, Dracaufeu 1,7 m, Onix 8,8 m… Seuls les géants extrêmes (Wailord 14,5 m) sont un peu réduits pour tenir à l'écran. */
 export const UNIT_PER_M = 2.9 / 1.6;
 export function monHeight(dex) {
   const sp = DEX[dex]; let m = sp && sp.h ? sp.h : 0.8;
-  // un peu plus grands que nature (surtout les petits, pour dépasser des hautes herbes), l'ordre des tailles est conservé
-  m = 0.55 + m * 0.85;
-  if (m > 3) m = 3 + (m - 3) * 0.45;
+  m = Math.max(0.25, m);
+  if (m > 9) m = 9 + (m - 9) * 0.55;
   return m * UNIT_PER_M;
 }
 export function monSize(dex) {

@@ -152,11 +152,71 @@ function silhouette(img) {
     return { top: t / N, bottom: (b + 1) / N, left: l / N, right: (r + 1) / N };
   } catch (e) { return null; }
 }
-export function urlTexture(url, fallback) {
-  const key = url + '|' + (fallback || '');
+/* ---------- RELIEF : l'image plate d'un Pokémon devient une petite figurine éclairée ----------
+   À partir de la silhouette (canal alpha) on calcule une carte de hauteur bombée (distance au bord),
+   enrichie par les détails du dessin ; on en tire des normales, puis on éclaire (lumière en haut à gauche,
+   reflet brillant, bords dans l'ombre) et on ajoute une tranche sombre dessous : l'épaisseur. */
+export function reliefImage(img) {
+  try {
+    const W0 = img.naturalWidth || img.width, H0 = img.naturalHeight || img.height;
+    const N = Math.min(512, Math.max(W0, H0)); if (!N) return img;
+    const c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d', { willReadFrequently: true });
+    g.drawImage(img, 0, 0, N, N);
+    const id = g.getImageData(0, 0, N, N), d = id.data, n = N * N;
+    // 1) distance au bord (chanfrein 2 passes)
+    const D = new Float32Array(n), BIG = 1e6;
+    for (let i = 0; i < n; i++) D[i] = d[i * 4 + 3] > 110 ? BIG : 0;
+    const S2 = 1.4142;
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const i = y * N + x; if (!D[i]) continue; let v = D[i];
+      if (x > 0) v = Math.min(v, D[i - 1] + 1); else v = Math.min(v, 1);
+      if (y > 0) { v = Math.min(v, D[i - N] + 1); if (x > 0) v = Math.min(v, D[i - N - 1] + S2); if (x < N - 1) v = Math.min(v, D[i - N + 1] + S2); } else v = Math.min(v, 1);
+      D[i] = v;
+    }
+    for (let y = N - 1; y >= 0; y--) for (let x = N - 1; x >= 0; x--) {
+      const i = y * N + x; if (!D[i]) continue; let v = D[i];
+      if (x < N - 1) v = Math.min(v, D[i + 1] + 1); else v = Math.min(v, 1);
+      if (y < N - 1) { v = Math.min(v, D[i + N] + 1); if (x < N - 1) v = Math.min(v, D[i + N + 1] + S2); if (x > 0) v = Math.min(v, D[i + N - 1] + S2); } else v = Math.min(v, 1);
+      D[i] = v;
+    }
+    // 2) hauteur : dôme arrondi près du bord + relief léger du dessin (zones claires bombées, traits sombres creusés)
+    const R = Math.max(5, N * 0.075), Hm = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      if (!D[i]) continue; const t = Math.min(1, D[i] / R), dome = Math.sqrt(1 - (1 - t) * (1 - t));
+      const j = i * 4, lum = (d[j] * 0.3 + d[j + 1] * 0.59 + d[j + 2] * 0.11) / 255;
+      Hm[i] = dome * R * 0.85 + (lum - 0.5) * R * 0.12 * t;
+    }
+    const Hb = new Float32Array(n);   // lissage 3×3
+    for (let y = 1; y < N - 1; y++) for (let x = 1; x < N - 1; x++) { const i = y * N + x; Hb[i] = (Hm[i] * 4 + Hm[i - 1] + Hm[i + 1] + Hm[i - N] + Hm[i + N]) / 8; }
+    // 3) éclairage
+    let lx = -0.42, ly = -0.62, lz = 0.66; { const l = Math.hypot(lx, ly, lz); lx /= l; ly /= l; lz /= l; }
+    let hx = lx, hy = ly, hz = lz + 1; { const l = Math.hypot(hx, hy, hz); hx /= l; hy /= l; hz /= l; }
+    const out = g.createImageData(N, N), o = out.data, side = g.createImageData(N, N), sd = side.data;
+    for (let y = 1; y < N - 1; y++) for (let x = 1; x < N - 1; x++) {
+      const i = y * N + x, j = i * 4, a = d[j + 3]; if (!a) continue;
+      let nx = -(Hb[i + 1] - Hb[i - 1]) * 0.5, ny = -(Hb[i + N] - Hb[i - N]) * 0.5, nz = 1; const l = Math.hypot(nx, ny, nz); nx /= l; ny /= l; nz /= l;
+      const dif = nx * lx + ny * ly + nz * lz, shade = Math.min(1.32, Math.max(0.5, 0.5 + 0.75 * dif));
+      const sp = Math.pow(Math.max(0, nx * hx + ny * hy + nz * hz), 34) * 70 * (1 - nz * 0.6);
+      const ao = D[i] ? 0.86 + 0.14 * Math.min(1, D[i] / (R * 0.6)) : 0.86;   // bords un peu plus sombres
+      for (let k = 0; k < 3; k++) o[j + k] = Math.min(255, d[j + k] * shade * ao + sp);
+      o[j + 3] = a;
+      for (let k = 0; k < 3; k++) sd[j + k] = d[j + k] * 0.32 + 8; sd[j + 3] = a;
+    }
+    // 4) épaisseur : la tranche sombre décalée vers le bas, puis la face éclairée par-dessus
+    const sc = document.createElement('canvas'); sc.width = sc.height = N; sc.getContext('2d').putImageData(side, 0, 0);
+    const fc = document.createElement('canvas'); fc.width = fc.height = N; fc.getContext('2d').putImageData(out, 0, 0);
+    g.clearRect(0, 0, N, N);
+    const depth = Math.max(2, Math.round(N * 0.014));
+    for (let k = depth; k >= 1; k--) g.drawImage(sc, k * 0.35, k);
+    g.drawImage(fc, 0, 0);
+    return c;
+  } catch (e) { return img; }
+}
+export function urlTexture(url, fallback, relief = false) {
+  const key = url + '|' + (fallback || '') + (relief ? '|r' : '');
   if (texCache.has(key)) return texCache.get(key);
   const t = new THREE.Texture(); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = Math.min(16, maxAniso);
-  const tryLoad = (u, next) => texLoader.load(u, tx => { t.image = tx.image; t.needsUpdate = true; t.userData.loaded = true; t.userData.box = silhouette(tx.image); t.dispatchEvent({ type: 'loaded' }); }, undefined, () => { if (next) tryLoad(next); });
+  const tryLoad = (u, next) => texLoader.load(u, tx => { t.image = relief ? reliefImage(tx.image) : tx.image; t.needsUpdate = true; t.userData.loaded = true; t.userData.box = silhouette(t.image); t.dispatchEvent({ type: 'loaded' }); }, undefined, () => { if (next) tryLoad(next); });
   tryLoad(url, fallback);
   texCache.set(key, t); return t;
 }
@@ -164,7 +224,7 @@ export function urlTexture(url, fallback) {
 const SPR = 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/';
 export const monImg = (dex, shiny) => `${SPR}other/home/${shiny ? 'shiny/' : ''}${dex}.png`;
 export const monArt = (dex, shiny) => `${SPR}other/official-artwork/${shiny ? 'shiny/' : ''}${dex}.png`;
-export const monTexture = (dex, shiny) => urlTexture(monImg(dex, shiny), monArt(dex, shiny));
+export const monTexture = (dex, shiny) => urlTexture(monImg(dex, shiny), monArt(dex, shiny), true);
 
 /* Carte de normales tuilable pour l'océan (générée, aucun fichier externe) */
 function makeWaterNormals(N = 512) {

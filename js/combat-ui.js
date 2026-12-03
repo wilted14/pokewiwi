@@ -15,7 +15,7 @@ import { inkSprite } from './style.js';
 import { shake, hitStop } from './feel.js';
 import { wilds, animateThrow, captureDone, scheduleRespawn, sparkle, catchChance, fleeWild } from './wild.js';
 import { loadFrames, withFx, slug, typePills } from './hud-types.js';
-import { monSize, Battle, DEX, MOVES, TYPE_INFO, STATUS_NAME, calcStats, maxHp, ensureBattleData, expProgress, addExp, expYield, evolutionFor, evolve, evoText, typeEff, talentsOf, talentName, talentDesc, isHiddenTalent, setTalent, fixTalent } from './combat.js';
+import { monSize, monHeight, Battle, DEX, MOVES, TYPE_INFO, STATUS_NAME, calcStats, maxHp, ensureBattleData, expProgress, addExp, expYield, evolutionFor, evolve, evoText, typeEff, talentsOf, talentName, talentDesc, isHiddenTalent, setTalent, fixTalent } from './combat.js';
 
 let X = null;            // fonctions fournies par main.js
 export let S = null;     // combat en cours
@@ -75,6 +75,7 @@ export function initCombat(ctx) {
   <div class="b-foewrap" id="bFoe">
     <div class="b-pills"><span class="b-types" id="bFoeTypes"></span><span class="b-status" id="bFoeSt"></span><span class="b-tags" id="bFoeTags"></span></div>
     <div class="np" id="bFoePlate"><div class="np-cover"></div><span class="np-name" id="bFoeName"></span><span class="np-lv" id="bFoeLv"></span><b class="np-g" id="bFoeG"></b><span class="np-hpnum" id="bFoeHpNum"></span><span class="np-bar"><i id="bFoeHp"></i></span></div>
+    <div class="b-balls" id="bFoeBalls" title="Pokémon restants du dresseur"></div>
   </div>
   <div class="b-dock" id="bDock">
     <div class="b-top">
@@ -88,7 +89,7 @@ export function initCombat(ctx) {
     </div>
     <div class="b-main">
       <div class="b-me" id="bMe">
-        <div class="b-pills"><span class="b-types" id="bMeTypes"></span><span class="b-st-inline b-status" id="bMeSt"></span></div>
+        <div class="b-pills"><span class="b-types" id="bMeTypes"></span><span class="b-st-inline b-status" id="bMeSt"></span><span class="b-balls me" id="bMeBalls" title="Ton équipe"></span></div>
         <div class="np" id="bMePlate"><div class="np-cover"></div><span class="np-name" id="bMeName"></span><span class="np-lv" id="bMeLv"></span><b class="np-g" id="bMeG"></b><span class="np-hpnum" id="bMeHpNum"></span><span class="np-bar"><i id="bMeHp"></i></span></div>
         <div class="b-exp"><b>EXP</b><div class="b-bar exp"><i id="bMeExp"></i></div><span class="b-expnum" id="bMeExpNum"></span></div>
       </div>
@@ -129,13 +130,17 @@ const SIZE_BY_DEX = {};
 for (const isl of ISLANDS) for (const s of isl.spawns) SIZE_BY_DEX[s.dex] = { s: 2.2, m: 3.2, l: 4.8, L: 8 }[s.size] || 3;
 function stageOf(dex) { const sp = DEX[dex]; return sp && sp.from ? (DEX[sp.from] && DEX[sp.from].from ? 2 : 1) : 0; }
 const SIZE_SCALE = { mini: 0.88, normal: 1, grand: 1.12, geant: 1.25 };
+/** hauteur VISIBLE du Pokémon (vraie taille du Pokédex) ; l'image est ensuite agrandie selon son cadrage */
 function sizeOf(m) {
-  if (DEX[m.dex] && DEX[m.dex].h) return monSize(m.dex) * (SIZE_SCALE[m.sizeClass] || 1) * (m.alpha ? 1.2 : 1);
+  if (DEX[m.dex] && DEX[m.dex].h) return monHeight(m.dex) * (SIZE_SCALE[m.sizeClass] || 1) * (m.alpha ? 1.15 : 1);
   if (m.legend) return 5.5;
   if (SIZE_BY_DEX[m.dex]) return SIZE_BY_DEX[m.dex];
   let base = m.dex, st = 0; while (DEX[base] && DEX[base].from && !SIZE_BY_DEX[base]) { base = DEX[base].from; st++; }
   return (SIZE_BY_DEX[base] || 2.2) + st * 1.1;
 }
+/** cadrage de la silhouette dans l'image : agrandissement à appliquer et position des pieds */
+const frameK = tex => { const b = tex && tex.userData.box; return b ? 1 / Math.max(0.2, b.bottom - b.top) : 1.25; };
+const feetOf = tex => { const b = tex && tex.userData.box; return b ? b.bottom : 0.96; };
 function flippedTex(dex, shiny) {
   const base = monTexture(dex, shiny), t = new THREE.Texture(); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.repeat.x = -1; t.offset.x = 1;
   const set = () => { t.image = base.image; t.needsUpdate = true; };
@@ -170,9 +175,12 @@ export function updateBattle(dt) {
   if (tr && S.cmd > 0) { S.cmd = Math.max(0, S.cmd - dt); const k2 = Math.sin(Math.PI * (1 - S.cmd / 0.8)); tr.armR.rotation.x = -1.9 * k2; tr.armR.rotation.z = -0.25 * k2; }
   if (tr && S.cheer > 0) { S.cheer = Math.max(0, S.cheer - dt); const k3 = Math.min(1, S.cheer * 3) * (0.85 + Math.sin(G.time * 14) * 0.15); tr.armR.rotation.x = tr.armL.rotation.x = -2.7 * k3; }
   if (!S.own) return;
-  const o = S.own, bob = o.alive ? Math.sin(G.time * 3) * 0.04 : 0;
-  o.sprite.position.set(o.pos.x + o.off.x, o.pos.y + o.off.y + bob * o.size, o.pos.z + o.off.z);
-  o.sprite.scale.set(o.size * o.k, o.size * o.k * o.ky, 1);
+  const o = S.own;
+  o.size = o.hReal * frameK(o.texN);
+  // respiration (s'étire en hauteur, s'affine en largeur) et petit rebond, pieds toujours au sol
+  const br = o.alive ? Math.sin(G.time * 2.6) * 0.035 : 0, sq = 1 + br;
+  o.sprite.position.set(o.pos.x + o.off.x, o.pos.y + o.off.y - (1 - feetOf(o.texN)) * o.size * o.k * o.ky * sq, o.pos.z + o.off.z);
+  o.sprite.scale.set(o.size * o.k / Math.sqrt(sq), o.size * o.k * o.ky * sq, 1);
   o.shadow.position.set(o.pos.x, o.pos.y + 0.06, o.pos.z); o.shadow.scale.setScalar(o.size * 0.5 * o.k);
 }
 /** Les panneaux suivent les Pokémon à l'écran : l'adversaire au-dessus de lui, la barre d'actions sous ton Pokémon */
@@ -200,7 +208,7 @@ function computeLayout() {
   const p = S.p, w = S.w, t = p.tpos;
   const dx = w.pos.x - t.x, dz = w.pos.z - t.z, d = Math.hypot(dx, dz) || 1, ux = dx / d, uz = dz / d, rx = -uz, rz = ux;
   // ton Pokémon face au sauvage, un peu sur la gauche ; caméra derrière lui (comme dans les jeux)
-  const D = 6 + w.size * 0.55, Wp = w.pos;
+  const D = 4.8 + w.size * 0.6, Wp = w.pos;
   const own = inRoom(new THREE.Vector3(Wp.x - ux * D - rx * LAY.side, 0, Wp.z - uz * D - rz * LAY.side)); own.y = Math.max(terrainHeightAt(own.x, own.z), w.swim ? 0.2 : -0.5);
   const cam = new THREE.Vector3(own.x - ux * LAY.back + rx * LAY.camSide, 0, own.z - uz * LAY.back + rz * LAY.camSide);
   cam.y = Math.max(terrainHeightAt(cam.x, cam.z) + 1.2, own.y + LAY.up + w.size * 0.12);
@@ -305,13 +313,14 @@ export const LAY = { side: 3.2, back: 7.2, camSide: 0.6, up: 2.5, mid: 0.5, look
 let shadowMat = null;
 function spawnOwn(m) {
   removeOwn();
-  const size = sizeOf(m) * 0.72;
-  const texN = monTexture(m.dex, m.shiny), texF = flippedTex(m.dex, m.shiny);
+  const hReal = sizeOf(m);
+  const texN = monTexture(m.dex, m.shiny), texF = flippedTex(m.dex, m.shiny), size = hReal * frameK(texN);
+  if (S.orbit0) { const back = Math.max(0, hReal - 2.6) * 1.15; if (S.dist0 == null) S.dist0 = S.orbit0.dist; S.orbit0.dist = S.dist0 + back; S.orbitT.dist = Math.max(S.orbitT.dist, S.orbit0.dist); }
   const sprite = new THREE.Sprite(inkSprite(new THREE.SpriteMaterial({ map: texF, transparent: true, alphaTest: 0.08 })));
   sprite.center.set(0.5, 0); sprite.renderOrder = 4; scene.add(sprite);
   if (!shadowMat) { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 2, 32, 32, 30); gr.addColorStop(0, 'rgba(0,0,0,.5)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); shadowMat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false }); }
   const shadow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), shadowMat); scene.add(shadow);
-  S.own = { sprite, shadow, size, pos: S.layout.own.clone(), off: new THREE.Vector3(), k: 0, ky: 1, alive: true, m, texN, texF };
+  S.own = { sprite, shadow, size, hReal, pos: S.layout.own.clone(), off: new THREE.Vector3(), k: 0, ky: 1, alive: true, m, texN, texF };
 }
 function removeOwn() { if (S && S.own) { scene.remove(S.own.sprite, S.own.shadow); S.own.texF.dispose(); S.own.sprite.material.dispose(); S.own.shadow.geometry.dispose(); S.own = null; } }
 function centerOf(side) { return side === 0 ? (S.own ? S.own.sprite.position.clone().add(new THREE.Vector3(0, S.own.size * 0.45, 0)) : S.layout.own.clone()) : S.w.sprite.position.clone(); }
@@ -377,6 +386,14 @@ function renderPanels() {
   if (S.w.shiny) tg.appendChild(el('span', 'bt shiny', '✨')); if (S.w.alpha) tg.appendChild(el('span', 'bt alpha', 'α')); if (S.w.legend) tg.appendChild(el('span', 'bt legend', '★'));
   if (foe.ace) tg.appendChild(el('span', 'bt ace', '★ AS'));
   if (S.p.dexCaught.has(foe.dex)) tg.appendChild(el('span', 'bt caught', '●'));
+  // Poké Balls de l'équipe : pleines = encore debout, grises = K.O., creuses = place vide (comme dans les jeux)
+  const balls = (id, side) => {
+    const box = $(id), sd = S.B && S.B.sides[side], show = !!sd && !(side === 1 && sd.wild);
+    box.classList.toggle('hidden', !show); if (!show) return;
+    const n = sd.mons.length, alive = sd.mons.filter(m => m.hp > 0).length;
+    box.innerHTML = Array.from({ length: Math.max(6, n) }, (_, i) => { const m = sd.mons[i]; return '<i class="bb ' + (!m ? 'vide' : m.hp > 0 ? (m.status ? 'st' : 'ok') : 'ko') + '"></i>'; }).join('') + (side === 1 ? '<b>' + alive + ' / ' + n + '</b>' : '');
+  };
+  balls('bFoeBalls', 1); balls('bMeBalls', 0);
   const me = S.B ? S.B.act(0) : null;
   $('bMe').classList.toggle('hidden', !me);
   if (me) {
@@ -497,21 +514,22 @@ function finalChance(ball, owned) {
 export function isBattling() { return !!S; }
 /* ---------- Pokémon d'un dresseur : un « faux sauvage » affiché le temps du combat ---------- */
 function fakeWild(m, pos, isl) {
-  const size = (m.ace ? Math.min(12, sizeOf(m) * 1.35) : sizeOf(m));
+  const hReal = m.ace ? sizeOf(m) * 1.15 : sizeOf(m), size = hReal * 1.25;
   const sprite = new THREE.Sprite(inkSprite(new THREE.SpriteMaterial({ map: monTexture(m.dex, m.shiny), transparent: true, alphaTest: 0.08 }))); sprite.renderOrder = 4; scene.add(sprite);
   const shadow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false })); scene.add(shadow);
-  return { fake: true, isl, mon: { dex: m.dex, name: m.name, level: m.level, types: m.types, rarity: 'c' }, shiny: !!m.shiny, alpha: false, legend: false, size, sprite, shadow, pos: pos.clone(), home: pos.clone(), state: 'encounter', shrink: 0, flash: 0, swim: false, fly: false, gone: false };
+  return { fake: true, isl, mon: { dex: m.dex, name: m.name, level: m.level, types: m.types, rarity: 'c' }, shiny: !!m.shiny, alpha: false, legend: false, size, hReal, texN: monTexture(m.dex, m.shiny), sprite, shadow, pos: pos.clone(), home: pos.clone(), state: 'encounter', shrink: 0, flash: 0, swim: false, fly: false, gone: false };
 }
 function syncFake(w, dt) {
-  const s = w.size * (w.shrink ?? 1); w.sprite.scale.set(s, s, 1);
-  w.sprite.position.set(w.pos.x, w.pos.y + s * 0.5, w.pos.z);
+  if (w.hReal) w.size = w.hReal * frameK(w.texN);
+  const br = 1 + Math.sin(G.time * 2.6 + 1.3) * 0.035, s = w.size * (w.shrink ?? 1); w.sprite.scale.set(s / Math.sqrt(br), s * br, 1);
+  w.sprite.position.set(w.pos.x, w.pos.y + s * br * (feetOf(w.texN) - 0.5), w.pos.z);
   if (w.tint) w.sprite.material.color.set(w.tint).multiplyScalar(w.flash ? 1 + w.flash * 1.2 : 1); else w.sprite.material.color.setScalar(w.flash ? 1 + w.flash * 1.2 : 1);
   if (w.aura) { const k = 1 + Math.sin(G.time * 5) * 0.08; w.aura.scale.set(s * 1.9 * k, s * 1.9 * k, 1); w.aura.position.set(w.pos.x, w.pos.y + s * 0.5, w.pos.z); w.aura.material.opacity = (0.55 + Math.sin(G.time * 7) * 0.15) * (w.shrink ?? 1);
     w.ring2.position.set(w.pos.x, w.pos.y + 0.12, w.pos.z); w.ring2.scale.setScalar(s * 0.9 * (1 + Math.sin(G.time * 3) * 0.1)); w.ring2.rotation.z += dt * 1.5; }
   w.shadow.position.set(w.pos.x, w.pos.y + 0.06, w.pos.z); w.shadow.scale.setScalar(Math.max(0.01, w.size * 0.55 * (w.shrink ?? 1)));
 }
 function swapFake(w, m) {
-  w.mon = { dex: m.dex, name: m.name, level: m.level, types: m.types, rarity: 'c' }; w.size = (m.ace ? Math.min(12, sizeOf(m) * 1.35) : sizeOf(m)); w.tint = m.tint || null;
+  w.mon = { dex: m.dex, name: m.name, level: m.level, types: m.types, rarity: 'c' }; w.hReal = m.ace ? sizeOf(m) * 1.15 : sizeOf(m); w.texN = monTexture(m.dex, m.shiny); w.size = w.hReal * frameK(w.texN); w.tint = m.tint || null;
   w.sprite.material.map = monTexture(m.dex, m.shiny); w.sprite.material.needsUpdate = true;
   if (S.wTexF) S.wTexF.dispose(); S.wTexN = w.sprite.material.map; S.wTexF = flippedTex(m.dex, m.shiny);
 }
