@@ -1450,16 +1450,22 @@ function musicKey(p) {
   return p.island && p.island.biome === 'tropical' ? 'tropical' : 'ile';
 }
 let last = performance.now(), hudTimer = 0, mapTimer = 0, ambTimer = 0, popTimer = 0, lastW = -1, lastH = -1;
+/* L'écran titre (vidéo) recouvre tout : inutile de dessiner le monde 3D derrière à chaque image.
+   On le dessine 2 fois par seconde (les effets restent prêts) — la vidéo et les menus restent fluides même sur un petit PC. */
+let coverRT = 0, titleEl = null;
+const titleCovers = () => { titleEl = titleEl || $('titleScreen'); return !!titleEl && !titleEl.classList.contains('hidden') && !titleEl.classList.contains('gone'); };
 function loop(now) {
   requestAnimationFrame(loop);
   const dt = Math.min((now - last) / 1000, 0.05); last = now; G.time += dt; G.uTime.value = G.time;
   pollPad(dt);   // manette
   if (canvas.clientWidth !== lastW || canvas.clientHeight !== lastH) { lastW = canvas.clientWidth; lastH = canvas.clientHeight; if (lastW && lastH) onResize(); }
   if (!lastW || !lastH) return;
-  if (state === 'loading') { composer.render(); return; }
+  const covered = titleCovers(); if (covered) coverRT -= dt;
+  if (state === 'loading') { if (!covered || coverRT <= 0) { coverRT = 0.5; composer.render(); } return; }
   if (pendingRebuild && previewShip && editCfg) { pendingRebuild = false; buildShipParts(previewShip); if (previewTrainer) seatTrainer(previewTrainer, previewShip); }
   const p = state === 'play' ? cur() : null;
   if (p) {
+    if (OPT.qualityTip) { OPT.qualityTip = false; applyOptions(); setTimeout(() => toast('🎮 Graphismes en mode léger pour que ça tourne partout. PC puissant ? Monte-les dans Menu → Options → 💎 Qualité graphique.', 7000), 4000); }
     if (!uiBlocked()) { if (p.mode === 'boat') boatPhysics(p, dt); else footPhysics(p, dt); }
     else { if (p.mode === 'boat') p.speed *= 1 - dt; else footPhysics(p, dt); }
     updatePrompts(p);
@@ -1512,6 +1518,8 @@ function loop(now) {
     else if (p.mode === 'boat') { const k = Math.min(1, Math.abs(p.speed) / 40); Sound.amb(0.2 + 0.22 * k, 0.04 + 0.1 * k); }
     else Sound.amb(p.island.port ? 0.12 : 0.08, p.island.biome === 'glace' ? 0.1 : 0.03);
   }
+  if (covered && coverRT > 0) return;   // écran titre : le monde est caché par la vidéo
+  coverRT = 0.5;
   skipHiddenMatrices([REGION.group]);   // performance : on ne recalcule pas ce qui est caché
   composer.render();
 }
@@ -1744,8 +1752,11 @@ function openTrainerCard() {
 
 /* ---------- options ---------- */
 const OPT_KEY = 'pokewiwi-options';
-const OPT = Object.assign({ music: 70, sfx: 90, text: 1, cam: 1, shake: 1, quality: 'ultra', village: 'nouveau' }, (() => { try { return JSON.parse(localStorage.getItem(OPT_KEY) || '{}'); } catch { return {}; } })());
-setVillageStyle(OPT.village); setQuality(OPT.quality);   // la qualité choisie (Ultra par défaut) s'applique dès le lancement
+const OPT = Object.assign({ music: 70, sfx: 90, text: 1, cam: 1, shake: 1, quality: 'basse', village: 'nouveau' }, (() => { try { return JSON.parse(localStorage.getItem(OPT_KEY) || '{}'); } catch { return {}; } })());
+// v2 : le jeu s'ouvre en graphismes « Basse » (léger pour tous les PC). Les anciennes options enregistraient « Ultra » d'office :
+// on repasse en Basse une fois ; ensuite, le choix fait dans Menu → Options est gardé.
+if ((OPT.qv || 1) < 2) { OPT.quality = 'basse'; OPT.qv = 2; OPT.qualityTip = true; }
+setVillageStyle(OPT.village); setQuality(OPT.quality);   // la qualité choisie (Basse par défaut) s'applique dès le lancement
 function applyOptions() {
   Sound.musicVol = 0.42 * OPT.music / 70; if (Sound.musicBus) Sound.musicBus.gain.value = Sound.musicVol;
   if (Sound.sfxBus) Sound.sfxBus.gain.value = 0.9 * OPT.sfx / 90; DLG.speed = OPT.text; FEEL.strength = OPT.shake;
@@ -1760,7 +1771,7 @@ function openOptions() {
   choice('💬 Vitesse du texte', 'text', [[0.5, 'Lente'], [1, 'Normale'], [2.2, 'Rapide']]);
   slider('🖱️ Sensibilité de la caméra', 'cam', 0.4, 2, 0.1, v => '×' + (+v).toFixed(1));
   choice('📳 Secousses de l’écran', 'shake', [[1, 'Normales'], [0.5, 'Douces'], [0, 'Aucune']], v => { FEEL.strength = v; });
-  choice('💎 Qualité graphique', 'quality', [['ultra', 'Ultra'], ['haute', 'Haute'], ['normale', 'Normale']], v => setQuality(v));
+  choice('💎 Qualité graphique', 'quality', [['basse', 'Basse'], ['normale', 'Normale'], ['haute', 'Haute'], ['ultra', 'Ultra']], v => { OPT.qualityTip = false; setQuality(v); });
   choice('🏡 Style des villes (essai : Bourg-Pépère, Galetville, Port-Brume, Mont-Éclair, Castelmijot)', 'village', [['nouveau', 'Nouveau'], ['ancien', 'Ancien']], v => setVillageStyle(v));
   openModal('optModal');
 }

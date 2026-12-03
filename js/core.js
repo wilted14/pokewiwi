@@ -303,12 +303,13 @@ export function skipHiddenMatrices(groups) {
 export function setQuality(q) {
   G.quality = q;
   // Ultra : on calcule l'image plus grande que l'écran puis on la réduit (bords bien lisses)
-  const dpr = window.devicePixelRatio || 1, pr = q === 'ultra' ? Math.min(dpr * 1.5, 2.25) : Math.min(dpr, q === 'haute' ? 1.5 : 1);
+  // Basse : image calculée un peu plus petite que l'écran, sans lissage ni halo, ombres légères (PC portables, petites cartes graphiques)
+  const dpr = window.devicePixelRatio || 1, pr = q === 'ultra' ? Math.min(dpr * 1.5, 2.25) : q === 'basse' ? Math.min(dpr, 1) * 0.8 : Math.min(dpr, q === 'haute' ? 1.5 : 1);
   renderer.setPixelRatio(pr); composer.setPixelRatio(pr);
-  const ns = q === 'normale' ? 2 : q === 'haute' ? 4 : 8; if (rt.samples !== ns) { rt.samples = ns; rt.dispose(); composer.renderTarget1.samples = composer.renderTarget2.samples = ns; composer.renderTarget1.dispose(); composer.renderTarget2.dispose(); }
-  sun.shadow.mapSize.set(q === 'normale' ? 2048 : 4096, q === 'normale' ? 2048 : 4096);
+  const ns = q === 'basse' ? 0 : q === 'normale' ? 2 : q === 'haute' ? 4 : 8; if (rt.samples !== ns) { rt.samples = ns; rt.dispose(); composer.renderTarget1.samples = composer.renderTarget2.samples = ns; composer.renderTarget1.dispose(); composer.renderTarget2.dispose(); }
+  const sm = q === 'basse' ? 1024 : q === 'normale' ? 2048 : 4096; sun.shadow.mapSize.set(sm, sm);
   if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
-  bloom.enabled = q !== 'normale';
+  bloom.enabled = q !== 'normale' && q !== 'basse';
   onResize();
 }
 export function onResize() {
