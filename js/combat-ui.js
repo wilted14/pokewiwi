@@ -885,6 +885,48 @@ export function askLearn(m, id) {
     ask(); box.classList.remove('hidden'); X.Sound.blip();
   });
 }
+/** capacités que ce Pokémon a déjà pu apprendre (niveau ≤ le sien) et qu'il ne connaît plus */
+export function relearnable(m) {
+  const sp = DEX[m.dex]; if (!sp) return [];
+  const ids = []; for (const [l, id] of sp.learn) if (l <= m.level && MOVES[id] && !ids.includes(id) && !m.moves.some(x => x.id === id)) ids.push(id);
+  return ids;
+}
+/** Maîtresse des Capacités : on choisit un Pokémon de l'équipe, puis la capacité à réapprendre */
+export function openRelearn() {
+  return new Promise(resolve => {
+    const p = X.cur(); prepPlayer(p); const team = teamOf(p);
+    const box = $('learnBox'), card = $('learnCard');
+    const close = () => { box.classList.add('hidden'); X.saveGame(); resolve(); };
+    const pickMon = () => {
+      card.innerHTML = '';
+      card.append(el('div', 'lm-kicker', '📖 Maîtresse des Capacités'), el('p', 'lm-q', 'Quel Pokémon doit se souvenir d’une capacité ?'));
+      const list = el('div', 'rl-mons');
+      if (!team.length) list.appendChild(el('p', 'lm-sub', 'Tu n’as aucun Pokémon dans ton équipe.'));
+      for (const m of team) {
+        const n = relearnable(m).length, b = el('button', 'rl-mon' + (n ? '' : ' off'));
+        b.append(artImg(m, 'rl-art'), el('b', '', UP(m.name)), el('small', '', `Niv. ${m.level} · ${n ? n + (n > 1 ? ' capacités' : ' capacité') : 'rien à réapprendre'}`));
+        if (n) b.addEventListener('click', () => { X.Sound.blip(); pickMove(m); }); else b.disabled = true;
+        list.appendChild(b);
+      }
+      card.appendChild(list);
+      const q = el('button', 'btn btn-big', 'Au revoir !'); q.addEventListener('click', close); card.appendChild(q);
+    };
+    const pickMove = m => {
+      card.innerHTML = '';
+      card.append(artImg(m), el('div', 'lm-kicker', `${UP(m.name)} · Niv. ${m.level}`), el('p', 'lm-q', 'Quelle capacité doit-il réapprendre ?'));
+      const cur = el('p', 'lm-sub', 'Il connaît : ' + m.moves.map(x => MOVES[x.id] ? UP(MOVES[x.id].name) : x.id).join(' · ')); card.appendChild(cur);
+      const list = el('div', 'lm-list rl-moves');
+      for (const id of relearnable(m)) {
+        const b = moveInfo(id, 'old'); b.classList.add('pick');
+        b.addEventListener('click', async () => { await askLearn(m, id); box.classList.remove('hidden'); relearnable(m).length ? pickMove(m) : pickMon(); });
+        list.appendChild(b);
+      }
+      card.appendChild(list);
+      const back = el('button', 'btn btn-big', '← Autre Pokémon'); back.addEventListener('click', pickMon); card.appendChild(back);
+    };
+    pickMon(); box.classList.remove('hidden'); X.Sound.blip();
+  });
+}
 function artImg(m, cls = 'lm-art') { const im = el('img', cls); im.src = monArt(m.dex, m.shiny); im.onerror = () => { im.onerror = null; im.src = monImg(m.dex, m.shiny); }; return im; }
 
 /* =====================================================================

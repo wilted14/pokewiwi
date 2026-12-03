@@ -200,7 +200,8 @@ export function buildPort() {
   vendor('mons', 'npc_mons', 10, 43.4, Math.PI, 'Pr. Léandre', 'Comptoir des Pokémon', '🔬', "Je collectionne les Pokémon rares. Shiny, Alpha, Géant… je paie cher !", 'mons');
   vendor('ship', 'npc_ship', 40, 43.4, Math.PI, 'Bruno', 'Chantier naval', '🔨', "Envie de changer de navire ou de tenue ? Je m'occupe de tout !", 'ship');
   vendor('ferry', 'npc_ferry', 74, 46, -Math.PI / 2, 'Capitaine Anselme', 'Embarcadère du ferry', '⛴️', "Je peux te conduire vers les îles que tu as déjà visitées.", 'ferry');
-  vendor('lots', 'npc_lots', 0, 94.5, Math.PI, 'Joëlle', 'Centre Pokémon — Lots', '🏆', "Ici on garde la liste des lots spéciaux et de leurs gagnants !", 'lots');
+  vendor('moves', 'npc_lots', -7, 94.5, Math.PI, 'Mémoria', 'Maîtresse des Capacités', '📖', 'Ton Pokémon a oublié une capacité ? Je l’aide à s’en souvenir !', 'moves');
+  vendor('lots', 'npc_lots', 0, 94.5, Math.PI, 'Iluna', 'Centre Pokémon — Lots', '🏆', "Ici on garde la liste des lots spéciaux et de leurs gagnants !", 'lots');
   // billetterie du ferry
   g.add(mk(new RoundedBoxGeometry(3, 3.2, 3, 2, 0.1), MATS.crate, 76.5, Y + 1.6, 46), mk(new RoundedBoxGeometry(3.6, 0.3, 3.6, 2, 0.1), MATS.door, 76.5, Y + 3.35, 46));
   const tk = makeLabel('🎫 TICKETS', null, '#e8742c', 1.1); tk.position.set(76.5, Y + 4.4, 46); g.add(tk); colBox(76.5, 46, 3, 3);
@@ -279,6 +280,7 @@ const LOOKS = {
   ship: { model: 'man', colors: { Shirt: '#8a5a2a', Pants: '#3a2a1a', Hair: '#2b1d14' } },
   ferry: { model: 'man', colors: { Shirt: '#1d4f7a', Pants: '#3a2a1a', Hair: '#e8e8e8' } },
   lots: { model: 'woman1', colors: { White: '#ffffff', Orange: '#f7b6cf', Hair_Blond: '#f08ab5' } },
+  moves: { model: 'dress', colors: { Dress: '#7a4fc9', Hair: '#eeeeee' } },
 };
 const WALKERS = [
   { model: 'worker', colors: { Worker_Vest: '#1d4f7a', Worker_Yellow: '#ffffff' } }, { model: 'woman3', colors: { Shirt: '#f08ab5' } },

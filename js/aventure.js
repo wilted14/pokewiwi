@@ -11,7 +11,7 @@ import { pickNature, NATURE } from './nature.js';
 import { makeChar, preloadChars, updateChars, setCharActive } from './persos.js';
 import { freezeStyle, stylizeNow } from './style.js';
 import { say, ask, closeDialog, DLG } from './dialogue.js';
-import { startTrainerBattle, healAll, teamOf, prepPlayer, askLearn } from './combat-ui.js';
+import { startTrainerBattle, healAll, teamOf, prepPlayer, askLearn, openRelearn } from './combat-ui.js';
 import { ensureBattleData, DEX, MOVES, monSize } from './combat.js';
 import { populatePatches, wilds, sparkle } from './wild.js';
 import { Sound } from './audio.js';
@@ -1514,6 +1514,7 @@ const C = {   // tenues des personnages (couleurs par matériau du modèle)
   maelle: { model: 'casual', colors: { LightBrown: '#1d5f8a', LightBlue: '#ffffff', Hair: '#1a1a22', Red_Dark: '#2a9bd6' }, scale: 1.06, acc: 'eau' },   // Toji (Eau)
   nageur: { model: 'casual', colors: { LightBrown: '#2a9bd6', LightBlue: '#ffffff', Hair: '#f0c878' } },
   marin: { model: 'worker', colors: { Worker_Vest: '#1d4f7a', Worker_Yellow: '#ffffff' } },
+  capa: { model: 'dress', colors: { Dress: '#7a4fc9', Hair: '#eeeeee' } },
   joelle2: { model: 'woman1', colors: { White: '#ffffff', Orange: '#f7b6cf', Hair_Blond: '#f08ab5' } },
   vendeuse: { model: 'woman3', colors: { Shirt: '#2a75bb' } },
   loup: { model: 'man', colors: { Shirt: '#1d4f7a', Pants: '#3a2a1a', Hair: '#e8e8e8' } },
@@ -1526,7 +1527,8 @@ const NPC_DEFS = [
   { id: 'vieux', name: 'Papy Ernest', look: C.vieux, at: [-22, 138, 1.2], talk: talkVieux },
   { id: 'theo', name: 'Théo', title: 'Gamin', look: C.theo, at: [14, 88, -1.4], trainer: { team: [{ dex: 19, level: 4 }, { dex: 396, level: 4 }], prize: 160, intro: ['Hé toi ! Nos regards se sont croisés : c\'est la loi des dresseurs !', 'Mon Rattata a mangé trois croquettes ce matin. Il est IN-AR-RÊ-TA-BLE.'], lose: ['Quoi ?! J\'aurais dû lui donner une quatrième croquette…'], win: 'Ha ! Les croquettes, c\'est la clé !', after: 'Ma maman dit que perdre, ça forge le caractère. Mon caractère est très forgé aujourd\'hui.' } },
   { id: 'lou', name: 'Lou', title: 'Fillette', look: C.lou, at: [-16, -34, 1.3], trainer: { team: [{ dex: 10, level: 5 }, { dex: 10, level: 5 }], prize: 200, intro: ['Tu aimes les Chenipan ? Moi j\'en ai DEUX. Ce sont des jumeaux.', 'Enfin je crois. Ils ne me l\'ont jamais confirmé.'], lose: ['Mes jumeaux… ils ont perdu en équipe. C\'est beau quand même.'], win: 'Le pouvoir des jumeaux !', after: 'Un jour ils deviendront des papillons magnifiques. Ou des cocons. Surtout des cocons, en ce moment.' } },
-  { id: 'joelle', name: 'Infirmière Joëlle', look: C.joelle, room: 'centre', at: [0, -8.6, 0], talk: talkJoelle },
+  { id: 'joelle', name: 'Infirmière Iluna', look: C.joelle, room: 'centre', at: [0, -8.6, 0], talk: talkJoelle },
+  { id: 'capa1', name: 'Mémoria', title: 'Maîtresse des Capacités', look: C.capa, room: 'centre', at: [-5, -8.6, 0], talk: talkCapa },
   { id: 'vendeur', name: 'Bernard', title: 'Vendeur', look: C.vendeur, room: 'boutique', at: [5.6, -7.4, 0], talk: talkVendeur },
   { id: 'soin1', name: 'Lucie', title: 'Pharmacienne', look: C.vendeuse, room: 'boutique', at: [10.4, -7.4, 0], talk: talkSoins },
   { id: 'guide', name: 'Guide de l\'Arène', look: C.guide, room: 'arene', at: [7, 31, -0.7], talk: talkGuide },
@@ -1550,7 +1552,8 @@ const NPC_DEFS = [
   { id: 'pecheur', name: 'Marcel', look: C.pecheur, at: [8, -169, -0.6], talk: talkMarcel },
   { id: 'garde3', name: 'Lucien', title: 'Garde-côte', look: C.garde, at: [-34, -712, -Math.PI / 2], talk: talkGarde3 },
   { id: 'rev4', name: 'Gilbert', title: 'Revendeur', look: C.revendeur, at: [-295.8, -401.5, Math.PI], talk: talkRevendeur },
-  { id: 'joelle3', name: 'Infirmière Joëlle', look: C.joelle2, room: 'centre3', at: [0, -8.6, 0], talk: talkJoelle },
+  { id: 'joelle3', name: 'Infirmière Iluna', look: C.joelle2, room: 'centre3', at: [0, -8.6, 0], talk: talkJoelle },
+  { id: 'capa3', name: 'Mémoria', title: 'Maîtresse des Capacités', look: C.capa, room: 'centre3', at: [-5, -8.6, 0], talk: talkCapa },
   { id: 'vendeur3', name: 'Hector', title: 'Vendeur', look: C.vendeur, room: 'boutique3', at: [5.6, -7.4, 0], talk: async n => { await talk(n, ['Bienvenue au Mont-Éclair ! Ici, même les Poké Balls sont chargées.']); X.openShop({ role: 'balls', only: 'balls', name: 'Hector', title: 'Vendeur du Mont-Éclair', icon: '🛒', line: 'Les Hyper Balls arrivent bientôt. Bientôt bientôt.' }); } },
   { id: 'soin3', name: 'Volta', title: 'Pharmacienne', look: C.vendeuse, room: 'boutique3', at: [10.4, -7.4, 0], talk: talkSoins },
   { id: 'guide3', name: 'Guide de l\'Arène', look: C.guide, room: 'arene3', at: [7, 31, -0.7], talk: talkGuide3 },
@@ -1602,7 +1605,8 @@ const NPC_DEFS = [
   { id: 'mij2', name: 'Papy Cassou', title: 'Ancien', look: C.vieux, at: [-340, 10, -0.6], villager: true, talk: n => chat(n, ['Merguez ? Je l\'ai connu tout petit. Il cuisinait déjà des cassoulets pour ses Pokémon.', 'Les dresseurs viennent de toute la région pour l\'affronter. Ils repartent souvent battus… mais toujours rassasiés !']) },
   { id: 'mij3', name: 'Léon', title: 'Gamin', look: C.gamin2, at: [-394, 14, 0.8], villager: true, talk: n => chat(n, ['Un jour, je serai Champion. Champion du monde du cassoulet !', 'Mon Goinfrex a mangé ma part du goûter. ET celle de ma sœur.']) },
   { id: 'mij4', name: 'Germaine', title: 'Épicière', look: C.vendeur, at: [-352, 21.5, 0], villager: true, talk: async n => { await talk(n, ['Balls, Potions, et haricots blancs du terroir ! Les haricots, c\'est pour Merguez, mais le reste est à vendre.']); X.openShop({ role: 'balls', name: 'Germaine', title: 'Épicerie du marché', icon: '🧺', line: 'Tout est frais, même les Hyper Balls !' }); } },
-  { id: 'joelle4', name: 'Infirmière Joëlle', look: C.joelle2, room: 'centre4', at: [0, -8.6, 0], talk: talkJoelle },
+  { id: 'joelle4', name: 'Infirmière Iluna', look: C.joelle2, room: 'centre4', at: [0, -8.6, 0], talk: talkJoelle },
+  { id: 'capa4', name: 'Mémoria', title: 'Maîtresse des Capacités', look: C.capa, room: 'centre4', at: [-5, -8.6, 0], talk: talkCapa },
   // ----- Arène de Castelmijot : la boucherie de Merguez -----
   { id: 'guide4', name: 'Guide de l\'Arène', look: C.guide, room: 'arene4', at: [7, 31, -0.7], talk: n => talk(n, F().badge4 ? ['Le Badge Cassoulet ! Tu sens encore un peu la saucisse grillée, c\'est normal.'] : ['Bienvenue dans l\'Arène n° 4 ! Ici, ça sent bon les haricots blancs et la saucisse grillée.', 'Le Champion s\'appelle {b}Merguez{/b}. C\'est un boucher passionné qui ne pense qu\'à une seule chose : la bonne bouffe… et surtout le {b}cassoulet{/b} !', 'Pour aller le voir, il faut d\'abord réussir la recette : mets les ingrédients dans la marmite, dans le bon ordre. La recette est sur la plaque.', 'Ses Pokémon sont de type {b}Feu{/b} et {b}Normal{/b}. L\'{b}Eau{/b}, la {b}Roche{/b} et le {b}Sol{/b} te seront précieux !']) },
   { id: 'appr1', name: 'Firmin', title: 'Apprenti boucher', look: C.apprenti, room: 'arene4', at: [-7, 16, 0.9], trainer: { team: [{ dex: 324, level: 27 }, { dex: 264, level: 27 }], prize: 1080,
@@ -1648,7 +1652,8 @@ const NPC_DEFS = [
     intro: ['Willkommen à Port-Brume, petit dresseur ! Je suis le {b}Kommandant Klaus{/b}, bras droit du Direktor.', 'Derrière moi : le {b}Phasenfeld-Generator 3000{/b} ! Précision allemande, notice de 400 pages, garantie deux ans.', 'Dans exactement trois minutes, tous les Pokémon de Lumibrise obéiront au règlement. JAWOHL !', 'Même le champion Toji est coincé dans son Arène : on a posé le Generator devant la porte. Très efficace. Très Pflicht.', 'Tu veux m\'arrêter ? Dann… KAMPF ! Combat !'],
     lose: ['NEIN ! Mein Moufouette ! Mein Magby ! Mein… PLANNING !'], win: 'Ordnung ! Discipline ! Phasenfeld !', after: ['Ich bin… très fatigué. Et mon casque est tout cabossé.', 'Mes hommes sont des idiots qui crient « Flishtin fazen fuchte » à tort et à travers… Mais ils ont du cœur.', 'Et surtout, personne d\'autre n\'a voulu signer le contrat.'] } },
   { id: 'direktor', name: 'Gustav von Pflicht', title: 'Direktor', look: C.direktor, at: [74, -726, -0.5], talk: n => talk(n, ['…']), when: () => false },
-  { id: 'joelle2', name: 'Infirmière Joëlle', look: C.joelle2, room: 'centre2', at: [0, -8.6, 0], talk: talkJoelle },
+  { id: 'joelle2', name: 'Infirmière Iluna', look: C.joelle2, room: 'centre2', at: [0, -8.6, 0], talk: talkJoelle },
+  { id: 'capa2', name: 'Mémoria', title: 'Maîtresse des Capacités', look: C.capa, room: 'centre2', at: [-5, -8.6, 0], talk: talkCapa },
   { id: 'vendeur2', name: 'Mireille', title: 'Vendeuse', look: C.vendeuse, room: 'boutique2', at: [5.6, -7.4, 0], talk: talkVendeuse },
   { id: 'soin2', name: 'Fernand', title: 'Pharmacien', look: C.vendeur, room: 'boutique2', at: [10.4, -7.4, 0], talk: talkSoins },
   { id: 'loup', name: 'Yves', title: 'Vieux loup de mer', look: C.loup, at: [61, -858, Math.PI], talk: talkLoup },
@@ -1911,6 +1916,11 @@ async function talkJoelle(npc) {
   heal(npc.room || 'centre'); Sound.jingle && Sound.jingle('item', 0.6); await wait(600);
   await talk(npc, ['Et voilà ! Tes Pokémon sont en pleine forme. Si tu tombes K.O., tu reviendras ici.', 'Nous espérons vous revoir bientôt ! … Enfin, pas trop souvent quand même.'], 'wave');
   F().centre = true; X.saveGame();
+}
+async function talkCapa(npc) {
+  const first = !F()['vu_capa']; F()['vu_capa'] = true;
+  await talk(npc, first ? ['Bonjour ! Je suis Mémoria, la {b}Maîtresse des Capacités{/b}.', 'Un de tes Pokémon a oublié une capacité qu’il connaissait ? Je peux l’aider à s’en souvenir. Et c’est gratuit !'] : ['Re-bonjour ! Qui doit se souvenir d’une capacité aujourd’hui ?']);
+  closeDialog(); await openRelearn();
 }
 async function talkVendeur(npc) { await talk(npc, ['Bienvenue à la Boutique ! Balls, Potions… et pas de remboursement si votre Pokémon s\'échappe !']); X.openShop({ role: 'balls', only: 'balls', name: 'Bernard', title: 'Vendeur de la Boutique', icon: '🛒', line: 'Le client est roi ! Le roi paie en Pokédollars.' }); }
 async function talkGuide(npc) {
@@ -2444,7 +2454,7 @@ export function advPrompt(p) {
   ADV.near = null;
   let best = null, bd = 1;
   // portée normale 4,6 m ; derrière un comptoir (vendeurs, infirmières) on peut parler de plus loin
-  for (const n of ADV.npcs) { if (!n.char.group.visible) continue; const g = n.char.group.position, r = n.reach || (/^(vendeur|joelle|soin)/.test(n.id) ? 7.5 : 4.6), d = ((g.x - p.tpos.x) ** 2 + (g.z - p.tpos.z) ** 2) / (r * r); if (d < bd) { bd = d; best = n; } }
+  for (const n of ADV.npcs) { if (!n.char.group.visible) continue; const g = n.char.group.position, r = n.reach || (/^(vendeur|joelle|soin|capa)/.test(n.id) ? 7.5 : 4.6), d = ((g.x - p.tpos.x) ** 2 + (g.z - p.tpos.z) ** 2) / (r * r); if (d < bd) { bd = d; best = n; } }
   if (best) { ADV.near = { npc: best }; return `<kbd>E</kbd> Parler à <b>${best.title ? best.title + ' ' : ''}${best.name}</b>`; }
   for (const s of ADV.signs) if ((s.x - p.tpos.x) ** 2 + (s.z - p.tpos.z) ** 2 < 10) { ADV.near = { sign: s }; return s.prompt ? `<kbd>E</kbd> ${s.prompt}` : s.mon ? `<kbd>E</kbd> Regarder <b>${s.mon}</b>` : '<kbd>E</kbd> Lire le panneau'; }
   return null;

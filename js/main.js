@@ -22,6 +22,7 @@ import { DLG, dialogKey } from './dialogue.js';
 import { openWorldMap, preloadMap } from './carte.js';
 import { MER, destinations, setCourse, clearCourse, currentAt, updateMer, onCapButton } from './mer.js';
 import { loadFrames, withFx, plateHTML } from './hud-types.js';
+import { openRelearn } from './combat-ui.js';
 import { initCombat, startBattle, battleKey, battleCamera, updateBattle, renderHudTeam, openTeam, openDex, prepPlayer, healAll, teamOf, inTeam, toggleTeam, HEAL_SHOP } from './combat-ui.js';
 import { monValue, fmt, STARS, RARITY_NAME, SIZE, rankOf, ballById } from './economy.js';
 import { Sound } from './audio.js';
@@ -609,7 +610,8 @@ $('dexBtn').addEventListener('click', () => openDex());
 let shopVendor = null, monSel = new Set();
 function openShop(v) {
   shopVendor = v; monSel = new Set(); Sound.blip();
-  if (ADV.active && v.role === 'lots') { const p = cur(); prepPlayer(p); healAll(p); Sound.heal(); toast('🏥 « Et voilà ! Tes Pokémon sont en pleine forme ! » — Joëlle a soigné toute ton équipe.', 3800); updateHUD(true); saveGame(); return; }
+  if (v.role === 'moves') { ADV.lock = true; openRelearn().finally(() => { ADV.lock = false; updateHUD(true); }); return; }
+  if (ADV.active && v.role === 'lots') { const p = cur(); prepPlayer(p); healAll(p); Sound.heal(); toast('🏥 « Et voilà ! Tes Pokémon sont en pleine forme ! » — Iluna a soigné toute ton équipe.', 3800); updateHUD(true); saveGame(); return; }
   if (ADV.active && v.role === 'ship') { openAdvShipyard(); return; }
   if (v.role === 'lots') { const p = cur(); prepPlayer(p); healAll(p); Sound.heal(); toast('🏥 « Tes Pokémon sont en pleine forme ! » — tous tes Pokémon ont été soignés.', 3500); updateHUD(true); saveGame(); renderLots(); openModal('lotsModal'); return; }
   if (v.role === 'ship') { startShipyard(cur()); return; }
@@ -854,7 +856,7 @@ function whiteout() {
   p.mode = 'foot'; p.island = PORT; p.anchor = { x: slot.x, z: 26 }; p.tpos.set(slot.x, PIER_Y, 26); p.tvy = 0; p.tyaw = Math.PI;
   unseatTrainer(p.trainer); p.trainer.group.position.copy(p.tpos);
   camera.position.set(p.tpos.x, p.tpos.y + 5, p.tpos.z + 10); camLook.copy(p.tpos);
-  toast('🏥 Infirmière Joëlle a soigné ton équipe. Tes Pokémon sont en pleine forme !', 4500);
+  toast('🏥 Infirmière Iluna a soigné ton équipe. Tes Pokémon sont en pleine forme !', 4500);
   addLog(`🏥 ${p.cfg.pseudo} est revenu au Centre Pokémon du port.`); updateHint(); updateHUD(true); saveGame();
 }
 function showCaptureResult(rec, ball, w, joined) {

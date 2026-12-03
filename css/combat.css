@@ -408,3 +408,12 @@ body.in-battle #toast{top:14px}
 /* la barre de vie de l'adversaire en haut à DROITE, comme dans les jeux Pokémon */
 #battle .b-foewrap{left:auto!important;right:18px;align-items:flex-end}
 #battle .b-foewrap .b-pills{padding-left:0;padding-right:22px}
+
+/* Maîtresse des Capacités */
+.rl-mons{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin:10px 0 14px}
+.rl-mon{display:flex;flex-direction:column;align-items:center;gap:2px;padding:10px 8px;border-radius:14px;border:2px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);color:#fff;font:inherit;cursor:pointer;transition:.15s}
+.rl-mon:hover:not(:disabled){transform:translateY(-3px);border-color:#c9a2ff;box-shadow:0 0 16px rgba(160,112,255,.5)}
+.rl-mon b{font-size:18px}.rl-mon small{font-family:'Fredoka',sans-serif;font-size:13px;color:#d6dbe0}
+.rl-mon.off{opacity:.45;cursor:default}
+.rl-art{width:84px;height:84px;object-fit:contain}
+.rl-moves{max-height:46vh;overflow-y:auto;padding-right:6px}
