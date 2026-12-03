@@ -410,8 +410,8 @@ function doorTex() {
   }));
 }
 function makeDoor(w = 2.4, h = 3.4, o = {}) {
-  const g = new THREE.Group(), stone = o.stone ? mat(o.stone) : mat('#fbfaf6'), wood = pixMat(doorPixTex());
-  box(g, w, h, 0.05, new THREE.MeshBasicMaterial({ color: '#120b06' }), 0, h / 2, -0.12);   // l'intérieur, sombre
+  const g = new THREE.Group(), stone = o.stone ? mat(o.stone) : mat('#7a6650'), wood = pixMat(doorPixTex());
+  { const dark = new THREE.MeshBasicMaterial({ color: '#000000' }); const b = box(g, w + 0.02, h, 0.04, dark, 0, h / 2, 0.0); b.userData.noToon = true; b.castShadow = false; }   // l'entrée : un trou noir bien visible (devant le mur, derrière les battants)
   for (const sx of [-1, 1]) box(g, 0.4, h + 0.3, 0.5, stone, sx * (w / 2 + 0.2), (h + 0.3) / 2, 0);
   box(g, w + 0.8, 0.4, 0.55, stone, 0, h + 0.25, 0); const step = new THREE.Mesh(tiledBox(w + 1.2, 0.3, 1.3), pixMat(stoneTex())); step.position.set(0, 0.15, 0.45); step.castShadow = step.receiveShadow = true; g.add(step);
   const leaves = [];

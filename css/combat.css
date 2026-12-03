@@ -391,3 +391,20 @@ body.in-battle #toast{top:14px}
 }
 #battle .b-dock .b-menu,#battle .b-dock .b-body,#battle .b-choice,#battle .b-choice button{min-width:0}
 #battle .b-choice b{overflow-wrap:anywhere}
+/* surnom et talent dans l'écran Équipe */
+.td-rename{margin-left:10px;font-size:13px;padding:3px 9px;border-radius:8px;border:1px solid #ffffff40;background:#ffffff18;color:inherit;cursor:pointer;vertical-align:middle}
+.td-rename:hover{background:#ffffff30}
+.td-renbox{display:flex;gap:6px;align-items:center;margin:4px 0}
+.td-renbox input{font-size:20px;font-weight:700;padding:5px 9px;border-radius:8px;border:2px solid #5ab4ff;background:#0d1b2a;color:#fff;width:200px}
+.td-talent{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px}
+.tt-lbl{font-weight:700;font-size:14px;color:#bcd}
+.tt-opt{font-size:13px;padding:4px 10px;border-radius:999px;border:1px solid #ffffff38;background:#ffffff12;color:inherit;cursor:pointer}
+.tt-opt:hover{background:#ffffff28}
+.tt-opt.on{background:#3f8cff;border-color:#9cc8ff;color:#fff;font-weight:700}
+.tt-opt.hid:not(.on){border-color:#ffd84a88}
+.tt-desc{font-size:13px;color:#cfe0ef;margin-top:5px;max-width:520px;line-height:1.35}
+.dd-talents{display:flex;flex-direction:column;gap:6px}
+.ddt{font-size:13px;line-height:1.35}.ddt b{display:block}.ddt span{color:#bcd}
+/* la barre de vie de l'adversaire en haut à DROITE, comme dans les jeux Pokémon */
+#battle .b-foewrap{left:auto!important;right:18px;align-items:flex-end}
+#battle .b-foewrap .b-pills{padding-left:0;padding-right:22px}

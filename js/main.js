@@ -988,13 +988,26 @@ const camLook = new THREE.Vector3().copy(controls.target);
 let dragging = false, lastDragT = -10;
 canvas.addEventListener('pointerdown', e => {
   if (state !== 'play' || enc) return; dragging = true; lastDragT = G.time;
-  const p = cur(); if (p.mode === 'foot' && !document.pointerLockElement && e.button === 0) { try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(() => { }); } catch (err) { } }
+  const p = cur(); if (p.mode === 'foot' && !document.pointerLockElement && e.button === 0) lockMouse();
 });
+/* Souris : on demande le mouvement « brut » (sans l'accélération de Windows, qui rend la caméra
+   tantôt ultra rapide, tantôt molle). Si le navigateur ne sait pas, verrouillage normal. */
+function lockMouse() {
+  const plain = () => { try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(() => { }); } catch (err) { } };
+  try { const r = canvas.requestPointerLock({ unadjustedMovement: true }); if (r && r.catch) r.catch(plain); } catch (err) { plain(); }
+}
+let lockChangedAt = 0;
+document.addEventListener('pointerlockchange', () => { lockChangedAt = performance.now(); });
 addEventListener('pointerup', () => { dragging = false; lastDragT = G.time; });
-addEventListener('pointermove', e => {
+addEventListener('mousemove', e => {
   if (state !== 'play') return;
   const locked = document.pointerLockElement === canvas; if (!locked && !dragging) return;
-  const p = cur(), dx = e.movementX || 0, dy = e.movementY || 0;
+  // juste après le verrouillage, et lors des « sauts » parasites de Chrome, movementX vaut n'importe quoi : on ignore
+  if (performance.now() - lockChangedAt < 120) return;
+  let dx = e.movementX || 0, dy = e.movementY || 0;
+  if (Math.abs(dx) > 400 || Math.abs(dy) > 400) return;
+  dx = clamp(dx, -120, 120); dy = clamp(dy, -120, 120);
+  const p = cur();
   if (p.mode === 'foot') { p.camYaw -= dx * 0.0045 * OPT.cam; p.camPitch = clamp(p.camPitch + dy * 0.0035 * OPT.cam, -0.15, 1.25); }
   else { p.boatYawOff -= dx * 0.005; lastDragT = G.time; }
 });
@@ -1201,22 +1214,35 @@ function footPhysics(p, dt) {
   const len = Math.hypot(mx, mz), moving = len > 0.01 && !enc;
   let spd = (keys.ShiftLeft || keys.ShiftRight) ? 15 : 8.5;
   if (islandHeight(isl, p.tpos.x, p.tpos.z) < 0.1) spd *= 0.6;
+  // obstacles (arbres, rochers, maisons, meubles) : on sort le dresseur du côté d'où il vient ;
+  // jamais vers un endroit interdit (mer, falaise, passage gardé)
+  const solve = () => {
+    for (let it = 0; it < 2; it++) {
+      for (const c of isl.colliders) {
+        const dx = p.tpos.x - c.x, dz = p.tpos.z - c.z, rr = c.r + 0.45, d2 = dx * dx + dz * dz;
+        if (d2 < rr * rr) { const d = Math.sqrt(d2) || 0.001, nx = c.x + dx / d * rr, nz = c.z + dz / d * rr; if (islandHeight(isl, nx, nz) >= -2.3 && !(isl.blocked && isl.blocked(nx, nz))) { p.tpos.x = nx; p.tpos.z = nz; } }
+      }
+      if (isl.boxes) for (const bx of isl.boxes) {
+        const x = p.tpos.x, z = p.tpos.z, m = 0.5;
+        if (x > bx.x0 - m && x < bx.x1 + m && z > bx.z0 - m && z < bx.z1 + m) {
+          const dl = x - (bx.x0 - m), dr = bx.x1 + m - x, dt2 = z - (bx.z0 - m), db = bx.z1 + m - z, mn = Math.min(dl, dr, dt2, db);
+          let nx = x, nz = z; if (mn === dl) nx = bx.x0 - m; else if (mn === dr) nx = bx.x1 + m; else if (mn === dt2) nz = bx.z0 - m; else nz = bx.z1 + m;
+          if (!(isl.blocked && isl.blocked(nx, nz)) || stuck0) { p.tpos.x = nx; p.tpos.z = nz; }
+          else { p.tpos.x = px0; p.tpos.z = pz0; }   // de l'autre côté, c'est interdit : on reste où on était
+        }
+      }
+    }
+  };
+  const px0 = p.tpos.x, pz0 = p.tpos.z, stuck0 = isl.walkable && !isl.walkable(px0, pz0);
   if (moving) {
     mx /= len; mz /= len;
-    const stuck = isl.walkable && !isl.walkable(p.tpos.x, p.tpos.z);   // déjà coincé : on laisse sortir
+    const stuck = stuck0;   // déjà coincé : on laisse sortir
     const tryMove = (dx, dz) => { const nx = p.tpos.x + dx, nz = p.tpos.z + dz; if (!stuck && islandHeight(isl, nx, nz) < -2.3) return false; if (!stuck && isl.blocked && isl.blocked(nx, nz)) return false; p.tpos.x = nx; p.tpos.z = nz; return true; };
-    const dx = mx * spd * dt, dz = mz * spd * dt;
-    if (!tryMove(dx, dz)) { if (!tryMove(dx, 0)) tryMove(0, dz); }
+    // petits pas (≤ 0,3) : même quand le jeu rame, on ne traverse plus les murs fins ni les meubles
+    const steps = Math.max(1, Math.ceil(spd * dt / 0.3)), dx = mx * spd * dt / steps, dz = mz * spd * dt / steps;
+    for (let s = 0; s < steps; s++) { if (!tryMove(dx, dz)) { if (!tryMove(dx, 0)) tryMove(0, dz); } solve(); }
     p.tyaw = lerpAngle(p.tyaw, Math.atan2(mx, mz), 1 - Math.exp(-dt * 12));
-  }
-  for (const c of isl.colliders) {
-    const dx = p.tpos.x - c.x, dz = p.tpos.z - c.z, rr = c.r + 0.45, d2 = dx * dx + dz * dz;
-    if (d2 < rr * rr) { const d = Math.sqrt(d2) || 0.001, nx = c.x + dx / d * rr, nz = c.z + dz / d * rr; if (islandHeight(isl, nx, nz) >= -2.3) { p.tpos.x = nx; p.tpos.z = nz; } }
-  }
-  if (isl.boxes) for (const bx of isl.boxes) {
-    const x = p.tpos.x, z = p.tpos.z, m = 0.5;
-    if (x > bx.x0 - m && x < bx.x1 + m && z > bx.z0 - m && z < bx.z1 + m) { const dl = x - (bx.x0 - m), dr = bx.x1 + m - x, dt2 = z - (bx.z0 - m), db = bx.z1 + m - z, mn = Math.min(dl, dr, dt2, db); if (mn === dl) p.tpos.x = bx.x0 - m; else if (mn === dr) p.tpos.x = bx.x1 + m; else if (mn === dt2) p.tpos.z = bx.z0 - m; else p.tpos.z = bx.z1 + m; }
-  }
+  } else solve();
   const ground = islandHeight(isl, p.tpos.x, p.tpos.z);
   if (p.tGround && keys.Space && !enc) { p.tvy = 11; p.tGround = false; Sound.jump(); squash(tr.group, 1.14, 0.26); }
   p.tvy -= 30 * dt; p.tpos.y += p.tvy * dt;
@@ -1384,7 +1410,8 @@ function armFree(from, to) {
   }
   return 1;
 }
-let armK = 1, liftK = 0;
+let armK = 1, liftK = 0, camMode = '', footK = 1, camLift = 0, camDistS = 10;
+const _v3 = new THREE.Vector3();
 const LIFT_PITCH = 1.1;   // ~63° : vue plongeante quand un mur est juste derrière
 function updateCamera(dt) {
   if (state === 'create') { controls.update(); focus.copy(controls.target); return; }
@@ -1393,38 +1420,52 @@ function updateCamera(dt) {
   if (ADV.cine) {   // scène d'introduction : caméra de cinéma
     if (ADV.cine.snap) { camera.position.copy(ADV.cine.pos); camLook.copy(ADV.cine.look); ADV.cine.snap = false; }
     else { camera.position.lerp(ADV.cine.pos, 1 - Math.exp(-dt * 2.2)); camLook.lerp(ADV.cine.look, 1 - Math.exp(-dt * 2.8)); }
-    focus.copy(ADV.cine.look); camera.lookAt(camLook); return;
+    camMode = 'cine'; focus.copy(ADV.cine.look); camera.lookAt(camLook); return;
   }
   if (enc && battleCamera(_v1, _v2)) {
-    camera.position.lerp(_v1, 1 - Math.exp(-dt * 14)); camLook.lerp(_v2, 1 - Math.exp(-dt * 14)); focus.copy(p.tpos);
+    camMode = 'combat'; camera.position.lerp(_v1, 1 - Math.exp(-dt * 14)); camLook.lerp(_v2, 1 - Math.exp(-dt * 14)); focus.copy(p.tpos);
   } else if (p.mode === 'boat') {
-    if (!dragging && G.time - lastDragT > 1.2) p.boatYawOff *= Math.exp(-dt * 1.6);
+    camMode = 'bateau'; if (!dragging && G.time - lastDragT > 1.2) p.boatYawOff *= Math.exp(-dt * 1.6);
     const h = p.heading + p.boatYawOff, d = p.boatCamDist;
     _v1.set(p.pos.x - Math.sin(h) * d, 4 + d * 0.38, p.pos.z - Math.cos(h) * d);
     _v2.set(p.pos.x + Math.sin(p.heading) * 6, 6, p.pos.z + Math.cos(p.heading) * 6);
     camera.position.lerp(_v1, 1 - Math.exp(-dt * 3.5)); camLook.lerp(_v2, 1 - Math.exp(-dt * 6)); focus.copy(p.pos);
   } else {
-    const t = p.tpos, d = p.camDist;
+    // Caméra à pied : la rotation (souris / manette) s'applique telle quelle, sans retard ni « raccourci »
+    // à travers le cercle : la sensibilité est donc toujours la même. Seuls la distance, la hauteur
+    // (relief, murs) et le suivi du dresseur sont lissés.
+    if (camMode !== 'foot') { camMode = 'foot'; footK = 0; camLift = 0; camDistS = p.camDist; }
+    const t = p.tpos;
+    camDistS += (p.camDist - camDistS) * (1 - Math.exp(-dt * 12));
+    const d = camDistS;
     _v2.set(t.x, t.y + 2.0, t.z);
-    // dos à un mur : plutôt que de se coller au dresseur, la caméra monte et regarde par-dessus
+    // dos à un mur : plutôt que de se coller au dresseur, la caméra monte et regarde par-dessus (avec une marge, pour ne pas clignoter)
     if (p.island === REGION) {
       const cp0 = Math.cos(p.camPitch);
       _v1.set(t.x + Math.sin(p.camYaw) * cp0 * d, t.y + 2.0 + Math.sin(p.camPitch) * d, t.z + Math.cos(p.camYaw) * cp0 * d);
-      const want = armFree(_v2, _v1) * d < 6 ? 1 : 0;
-      liftK += (want - liftK) * (1 - Math.exp(-dt * (want ? 5 : 2)));
+      const free = armFree(_v2, _v1) * d, want = free < 4.5 ? 1 : free > 7 ? 0 : (liftK > 0.5 ? 1 : 0);
+      liftK += (want - liftK) * (1 - Math.exp(-dt * (want ? 4 : 2)));
     } else liftK = 0;
     const pitch = p.camPitch < LIFT_PITCH ? p.camPitch + (LIFT_PITCH - p.camPitch) * liftK : p.camPitch, cp = Math.cos(pitch);
     _v1.set(t.x + Math.sin(p.camYaw) * cp * d, t.y + 2.0 + Math.sin(pitch) * d, t.z + Math.cos(p.camYaw) * cp * d);
-    if (!p.island || !p.island.interior) for (let k = 1; k <= 5; k++) { const fr = k / 5, x = lerp(_v2.x, _v1.x, fr), z = lerp(_v2.z, _v1.z, fr), need = terrainHeightAt(x, z) + 1.0, y = lerp(_v2.y, _v1.y, fr); if (need > y) _v1.y += (need - y) / fr; }
+    // relief entre le dresseur et la caméra : on monte juste ce qu'il faut, en douceur
+    let lift = 0;
+    if (!p.island || !p.island.interior) for (let k = 1; k <= 5; k++) { const fr = k / 5, x = lerp(_v2.x, _v1.x, fr), z = lerp(_v2.z, _v1.z, fr), need = terrainHeightAt(x, z) + 1.0, y = lerp(_v2.y, _v1.y, fr); if (need > y) lift = Math.max(lift, (need - y) / fr); }
+    lift = Math.min(lift, d * 0.9);
+    camLift += (lift - camLift) * (1 - Math.exp(-dt * (lift > camLift ? 10 : 3)));
+    _v1.y += camLift;
     clampRoomCam(p, _v1);
-    // devant un bâtiment : on raccourcit tout de suite ; on ressort doucement quand la vue se dégage
-    let pull = false;
+    // devant un bâtiment : on raccourcit vite (mais pas d'un coup) ; on ressort doucement quand la vue se dégage
     if (p.island === REGION) {
       const f = armFree(_v2, _v1);
-      armK = f < armK ? f : armK + (f - armK) * (1 - Math.exp(-dt * 3));
-      if (armK < 0.995) { _v1.lerpVectors(_v2, _v1, armK); pull = true; }
+      armK += (f - armK) * (1 - Math.exp(-dt * (f < armK ? 18 : 3)));
+      if (armK < 0.995) _v1.lerpVectors(_v2, _v1, armK);
     } else armK = 1;
-    camera.position.lerp(_v1, 1 - Math.exp(-dt * (pull ? 24 : 10))); camLook.lerp(_v2, 1 - Math.exp(-dt * 14)); focus.copy(t);
+    camLook.lerp(_v2, 1 - Math.exp(-dt * 16)); focus.copy(t);
+    _v3.copy(_v1).sub(_v2).add(camLook);   // même angle que voulu, autour du point suivi
+    footK = Math.min(1, footK + dt * 1.2);
+    if (footK < 1) camera.position.lerp(_v3, 1 - Math.exp(-dt * (4 + footK * 20)));   // on revient d'un combat / d'une cinématique : transition douce
+    else camera.position.copy(_v3);
   }
   const minY = Math.max(terrainHeightAt(camera.position.x, camera.position.z) + 1.0, waveH(camera.position.x, camera.position.z, G.time) + 1.5);
   if (camera.position.y < minY) camera.position.y = minY;

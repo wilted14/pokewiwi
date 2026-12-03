@@ -15,7 +15,7 @@ import { inkSprite } from './style.js';
 import { shake, hitStop } from './feel.js';
 import { wilds, animateThrow, captureDone, scheduleRespawn, sparkle, catchChance, fleeWild } from './wild.js';
 import { loadFrames, withFx, slug, typePills } from './hud-types.js';
-import { monSize, Battle, DEX, MOVES, TYPE_INFO, STATUS_NAME, calcStats, maxHp, ensureBattleData, expProgress, addExp, expYield, evolutionFor, evolve, evoText, typeEff } from './combat.js';
+import { monSize, Battle, DEX, MOVES, TYPE_INFO, STATUS_NAME, calcStats, maxHp, ensureBattleData, expProgress, addExp, expYield, evolutionFor, evolve, evoText, typeEff, talentsOf, talentName, talentDesc, isHiddenTalent, setTalent, fixTalent } from './combat.js';
 
 let X = null;            // fonctions fournies par main.js
 export let S = null;     // combat en cours
@@ -966,10 +966,42 @@ function renderTeamDetail() {
   if (!m) { box.appendChild(el('p', 'empty', 'Capture des Pokémon sur les îles pour former ton équipe de 6 !')); return; }
   const sp = DEX[m.dex], g = GENDER[m.gender] || GENDER.N;
   const head = el('div', 'td-head'); head.appendChild(artImg(m, 'td-art'));
-  const hi = el('div', 'td-hi'); const nm = el('h3', '', m.name); nm.appendChild(el('span', 'b-gender ' + g[1], ' ' + g[0])); hi.appendChild(nm);
+  const hi = el('div', 'td-hi'); const nm = el('h3', '', m.name); nm.appendChild(el('span', 'b-gender ' + g[1], ' ' + g[0]));
+  // renommer : un petit crayon à côté du nom
+  const ren = el('button', 'td-rename', '✏️ Renommer'); ren.title = 'Donner un surnom à ce Pokémon'; nm.appendChild(ren);
+  ren.addEventListener('click', () => {
+    const f = el('div', 'td-renbox'), inp = el('input'); inp.maxLength = 12; inp.value = m.nick || ''; inp.placeholder = sp ? sp.name : m.name;
+    const ok = el('button', 'btn small btn-primary', 'OK'), no = el('button', 'btn small', 'Annuler');
+    const done = save => {
+      if (save) {
+        const v = inp.value.replace(/[<>{}]/g, '').trim().slice(0, 12);
+        if (v && (!sp || v !== sp.name)) m.nick = v; else delete m.nick;
+        m.name = m.nick || (sp ? sp.name : m.name);
+        X.toast(m.nick ? `✏️ Ton Pokémon s'appelle maintenant ${m.name} !` : `✏️ ${m.name} a retrouvé son nom.`); X.saveGame(); X.updateHUD(true);
+      }
+      renderTeam();
+    };
+    ok.addEventListener('click', () => done(true)); no.addEventListener('click', () => done(false));
+    inp.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') done(true); else if (e.key === 'Escape') done(false); });
+    f.append(inp, ok, no); nm.replaceWith(f); inp.focus(); inp.select();
+  });
+  hi.appendChild(nm);
   hi.appendChild(el('div', 'muted', `N° ${String(m.dex).padStart(3, '0')} · Niveau ${m.level} · capturé ${m.island ? 'à ' + m.island : ''}`));
   const types = el('div', 'td-types'); (sp ? sp.types : m.types).forEach(t => { const c = el('span', 'mv-type', `${typeIcon(t)} ${t}`); c.style.background = typeColor(t); types.appendChild(c); }); hi.appendChild(types);
   const tags = el('div', 'tags'); X.monTags(m, tags); hi.appendChild(tags);
+  // talent : on choisit parmi ceux de l'espèce (✨ = talent caché)
+  fixTalent(m);
+  const tl = talentsOf(m.dex);
+  if (tl.length) {
+    const tb = el('div', 'td-talent'); tb.appendChild(el('span', 'tt-lbl', 'Talent :'));
+    for (const id of tl) {
+      const hid = isHiddenTalent(m.dex, id), b = el('button', 'tt-opt' + (m.ability === id ? ' on' : '') + (hid ? ' hid' : ''), (hid ? '✨ ' : '') + talentName(id));
+      b.title = talentDesc(id) + (hid ? ' (talent caché)' : '');
+      b.addEventListener('click', () => { if (m.ability === id) return; setTalent(m, id); X.Sound.blip(); X.toast(`✦ ${m.name} a maintenant le talent ${talentName(id)} !`); X.saveGame(); renderTeamDetail(); });
+      tb.appendChild(b);
+    }
+    hi.appendChild(tb); hi.appendChild(el('div', 'tt-desc', talentDesc(m.ability)));
+  }
   const xp = expProgress(m); hi.appendChild(el('div', 'td-xp', m.level >= 100 ? 'Niveau maximum' : `Exp. ${xp.cur} / ${xp.need} avant le niveau ${m.level + 1}`));
   head.appendChild(hi); box.appendChild(head);
   const cols = el('div', 'td-cols');
@@ -1060,6 +1092,8 @@ function renderDexDetail() {
   const st = el('div', 'tm-stats'), N = { pv: 'PV', atk: 'Attaque', def: 'Défense', spa: 'Atq. Spé.', spd: 'Déf. Spé.', spe: 'Vitesse' };
   for (const k in N) { const r = el('div', 'st'), bar = el('span', 'sb'), f = el('i'); f.style.width = Math.min(100, sp.stats[k] / 160 * 100) + '%'; bar.appendChild(f); r.append(el('span', 'sn', N[k]), el('b', '', sp.stats[k]), bar); st.appendChild(r); }
   box.append(el('h4', '', 'Statistiques de base'), st);
+  const tl = talentsOf(d);
+  if (tl.length) { const tb = el('div', 'dd-talents'); for (const id of tl) { const r = el('div', 'ddt'); r.append(el('b', '', (isHiddenTalent(d, id) ? '✨ ' : '') + talentName(id) + (isHiddenTalent(d, id) ? ' (caché)' : '')), el('span', '', talentDesc(id))); tb.appendChild(r); } box.append(el('h4', '', 'Talents'), tb); }
   // famille
   let root = d; while (DEX[root] && DEX[root].from && DEX[DEX[root].from]) root = DEX[root].from;
   const fam = el('div', 'dd-fam'), walk = (x, txt) => {

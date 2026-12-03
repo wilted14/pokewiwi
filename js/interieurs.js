@@ -50,8 +50,8 @@ async function buildRoom(id, idx, def) {
   const front = new THREE.Group(); g.add(front);
   for (const s of [-1, 1]) { const fw = (w - gap) / 2 + 0.5; const m = box(front, fw, wh, 1, wallM, s * (gap / 2 + fw / 2), wh / 2, d / 2 + 1.05); m.castShadow = false; }
   { const m = box(front, gap + 0.2, wh - 6.4, 1, wallM, 0, 6.4 + (wh - 6.4) / 2, d / 2 + 1.05); m.castShadow = false; box(front, gap + 0.8, 0.5, 1.3, lowM, 0, 6.35, d / 2 + 1.05); }
-  // la porte ouverte donne sur la lumière du jour (plus de trou noir)
-  { const lt = canvasTex(64, 128, (c, W, H) => { const gr = c.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, '#bfe6ff'); gr.addColorStop(0.6, '#fffaf0'); gr.addColorStop(1, '#e8f6d8'); c.fillStyle = gr; c.fillRect(0, 0, W, H); });
+  // la porte : un passage noir, on voit tout de suite par où on sort
+  { const lt = canvasTex(64, 128, (c, W, H) => { const gr = c.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, '#000000'); gr.addColorStop(0.8, '#06060a'); gr.addColorStop(1, '#14141c'); c.fillStyle = gr; c.fillRect(0, 0, W, H); });
     const dl = new THREE.Mesh(new THREE.PlaneGeometry(gap + 0.4, 6.6), new THREE.MeshBasicMaterial({ map: lt, side: THREE.DoubleSide })); dl.position.set(0, 3.3, d / 2 + 2.2); dl.userData.noToon = true; front.add(dl); }
   // tapis de sortie
   box(g, gap - 0.6, 0.06, 2.2, M('#c0392b'), 0, 0.03, d / 2 - 1.4);
@@ -67,7 +67,8 @@ async function buildRoom(id, idx, def) {
   // meubles
   for (const [name, lx, lz, ry = 0, sc = 1, solid = true] of def.furn || []) {
     const src = await furn(name); if (!src) continue;
-    const o = src.clone(true); o.scale.setScalar(FS * sc); if (/^rug/.test(name)) o.scale.y *= 0.12;   // tapis plats (3 cm) : les pieds restent dessus o.position.set(lx, /^pictureframe_(large|medium|small)/.test(name) ? 3.2 : name === 'lamp_table' ? 1.65 : 0, lz); o.rotation.y = ry; g.add(o);
+    const o = src.clone(true); o.scale.setScalar(FS * sc); if (/^rug/.test(name)) o.scale.y *= 0.12;   // tapis plats (3 cm) : les pieds restent dessus
+    o.position.set(lx, /^pictureframe_(large|medium|small)/.test(name) ? 3.2 : name === 'lamp_table' ? 1.65 : 0, lz); o.rotation.y = ry; g.add(o);
     o.traverse(m => { if (m.isMesh) { m.castShadow = m.receiveShadow = true; } });
     if (solid) { const bb = new THREE.Box3().setFromObject(o); room.boxes.push({ x0: bb.min.x, x1: bb.max.x, z0: bb.min.z, z1: bb.max.z }); }
   }
@@ -171,12 +172,12 @@ function plant(g, x, z, s = 1) { const q = pickNature('bush', Math.random); if (
    ===================================================================== */
 const DEFS = {
   maison_joueur: { name: 'Ta maison', w: 30, d: 22, floor: ['bois'], wall: '#f6ecda', low: '#a8744a', music: 'menu',
-    furn: [['bed_single_A', -11, -6, 0], ['cabinet_small_decorated', -6.5, -9.6], ['rug_oval_A', 1, 1, 0, 1.4, false], ['couch_pillows', 6, -8, 0], ['table_low', 6, -3.5], ['armchair', 11.5, -3, -Math.PI / 2], ['lamp_standing', 12, -9], ['shelf_B_large_decorated', -1, -10.2], ['table_medium', -9, 4], ['chair_A_wood', -9, 7, Math.PI], ['chair_A_wood', -9, 1.2], ['pictureframe_large_A', 3, -10.4, 0, 1, false], ['cactus_medium_A', 13, 8]],
+    furn: [['bed_single_A', -11, -6, 0], ['cabinet_small_decorated', -6.5, -9.6], ['rug_oval_A', 1, 1, 0, 1.4, false], ['couch_pillows', 6, -8, 0], ['table_low', 6, -3.5], ['armchair', 11.5, -3, -Math.PI / 2], ['lamp_standing', 12, -9], ['shelf_B_large_decorated', -1, -10.2], ['table_medium', -9, 4], ['chair_A_wood', -9, 7, Math.PI], ['chair_A_wood', -9, 1.2], ['pictureframe_large_A', 3, -10.4, 0, 1, false], ['cactus_medium_A', 13, 8], ['rug_rectangle_A', -9, 4, 0, 1.25, false], ['shelf_A_small', -14, 1.5, Math.PI / 2], ['pictureframe_large_B', -11, -10.4, 0, 1, false], ['pictureframe_small_A', -14.4, -4, Math.PI / 2, 1, false], ['lamp_standing', -14, -9.4], ['cabinet_medium', 14, 3, -Math.PI / 2], ['cactus_medium_B', -13.5, 9]],
     extra: (g) => { box(g, 5, 3.2, 0.6, M('#22252b', { roughness: 0.3 }), 6, 3.2, -10.3); const scr = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 2.6), new THREE.MeshStandardMaterial({ color: '#7fd0ff', emissive: '#5ab4ff', emissiveIntensity: 0.9 })); scr.position.set(6, 3.2, -9.95); g.add(scr); } },
   maison_rival: { name: 'Maison de Basile', w: 28, d: 20, floor: ['bois'], wall: '#e8f0f6', low: '#5c6b78',
-    furn: [['bed_double_B', -9, -5.5], ['rug_rectangle_stripes_A', 2, 0, 0, 1.3, false], ['couch', 7, -7.5], ['table_medium_long', 0, 4, 0], ['chair_B', -3, 6.8, Math.PI], ['chair_B', 3, 6.8, Math.PI], ['shelf_A_big', 11.5, 2, -Math.PI / 2], ['lamp_standing', -4, -8.8], ['pictureframe_medium', 2, -9.4, 0, 1, false], ['cactus_small_A', -12, 7]] },
+    furn: [['bed_double_B', -9, -5.5], ['rug_rectangle_stripes_A', 2, 0, 0, 1.3, false], ['couch', 7, -7.5], ['table_medium_long', 0, 4, 0], ['chair_B', -3, 6.8, Math.PI], ['chair_B', 3, 6.8, Math.PI], ['shelf_A_big', 11.5, 2, -Math.PI / 2], ['lamp_standing', -4, -8.8], ['pictureframe_medium', 2, -9.4, 0, 1, false], ['cactus_small_A', -12, 7], ['chair_B', -3, 1.2], ['chair_B', 3, 1.2], ['table_low', 7, -4], ['armchair_pillows', 11.5, -6, -Math.PI / 2], ['shelf_B_small_decorated', -13, 2, Math.PI / 2], ['pictureframe_large_B', -9, -9.6, 0, 1, false], ['cactus_medium_A', 12, 8], ['rug_oval_B', -9, -1.5, 0, 1.1, false]] },
   labo: { name: 'Laboratoire du Prof. Fougère', w: 40, d: 26, floor: ['carreaux', '#eef2f5', '#dfe6ea'], wall: '#f4f7f9', low: '#3d6b4a', music: 'menu', windows: 3,
-    furn: [['shelf_B_large_decorated', -14, -12.2], ['shelf_B_large_decorated', -9, -12.2], ['shelf_B_large_decorated', 9, -12.2], ['shelf_B_large_decorated', 14, -12.2], ['book_set', 16, 6], ['cactus_medium_B', -17, 10], ['cactus_medium_A', 17, 10], ['lamp_standing', -17, -11]],
+    furn: [['shelf_B_large_decorated', -14, -12.2], ['shelf_B_large_decorated', -9, -12.2], ['shelf_B_large_decorated', 9, -12.2], ['shelf_B_large_decorated', 14, -12.2], ['book_set', 16, 6], ['cactus_medium_B', -17, 10], ['cactus_medium_A', 17, 10], ['lamp_standing', -17, -11], ['table_medium', -12, 6], ['chair_A', -12, 8.6, Math.PI], ['table_medium', 12, 6], ['chair_A', 12, 8.6, Math.PI], ['cabinet_medium', -19, 0, Math.PI / 2], ['cabinet_medium_decorated', 19, 0, -Math.PI / 2], ['lamp_standing', 17, -11], ['pictureframe_large_A', -4, -12.4, 0, 1, false], ['pictureframe_large_B', 4, -12.4, 0, 1, false], ['rug_rectangle_A', 0, 5, 0, 1.6, false]],
     extra: (g, room) => {
       // grande table avec les trois Poké Balls des starters
       box(g, 10, 1.5, 3.4, M('#f4f4f4'), 0, 0.75, -3); box(g, 10.4, 0.25, 3.8, M('#3d6b4a'), 0, 1.6, -3);
@@ -187,13 +188,13 @@ const DEFS = {
       sign(g, 'Labo du Prof. Fougère', 0, 8.2, -12.9, 10, '#3d6b4a');
     } },
   centre: { name: 'Centre Pokémon de Galetville', w: 38, d: 26, floor: ['carreaux', '#fff3f4', '#f7d9de'], wall: '#fff7f2', low: '#e0392e', music: 'menu', windows: 2,
-    furn: [['couch_pillows', -14, 6, Math.PI / 2], ['table_low', -10.5, 6], ['couch_pillows', 14, 6, -Math.PI / 2], ['table_low', 10.5, 6], ['lamp_standing', -17, -1], ['lamp_standing', 17, -1], ['rug_oval_B', 0, 4, 0, 1.6, false]],
+    furn: [['couch_pillows', -14, 6, Math.PI / 2], ['table_low', -10.5, 6], ['couch_pillows', 14, 6, -Math.PI / 2], ['table_low', 10.5, 6], ['lamp_standing', -17, -1], ['lamp_standing', 17, -1], ['rug_oval_B', 0, 4, 0, 1.6, false], ['couch', -9, 10.5, Math.PI], ['couch', 9, 10.5, Math.PI], ['pictureframe_large_A', -9, -12.4, 0, 1, false], ['pictureframe_large_B', 9, -12.4, 0, 1, false], ['shelf_B_large_decorated', 12, -12.2], ['cactus_medium_B', -17.5, 11], ['cactus_medium_A', 17.5, 11], ['pictureframe_medium', -18.4, 6, Math.PI / 2, 1, false], ['pictureframe_medium', 18.4, 6, -Math.PI / 2, 1, false]],
     extra: (g, room) => { counter(g, room, 0, -6, 14); healMachine(g, 5, -10); sign(g, 'Centre Pokémon', 0, 8.4, -12.9, 8.5); plant(g, -16, -10); plant(g, 16, -10); box(g, 3, 4, 1.2, M('#2a75bb'), -14, 2, -11.8); const pc = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.6), new THREE.MeshStandardMaterial({ color: '#7fd0ff', emissive: '#7fd0ff', emissiveIntensity: 0.9 })); pc.position.set(-14, 2.8, -11.15); g.add(pc); room.boxes.push({ x0: room.x - 15.6, x1: room.x - 12.4, z0: room.z - 12.6, z1: room.z - 11 }); } },
   boutique: { name: 'Boutique', w: 32, d: 22, floor: ['carreaux', '#eef4fb', '#d9e6f4'], wall: '#f5f9fd', low: '#2a75bb', music: 'port',
-    furn: [['rug_rectangle_B', 0, 3, 0, 1.4, false], ['lamp_standing', 14, 8], ['cactus_medium_B', -14, 8]],
+    furn: [['rug_rectangle_B', 0, 3, 0, 1.4, false], ['lamp_standing', 14, 8], ['cactus_medium_B', -14, 8], ['shelf_B_large_decorated', 14.4, 2, -Math.PI / 2], ['cabinet_medium_decorated', -14.4, 7, Math.PI / 2], ['pictureframe_medium', 8, -10.4, 0, 1, false], ['cactus_small_A', 14, -9.5], ['shelf_B_small_decorated', 14.4, -4, -Math.PI / 2]],
     extra: (g, room) => { counter(g, room, 8, -5, 9, '#ffffff', '#2a75bb'); shelfItems(g, -10, -9.8); shelfItems(g, -3, -9.8); shelfItems(g, -13.8, 0, 3, 5); room.boxes.push({ x0: room.x - 13.2, x1: room.x + 0.2, z0: room.z - 10.6, z1: room.z - 9 }, { x0: room.x - 14.9, x1: room.x - 12.7, z0: room.z - 2.6, z1: room.z + 2.6 }); sign(g, 'Boutique', 8, 8, -10.9, 7, '#2a75bb'); } },
   maison_rose: { name: 'Maison de Mamie Rose', w: 26, d: 20, floor: ['bois'], wall: '#f9e9ef', low: '#9a6b8a',
-    furn: [['armchair_pillows', -6, -5, 0.4], ['rug_oval_A', -3, -1, 0, 1.2, false], ['table_small', -2.5, -5.5], ['lamp_table', -2.5, -5.5, 0, 1, false], ['bed_single_B', 8, -6], ['shelf_A_small', 0, -9.4], ['pictureframe_small_B', -6, -9.5, 0, 1, false], ['cactus_small_B', 11, 6], ['cabinet_medium_decorated', -10.5, 4, Math.PI / 2]] },
+    furn: [['armchair_pillows', -6, -5, 0.4], ['rug_oval_A', -3, -1, 0, 1.2, false], ['table_small', -2.5, -5.5], ['lamp_table', -2.5, -5.5, 0, 1, false], ['bed_single_B', 8, -6], ['shelf_A_small', 0, -9.4], ['pictureframe_small_B', -6, -9.5, 0, 1, false], ['cactus_small_B', 11, 6], ['cabinet_medium_decorated', -10.5, 4, Math.PI / 2], ['table_medium', 6, 3], ['chair_A', 6, 6, Math.PI], ['chair_A', 6, 0.2], ['rug_rectangle_stripes_B', 6, 3, 0, 1.2, false], ['pictureframe_medium', 8, -9.5, 0, 1, false], ['couch_pillows', -11, -5.5, Math.PI / 2], ['cactus_medium_A', -11.5, 8.5], ['lamp_standing', 11.5, -8.5], ['pictureframe_small_C', 12.4, 1, -Math.PI / 2, 1, false]] },
 };
 /* ---------- l'Arène : une grande salle de pierre spectaculaire ---------- */
 const ROCK = { field: '#b89b70', fire: ['#ffb040', '#ff6a10'], crystal: ['#c9a2ff', '#a070ff'], banner: ['MAX', 'Champion · type Roche'], bg: ['#7a2f22', '#3d1810'], fg: '#ffd84a', emblem: ['#d9c9a8', '#ffcf5a'], stone: '#6d6357', stand: ['#7a6a58', '#8a7a66'], deco: 'rocks' };
