@@ -395,10 +395,13 @@ function menu() {
   const me = S.B ? S.B.act(0) : null;
   $('bMsgTxt').textContent = S.forced ? 'Quel Pokémon envoyer au combat ?' : me ? `Que doit faire ${UP(me.name)} ?` : `Que vas-tu faire ?`;
   $('bDock').classList.remove('busy'); renderMenu();
+  // capacité imposée (2e tour de Lance-Soleil, Colère, Roulade, recharge d'Ultralaser, Encore…) : pas de choix à faire
+  const lk = S.B && !S.forced && S.B.act(0).hp > 0 ? S.B.lockedIdx(0) : null;
+  if (lk != null) { S.busy = true; hideMenu(); setTimeout(() => { if (S && S.B) runTurn({ type: 'move', idx: lk }); }, 350); }
 }
 function moveCard(mv, i, me, foe) {
   const M = MOVES[mv.id] || { name: mv.id, type: 'Normal', pp: 1 }, c = typeColor(M.type);
-  const b = el('button', 'b-move' + (S.sel === i ? ' sel' : '') + (mv.pp <= 0 ? ' empty' : ''));
+  const b = el('button', 'b-move' + (S.sel === i ? ' sel' : '') + (mv.pp <= 0 || (S.B && S.B.cantUse(0, i)) ? ' empty' : ''));
   b.style.setProperty('--c', c); b.dataset.t = slug(M.type);
   const ic = el('span', 'mv-ic', typeIcon(M.type));
   const nm = el('span', 'mv-name', UP(M.name));
@@ -446,12 +449,13 @@ function renderMenu() {
   if (S.tab === 'fight') {
     if (!S.B) { body.appendChild(el('div', 'b-empty', S.team.length ? "Aucun Pokémon de ton équipe n'est en forme : soigne-les au Centre Pokémon du port. Tu peux quand même capturer." : "Ton équipe est vide ! Les Pokémon que tu captures rejoignent ton équipe (jusqu'à 6).")); return; }
     const me = S.B.act(0), foe = S.wildMon;
-    if (S.sel >= me.moves.length) S.sel = 0;
+    const myMoves = S.B.movesOf(0);
+    if (S.sel >= myMoves.length) S.sel = 0;
     const fr = el('div', 'atkf'); fr.dataset.t = slug((me.types || [])[0]);
-    me.moves.forEach((mv, i) => fr.appendChild(moveCard(mv, i, me, foe)));
-    for (let k = me.moves.length; k < 4; k++) { const g = el('button', 'b-move ghost'); g.style.cssText = '--b1:#5a6070;--b2:#3a3f4a;--b3:#8a90a0'; g.appendChild(el('span', 'mv-name', '—')); fr.appendChild(g); }
+    myMoves.forEach((mv, i) => fr.appendChild(moveCard(mv, i, me, foe)));
+    for (let k = myMoves.length; k < 4; k++) { const g = el('button', 'b-move ghost'); g.style.cssText = '--b1:#5a6070;--b2:#3a3f4a;--b3:#8a90a0'; g.appendChild(el('span', 'mv-name', '—')); fr.appendChild(g); }
     withFx(fr); body.appendChild(fr);
-    const M = MOVES[me.moves[S.sel].id]; if (M) tip(M, M.pow ? typeEff(M.type, foe.types) : 1);
+    const M = MOVES[myMoves[S.sel].id]; if (M) tip(M, M.pow ? typeEff(M.type, foe.types) : 1);
   } else if (S.tab === 'bag') {
     if (S.sub && S.sub.item) return renderTargetPick(body);
     if (!S.trainer && S.wildMon) { body.appendChild(el('div', 'b-sect', '🔴 Poké Balls')); balls(); body.appendChild(el('div', 'b-sect', '💊 Soins')); }
@@ -607,8 +611,15 @@ export async function startBattle(w) {
   const nm = UP(wildMon.name);
   await say(w.legend ? `Le légendaire ${nm} apparaît !` : w.alpha ? `Un ${nm} ALPHA sauvage apparaît ! Il a l'air redoutable…` : w.shiny ? `✨ Un ${nm} chromatique sauvage apparaît ! ✨` : `Un ${nm} sauvage apparaît !`, 700);
   if (!S) return;
-  if (B) { S.tab = 'choice'; S.busy = false; $('bDock').classList.remove('busy'); $('bMsgTxt').textContent = 'Combattre ou capturer directement ?'; renderMenu(); return; }
-  S.tab = 'capture'; menu();
+  // comme dans un vrai jeu Pokémon : ton Pokémon est envoyé tout de suite, puis ATTAQUE / POKÉMON / SAC / FUITE
+  if (B) {
+    S.B = B; S.tab = 'fight';
+    S.p.throwT = 0.5; if (S.p.trainer && S.p.trainer.play) S.p.trainer.play('throw'); await wait(250); if (!S) return;
+    spawnOwn(B.act(0)); renderPanels(); await say(`En avant, ${UP(B.act(0).name)} !`, 150); if (!S) return; await animSend();
+    menu(); return;
+  }
+  // aucun Pokémon en forme : on peut encore lancer une ball (sac) ou fuir
+  S.tab = 'bag'; menu();
 }
 /** Choix du début : combat (avec ton Pokémon) ou capture directe */
 async function chooseMode(fight) {
@@ -656,8 +667,8 @@ async function play(ev) {
       case 'status': renderPanels(); sparkle(centerOf(e.side), 0.8, { BRN: '#ff7a3a', PSN: '#b26bff', PAR: '#ffe14a', SLP: '#a0b4ff', GEL: '#9ff0ff' }[e.status] || '#ffffff', 14, 3); await say(e.text); break;
       case 'stat': (e.n > 0 ? X.Sound.statUp : X.Sound.statDown).call(X.Sound); sparkle(centerOf(e.side), 0.7, e.n > 0 ? '#ff9a5a' : '#5aa8ff', 14, e.n > 0 ? 4 : 2); await say(e.text, 500); break;
       case 'faint': camFocus(e.side, 0.75, 0.5); shake(0.5); await animFaint(e.side); camReset(); renderPanels(); await say(e.text, 700); break;
-      case 'recall': await say(e.text, 150); await animRecall(); break;
-      case 'send': if (e.side === 0) { spawnOwn(S.B.act(0)); renderPanels(); await say(e.text, 150); await animSend(); } else await say(e.text); renderPanels(); break;
+      case 'recall': await say(e.text, 150); if (e.side === 0) await animRecall(); else { await tween(300, k => { S.w.shrink = 1 - k; }); } break;
+      case 'send': if (e.side === 0) { spawnOwn(S.B.act(0)); renderPanels(); await say(e.text, 150); await animSend(); } else { const nx = S.B.act(1); S.wildMon = nx; swapFake(S.w, nx); S.w.shrink = 0; await say(e.text, 150); X.Sound.throw(); await tween(400, k => { S.w.shrink = k; }); X.Sound.cry(false); } renderPanels(); break;
       default: await say(e.text);
     }
   }
@@ -670,8 +681,9 @@ async function chooseMove(i) {
   if (!S || S.busy || !S.B) return;
   const me = S.B.act(0);
   let idx = i;
-  if (me.moves.every(x => x.pp <= 0)) { idx = -1; await say(`${UP(me.name)} n'a plus de capacités utilisables !`, 400); }
-  else if (me.moves[i].pp <= 0) { say("Il n'y a plus de PP pour cette capacité !", 600).then(() => S && !S.busy && menu()); return; }
+  const ms = S.B.movesOf(0);
+  if (ms.every((x, k) => x.pp <= 0 || S.B.cantUse(0, k))) { idx = -1; await say(`${UP(me.name)} n'a plus de capacités utilisables !`, 400); }
+  else { const why = S.B.cantUse(0, i); if (why) { S.busy = true; say(why, 700).then(() => { if (S) { S.busy = false; menu(); } }); return; } }
   await runTurn({ type: 'move', idx });
 }
 async function runTurn(action) {
@@ -682,6 +694,10 @@ async function runTurn(action) {
 async function afterTurn() {
   if (!S) return;
   const B = S.B;
+  if (B && B.over && B.escaped) {
+    if (!S.trainer && B.endSide === 1 && B.act(1).hp > 0 && S.w && !S.w.fake) { const ww = S.w; end(false); await fleeWild(ww); if (!ww.legend) scheduleRespawn(ww.isl, X.cur); return; }   // le Pokémon sauvage s'en va (Hurlement, Téléport…)
+    return end();
+  }
   if (B && B.over) return B.winner === 0 ? win() : lose();
   if (B && S.trainer && B.act(1).hp <= 0) {
     await awardExp(B.act(1)); if (!S) return;
@@ -689,12 +705,15 @@ async function afterTurn() {
     if (idx >= 0) {
       const nx = B.sides[1].mons[idx];
       await say(`${S.trainer.name} va envoyer ${nx.name} !`, 500);
-      B.sides[1].active = idx; B.sides[1].vol = { st: { atk: 0, def: 0, spa: 0, spd: 0, spe: 0, acc: 0, eva: 0 }, cnf: 0, flinch: false, sleep: 0 };
+      const ev2 = []; B.switchIn(1, idx, ev2, false, true);
       S.wildMon = nx; swapFake(S.w, nx); S.w.shrink = 0; npcAnim('throw');
       X.Sound.throw(); await tween(400, k => { S.w.shrink = k; }); X.Sound.cry(false); renderPanels();
       if (nx.ace) { await aceEntrance(nx); if (!S) return; }
+      await play(ev2); if (!S) return; B.checkFaint([]); if (B.over) return afterTurn();
     }
   }
+  if (B && B.pendingSwitch && B.act(0).hp > 0) { S.pivot = B.pendingSwitch; B.pendingSwitch = null; S.forced = true; S.tab = 'mons'; return menu(); }
+  if (B) B.pendingSwitch = null;
   if (B && B.act(0).hp <= 0) { S.forced = true; S.tab = 'mons'; X.saveGame(); return menu(); }
   menu();
 }
@@ -703,9 +722,10 @@ async function chooseSwitch(i) {
   const m = S.team[i];
   if (m.hp <= 0) { say(`${UP(m.name)} est K.O. et ne peut pas se battre !`, 500).then(() => S && menu()); return; }
   if (S.B.sides[0].active === i && S.B.act(0).hp > 0) { say(`${UP(m.name)} est déjà au combat !`, 500).then(() => S && menu()); return; }
+  if (!S.forced && S.B.trapped(0)) { say(`${UP(S.B.act(0).name)} ne peut pas être rappelé !`, 700).then(() => S && menu()); return; }
   S.tab = 'fight';
   if (S.forced) {
-    S.busy = true; S.forced = false; hideMenu(); const ev = []; removeOwn(); S.B.switchIn(0, i, ev); await play(ev); return menu();
+    S.busy = true; S.forced = false; hideMenu(); const ev = [], piv = S.pivot; S.pivot = null; if (!piv) removeOwn(); S.B.switchIn(0, i, ev, piv && piv.keep); S.B.checkFaint(ev); await play(ev); return afterTurn();
   }
   await runTurn({ type: 'switch', idx: i });
 }
@@ -759,6 +779,7 @@ async function tryFlee() {
   S.busy = true; hideMenu();
   if (!S.B) { await say('Tu prends la fuite !', 400); return end(); }
   if (S.trainer) { await say('Impossible de fuir un combat de dresseur ! Un peu de courage !', 900); return menu(); }
+  if (S.B.trapped(0) && !S.B.types(0).includes('Spectre')) { await say(`${UP(S.B.act(0).name)} est piégé : impossible de fuir !`, 800); return menu(); }
   S.fleeTries++;
   const a = S.B.stat(0, 'spe'), b = Math.max(1, S.B.stat(1, 'spe'));
   let ch = Math.min(1, (a * 128 / b + 30 * S.fleeTries) / 256); if (S.w.legend) ch *= 0.6;
@@ -796,12 +817,15 @@ async function lose() {
 }
 function end(restore = true) {
   if (!S) return;
+  const w0 = S.w;
   try { endInner(restore); } catch (e) { console.error('Fin de combat', e); }
-  finally { if (S) { const r = S.resolve; S = null; r && setTimeout(() => r(false), 0); } $('battle').classList.add('hidden'); document.body.classList.remove('in-battle'); camera.clearViewOffset(); X.onEnd(); }
+  finally {
+    if (restore && w0 && !w0.gone && w0.state === 'encounter') { w0.state = 'idle'; w0.shrink = 1; w0.flash = 0; }   // jamais de Pokémon bloqué « en combat » (il redevient affrontable)
+    if (S) { const r = S.resolve; S = null; r && setTimeout(() => r(false), 0); } $('battle').classList.add('hidden'); document.body.classList.remove('in-battle'); camera.clearViewOffset(); X.onEnd(); }
 }
 function endInner(restore) {
   const w = S.w; removeOwn(); restoreArena();
-  if (w.aura) { scene.remove(w.aura, w.ring2); w.aura.material.dispose(); w.ring2.geometry.dispose(); w.ring2.material.dispose(); w.aura = w.ring2 = null; }
+  if (w.aura && w.ring2) { scene.remove(w.aura, w.ring2); w.aura.material.dispose(); w.ring2.geometry.dispose(); w.ring2.material.dispose(); w.aura = w.ring2 = null; }   // (aura du Pokémon fétiche d'un dresseur : celle des légendaires/shiny sauvages leur appartient)
   if (w.fake) { scene.remove(w.sprite, w.shadow); w.sprite.material.dispose(); w.shadow.geometry.dispose(); w.gone = true; }
   if (S.trainer && S.trainer.npc && S.npcHome) S.trainer.npc.group.position.copy(S.npcHome);
   const resolveFn = S.resolve, result = !!S.result;
@@ -823,7 +847,7 @@ export function battleKey(e) {
     if (d != null && d < n) { chooseMove(d); return true; }
     if (e.code === 'Enter' || e.code === 'Space') { chooseMove(S.sel); return true; }
   }
-  if (e.code === 'Escape') { if (S.tab === 'choice') return true; const home = S.B ? 'fight' : 'capture'; if (S.sub) S.sub = null; else if (S.tab !== home && !S.forced) S.tab = home; renderMenu(); return true; }
+  if (e.code === 'Escape') { if (S.tab === 'choice') return true; const home = S.B ? 'fight' : 'bag'; if (S.sub) S.sub = null; else if (S.tab !== home && !S.forced) S.tab = home; renderMenu(); return true; }
   return true;
 }
 

@@ -19,6 +19,7 @@ const DESIGNS = {
   rapideball: { top: '#3c7fe0', bars: '#ffd23f' }, chronoball: { top: '#e8443a', bars: '#3a3a3a' }, honorball: { top: '#ffffff', band: '#e3350d' }, loveball: { top: '#ff8fc8', patch: '#ffffff' },
   massball: { top: '#5b82ff', bars: '#2f3a5a' }, luxeball: { top: '#2b2f3f', bars: '#ffc93c' }, memoireball: { top: '#ff5a4a', patch: '#ffb46b' }, soinball: { top: '#f7a8d0', bars: '#ffffff' },
   niveauball: { top: '#f2c230', bars: '#e8443a' }, luneball: { top: '#2fb6d8', patch: '#ffd84a' }, bisball: { top: '#e0443a', bars: '#ffd23f' },
+  boatball: { top: '#1769c9', bars: '#ffd23f', letter: '⚓' },   // la Boat Ball : on y range son bateau
   pokeball: 'poke', superball: 'super', hyperball: 'hyper', masterball: 'master',
 };
 const texCache = new Map(), geoCache = new Map();

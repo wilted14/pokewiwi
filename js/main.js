@@ -12,6 +12,7 @@ import { createShip, buildShipParts, poseShip, buildTrainer, seatTrainer, unseat
 import { wilds, populateIsland, refreshAllLegends, resetWilds, updateWilds, nearestWild, catchChance, animateThrow, runAnims, fleeWild, captureDone, scheduleRespawn, sparkle } from './wild.js';
 import { buildPort, updatePort, nearestVendor, VENDORS } from './port.js';
 import { stockIsland, updatePickups, nearestPickup, takePickup, resetPickups } from './items.js';
+import { makeBall } from './balls3d.js';
 import { updateStyle, buildClouds, GradeShader } from './style.js';
 import { BRUME, brumeLanding, RZ, RZ_OLD } from './aventure.js';
 import { ADV, REGION, groundKind, buildRegion, spawnNPCs, updateAdventure, advPrompt, advInteract, startPosition, introScene, healPlaceName, healSpot, placeStart, placeHeal, restoreRoom } from './aventure.js';
@@ -24,6 +25,7 @@ import { loadFrames, withFx, plateHTML } from './hud-types.js';
 import { initCombat, startBattle, battleKey, battleCamera, updateBattle, renderHudTeam, openTeam, openDex, prepPlayer, healAll, teamOf, inTeam, toggleTeam, HEAL_SHOP } from './combat-ui.js';
 import { monValue, fmt, STARS, RARITY_NAME, SIZE, rankOf, ballById } from './economy.js';
 import { Sound } from './audio.js';
+import { actOf, HELD, boundFromDefault, ACTIONS, BIND, RESERVED, keyName, keyOf, setKey, resetKeys, refreshKeyLabels } from './touches.js';
 import { CFG, ECO, ITEMS, LOTS, BALLS, ISLANDS, FIGUREHEADS, ACCESSORIES, HULL_PATTERNS, HULL_FINISHES, TRAINERS, LOOK_PARTS } from './config.js';
 
 window.__moduleLoaded = true;
@@ -224,7 +226,7 @@ function addLog(msg, kind = '') {
 const openModals = new Set();
 const uiBlocked = () => openModals.size > 0 || !!enc || DLG.open || ADV.lock || state === 'create';
 function openModal(id) { $(id).classList.remove('hidden'); openModals.add(id); if (document.pointerLockElement) document.exitPointerLock(); for (const k in keys) keys[k] = false; }
-function closeModal(id) { $(id).classList.add('hidden'); openModals.delete(id); if (id === 'resultModal' && pendingLot) { const l = pendingLot; pendingLot = null; showLot(l); } }
+function closeModal(id) { if (id === 'optModal' && keyWait) keyWait.cancel(); $(id).classList.add('hidden'); openModals.delete(id); if (id === 'resultModal' && pendingLot) { const l = pendingLot; pendingLot = null; showLot(l); } }
 document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => closeModal(b.dataset.close)));
 document.querySelectorAll('.modal-bg').forEach(bg => bg.addEventListener('pointerdown', e => { if (e.target === bg && bg.id !== 'lotModal') closeModal(bg.id); }));
 function confetti(colors = ['#ffcb05', '#ff5fa2', '#7fd6ff', '#3ecf8e', '#d36bff', '#ffffff']) {
@@ -539,9 +541,15 @@ function updateHint() {
   const h = p.mode === 'boat'
     ? '<kbd>Z</kbd><kbd>Q</kbd><kbd>S</kbd><kbd>D</kbd> naviguer · <kbd>Maj</kbd> turbo · <kbd>E</kbd> accoster'
     : '<kbd>Z</kbd><kbd>Q</kbd><kbd>S</kbd><kbd>D</kbd> marcher · <kbd>Maj</kbd> courir · <kbd>Espace</kbd> sauter · <kbd>E</kbd> interagir';
-  if (h !== lastHint) { $('hint').innerHTML = h + (players.length > 1 ? ' · <kbd>Tab</kbd> joueur suivant' : ''); lastHint = h; }
+  if (h !== lastHint) { $('hint').innerHTML = kbdFix(h) + (players.length > 1 ? ' · <kbd>Tab</kbd> joueur suivant' : ''); lastHint = h; }
 }
-function setPrompt(html) { if (html === lastPrompt) return; lastPrompt = html; const e = $('prompt'); if (!html) e.classList.add('hidden'); else { e.innerHTML = html; e.classList.remove('hidden'); } }
+/** remplace les touches écrites en dur dans les aides par celles choisies dans les options */
+function kbdFix(html) {
+  if (!html) return html;
+  const K = a => `<kbd>${keyOf(a)}</kbd>`;
+  return html.replace('<kbd>Z</kbd><kbd>Q</kbd><kbd>S</kbd><kbd>D</kbd>', K('up') + K('left') + K('down') + K('right')).split('<kbd>E</kbd>').join(K('act')).split('<kbd>T</kbd>').join(K('cap')).split('<kbd>Maj</kbd>').join(K('run')).split('<kbd>Espace</kbd>').join(K('jump'));
+}
+function setPrompt(html) { if (html === lastPrompt) return; lastPrompt = html; const e = $('prompt'); if (!html) e.classList.add('hidden'); else { e.innerHTML = kbdFix(html); e.classList.remove('hidden'); } }
 
 /* =====================================================================
    SAC À DOS
@@ -612,7 +620,7 @@ function renderShop() {
   const r = rankOf(p.xp); $('shopRank').textContent = `Rang ${r.level} · ${r.name}`;
   const actions = $('shopActions'); actions.innerHTML = '';
   if (v.role === 'balls') {
-    for (const b of [...BALLS].sort((a, c) => a.rank - c.rank || a.price - c.price)) {
+    if (v.only !== 'heal') for (const b of [...BALLS].sort((a, c) => a.rank - c.rank || a.price - c.price)) {
       const locked = r.level < b.rank, d = el('div', 'slot ball' + (locked ? ' locked' : ''));
       const im = el('img', 'bimg'); im.src = b.img; d.appendChild(im);
       d.append(el('div', 'nm', b.name), el('div', 'qty', `En sac : ×${p.balls[b.id] || 0}`), el('div', 'ds', b.desc));
@@ -624,8 +632,8 @@ function renderShop() {
       }
       d.appendChild(priceBar(b.price, "Prix à l'unité")); body.appendChild(d);
     }
-    body.appendChild(el('h3', 'shop-sec', '🧪 Soins pour ton équipe'));
-    for (const h of HEAL_SHOP) {
+    if (!v.only) body.appendChild(el('h3', 'shop-sec', '🧪 Soins pour ton équipe'));
+    if (v.only !== 'balls') for (const h of HEAL_SHOP) {
       const it = ITEMS[h.id], locked = r.level < h.rank, d = el('div', 'slot item' + (locked ? ' locked' : ''));
       d.append(el('div', 'em', it.emoji), el('div', 'nm', it.name), el('div', 'qty', `En sac : ×${p.items[h.id] || 0}`), el('div', 'ds', it.desc));
       if (locked) d.appendChild(el('div', 'lock', `🔒 Rang ${h.rank} : ${ECO.ranks[h.rank - 1].name}`));
@@ -796,7 +804,7 @@ $('importBtn').addEventListener('click', () => tryImport('importCode', 'importMs
 
 /* ---------- Heure / son / qualité / aide ---------- */
 function nextTimeOfDay() { const stops = [[7, '🌅 Le soleil se lève'], [12.5, '☀️ Plein midi'], [18.7, '🌇 Coucher de soleil'], [22.5, '🌙 Nuit étoilée']]; const n = stops.find(s => s[0] > G.hour + 0.05) || stops[0]; G.hour = n[0]; toast(n[1]); Sound.blip(); }
-function toggleMute() { Sound.setMuted(!Sound.muted); $('muteBtn').innerHTML = (Sound.muted ? '🔇 Muet' : '🔊 Son') + ' <kbd>M</kbd>'; toast(Sound.muted ? '🔇 Son coupé' : '🔊 Son activé'); }
+function toggleMute() { Sound.setMuted(!Sound.muted); $('muteBtn').innerHTML = (Sound.muted ? '🔇 Muet' : '🔊 Son') + ` <kbd data-k="mute">${keyOf('mute')}</kbd>`; toast(Sound.muted ? '🔇 Son coupé' : '🔊 Son activé'); }
 const QUAL = [['ultra', '💎 Qualité : Ultra'], ['haute', '✨ Qualité : Haute'], ['normale', '⚡ Qualité : Normale']];
 $('qualBtn').addEventListener('click', () => { const i = (QUAL.findIndex(q => q[0] === G.quality) + 1) % QUAL.length; setQuality(QUAL[i][0]); $('qualBtn').textContent = QUAL[i][1]; toast(QUAL[i][1]); });
 $('timeBtn').addEventListener('click', nextTimeOfDay);
@@ -863,31 +871,42 @@ function showCaptureResult(rec, ball, w, joined) {
    ENTRÉES
    ===================================================================== */
 const keys = {};
+/** même touche, mais vue comme la touche par défaut de son action (les menus, dialogues et combats lisent Z/Q/S/D/E…) */
+const VK = { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD', act: 'KeyE', jump: 'Space' };
+function virtualKey(e, act) {
+  let code = e.code;
+  if (act && VK[act]) code = VK[act];
+  else if (['KeyW', 'KeyS', 'KeyA', 'KeyD', 'KeyE', 'Space'].includes(code) && code !== 'Space') code = 'Unbound' + code;   // cette touche sert à autre chose maintenant
+  if (code === e.code) return e;
+  return { code, key: e.key, repeat: e.repeat, shiftKey: e.shiftKey, ctrlKey: e.ctrlKey, altKey: e.altKey, target: e.target, preventDefault: () => e.preventDefault(), stopPropagation: () => e.stopPropagation() };
+}
 addEventListener('keydown', e => {
   if (e.target.matches && e.target.matches('input,textarea,select')) return;
   if (state !== 'play') return;
-  if (dialogKey(e)) return;
-  const k = (e.key || '').toLowerCase();
+  const act = actOf(e.code), ve = virtualKey(e, act);
+  if (dialogKey(ve)) return;
   if (e.code === 'Tab') { e.preventDefault(); if (!uiBlocked()) nextPlayer(); return; }
   if (openModals.has('lotModal')) { if (e.code === 'Enter' || e.code === 'Escape') closeModal('lotModal'); return; }
   if (openModals.has('resultModal')) { if (e.code === 'Enter' || e.code === 'Escape' || e.code === 'Space') { e.preventDefault(); closeModal('resultModal'); } return; }
-  if (enc) { if (!document.getElementById('learnBox').classList.contains('hidden') || !document.getElementById('evoBox').classList.contains('hidden')) return; if (battleKey(e)) e.preventDefault(); return; }
+  if (enc) { if (!document.getElementById('learnBox').classList.contains('hidden') || !document.getElementById('evoBox').classList.contains('hidden')) return; if (battleKey(ve)) e.preventDefault(); return; }
   if (e.code === 'Escape') { const last = [...openModals].pop(); if (last) closeModal(last); else if (ADV.active && !ADV.lock) openAdvMenu(); return; }
-  if (k === 'i') { toggleBag(); return; }
-  if (k === 'c') { if (ADV.active) { if (openModals.has('regionMap')) closeModal('regionMap'); else if (!ADV.lock && !enc) showWorldMap(); } else toggleMap(); return; }
-  if (k === 'p') { openTeam(); return; }
-  if (k === 'x') { openDex(); return; }
-  if (k === 'l') { if (openModals.has('lotsModal')) closeModal('lotsModal'); else { renderLots(); openModal('lotsModal'); } return; }
+  if (act === 'bag') { toggleBag(); return; }
+  if (act === 'map') { if (ADV.active) { if (openModals.has('regionMap')) closeModal('regionMap'); else if (!ADV.lock && !enc) showWorldMap(); } else toggleMap(); return; }
+  if (act === 'team') { openTeam(); return; }
+  if (act === 'dex') { openDex(); return; }
+  if (act === 'lots') { if (openModals.has('lotsModal')) closeModal('lotsModal'); else { renderLots(); openModal('lotsModal'); } return; }
   if (uiBlocked()) return;
-  keys[e.code] = true;
-  if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
+  if (act && HELD[act]) keys[HELD[act]] = true;
+  if (e.code.startsWith('Arrow')) keys[e.code] = true;
+  if (e.code === 'Space' || e.code.startsWith('Arrow') || act) e.preventDefault();
   if (e.repeat) return;
-  if (k === 't' && ADV.active && hasBoat(cur()) && !(cur().island && cur().island.interior)) { openCap(near.embark); return; }   // près du bateau : choisir une île fait aussi embarquer
-  if (k === 'e') interact();
-  else if (k === 'h') nextTimeOfDay();
-  else if (k === 'm') toggleMute();
+  if (act === 'cap' && ADV.active && hasBoat(cur()) && !(cur().island && cur().island.interior)) { openCap(near.embark); return; }   // près du bateau : choisir une île fait aussi embarquer
+  if (act === 'ball' && ADV.active) { boatBallKey(cur()); return; }
+  if (act === 'act') interact();
+  else if (act === 'time') nextTimeOfDay();
+  else if (act === 'mute') toggleMute();
 });
-addEventListener('keyup', e => { keys[e.code] = false; });
+addEventListener('keyup', e => { const act = actOf(e.code); if (act && HELD[act]) keys[HELD[act]] = false; if (e.code.startsWith('Arrow')) keys[e.code] = false; });
 
 /* =====================================================================
    MANETTE (disposition « standard » : Xbox, PlayStation, Switch Pro…)
@@ -899,7 +918,7 @@ addEventListener('keyup', e => { keys[e.code] = false; });
    ===================================================================== */
 const PAD = { prev: [], dir: '', dirT: 0, moving: false, run: false, jump: false, focus: null };
 const PAD_KEY = { Enter: 'Enter', Escape: 'Escape', ArrowUp: 'ArrowUp', ArrowDown: 'ArrowDown', ArrowLeft: 'ArrowLeft', ArrowRight: 'ArrowRight', KeyE: 'e', KeyI: 'i', KeyC: 'c', KeyP: 'p', KeyX: 'x' };
-function padKey(code) { const o = { code, key: PAD_KEY[code] || '', bubbles: true, cancelable: true }; dispatchEvent(new KeyboardEvent('keydown', o)); dispatchEvent(new KeyboardEvent('keyup', o)); }
+function padKey(code) { code = boundFromDefault(code); const o = { code, key: PAD_KEY[code] || '', bubbles: true, cancelable: true }; dispatchEvent(new KeyboardEvent('keydown', o)); dispatchEvent(new KeyboardEvent('keyup', o)); }
 addEventListener('pointermove', () => { if (PAD.used) { PAD.used = false; padFocus(null); } });   // la souris reprend la main
 addEventListener('gamepadconnected', e => { toast(`🎮 Manette connectée : ${(e.gamepad.id || '').replace(/\(.*$/, '').trim() || 'manette'}`, 3200); });
 /** éléments cliquables visibles d'une fenêtre */
@@ -1134,7 +1153,7 @@ function embark(p) {
    ===================================================================== */
 const hasBoat = p => !!(p && p.adv && p.adv.flags && p.adv.flags.bateau);
 const isArchi = isl => !!isl && (isl === PORT || ISLANDS.includes(isl));
-function moorAtBrume(p) { p.pos.set(BRUME.moor.x, 0, BRUME.moor.z); p.heading = BRUME.moor.heading; p.speed = 0; p.angVel = 0; p.anchor = { x: 1e7, z: 1e7 }; p.ship.root.visible = true; }
+function moorAtBrume(p) { if (p.adv && p.adv.flags) p.adv.flags.boatBall = false; p.ship.root.scale.setScalar(1); p.pos.set(BRUME.moor.x, 0, BRUME.moor.z); p.heading = BRUME.moor.heading; p.speed = 0; p.angVel = 0; p.anchor = { x: 1e7, z: 1e7 }; p.ship.root.visible = true; }
 function archiState(p) {
   const all = [PORT, ...ISLANDS], seen = all.filter(i => p.visited && p.visited.has(i.id)).length;
   const from = p.mode === 'boat' ? p.pos : { x: BRUME.moor.x, z: BRUME.moor.z };
@@ -1152,6 +1171,79 @@ function boardAdv(p) {
   toast(MER.dest ? `🧭 Cap sur ${MER.dest.name} : suis le courant lumineux sur l'eau !` : '⛵ À la barre ! Appuie sur T (ou 🧭 Cap) pour choisir une île.', 4200);
   saveGame();
 }
+/* ---------- BOAT BALL : on range son bateau dans une grosse Poké Ball, et on le relance depuis n'importe quel rivage ---------- */
+const boatStored = p => !!(p && p.adv && p.adv.flags && p.adv.flags.boatBall);
+let bbFx = null, bbWaterT = 0, bbWater = null;
+/** un coin d'eau assez profonde pour le bateau, près du joueur (ou null) */
+function findBoatWater(p) {
+  const x0 = p.tpos.x, z0 = p.tpos.z;
+  for (let r = 6; r <= 30; r += 3) for (let i = 0; i < 24; i++) {
+    const a = i / 24 * TAU + r * 0.1, ux = Math.cos(a), uz = Math.sin(a), x = x0 + ux * (r + 8), z = z0 + uz * (r + 8);
+    if (terrainHeightAt(x, z) < -2.5 && terrainHeightAt(x + ux * 8, z + uz * 8) < -2.5 && terrainHeightAt(x - uz * 5, z + ux * 5) < -2 && terrainHeightAt(x + uz * 5, z - ux * 5) < -2) return { x, z, ux, uz };
+  }
+  return null;
+}
+function boatBallWater(p) { bbWaterT -= 1 / 60; if (bbWaterT <= 0) { bbWaterT = 0.3; bbWater = findBoatWater(p); } return bbWater; }
+function makeBoatBall() { const g = new THREE.Group(), b = makeBall('boatball', 1.1); g.add(b); g.userData.ball = b; scene.add(g); return g; }
+function boatBeam() {
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 1, 10, 1, true).translate(0, 0.5, 0).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ff5a4a', transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }));
+  m.userData.noToon = true; scene.add(m); return m;
+}
+function boatBallKey(p) {
+  if (!p || !hasBoat(p) || bbFx || enc || ADV.lock || ADV.cine || uiBlocked()) return;
+  if (p.mode === 'boat') { toast('🔵 Accoste d\'abord : on range le bateau depuis la terre ferme.', 3000); return; }
+  if (!isArchi(p.island)) { toast(p.island && p.island.interior ? '🔵 Pas de Boat Ball à l\'intérieur !' : '🔵 La Boat Ball sert sur les îles de l\'archipel. Ici, ton bateau reste amarré au ponton de Port-Brume.', 3400); return; }
+  if (boatStored(p)) {
+    const w = findBoatWater(p); if (!w) { toast('🔵 Approche-toi du rivage : il faut de l\'eau assez profonde pour ton bateau.', 3200); return; }
+    const ball = makeBoatBall(), from = p.tpos.clone().add(new THREE.Vector3(0, 1.8, 0));
+    p.tyaw = Math.atan2(w.ux, w.uz); if (p.trainer.play) p.trainer.play('throw'); Sound.throw && Sound.throw();
+    bbFx = { kind: 'throw', t: 0, ball, from, to: new THREE.Vector3(w.x, 0.6, w.z), w, p };
+  } else {
+    const d = Math.hypot(p.tpos.x - p.pos.x, p.tpos.z - p.pos.z);
+    if (d > 90) { toast('🔵 Ton bateau est trop loin : rapproche-toi pour le rappeler dans sa Boat Ball.', 3000); return; }
+    const ball = makeBoatBall(); ball.position.copy(p.tpos).add(new THREE.Vector3(Math.sin(p.tyaw) * 0.9, 1.7, Math.cos(p.tyaw) * 0.9));
+    p.tyaw = Math.atan2(p.pos.x - p.tpos.x, p.pos.z - p.tpos.z); if (p.trainer.play) p.trainer.play('throw');
+    Sound.sfx && Sound.sfx('pop', 0.6); bbFx = { kind: 'recall', t: 0, ball, beam: boatBeam(), p };
+  }
+}
+function endBoatFx() { if (!bbFx) return; scene.remove(bbFx.ball); if (bbFx.beam) { scene.remove(bbFx.beam); bbFx.beam.geometry.dispose(); bbFx.beam.material.dispose(); } bbFx = null; }
+function updateBoatBall(dt) {
+  const f = bbFx; if (!f) return; const p = f.p, sh = p.ship.root; f.t += dt;
+  if (f.kind === 'recall') {
+    const k = Math.min(1, f.t / 1.1), tgt = sh.position.clone().add(new THREE.Vector3(0, 4, 0));
+    f.ball.rotation.y += dt * 8; f.ball.position.y += Math.sin(f.t * 9) * 0.01;
+    const a = f.ball.position, len = a.distanceTo(tgt); f.beam.position.copy(a); f.beam.lookAt(tgt); f.beam.scale.set(1 + Math.sin(f.t * 30) * 0.3, 1 + Math.sin(f.t * 30) * 0.3, len);
+    f.beam.material.opacity = 0.85 * (1 - Math.max(0, k - 0.8) * 5);
+    sh.scale.setScalar(Math.max(0.001, 1 - k * k));
+    if (f.t > 0.35 && !f.puff) { f.puff = true; sparkle(tgt, 6, '#ff6a5a', 40, 9); }
+    if (k >= 1) {
+      sh.visible = false; sh.scale.setScalar(1); p.adv.flags.boatBall = true; sparkle(f.ball.position.clone(), 1.6, '#7fd0ff', 26, 5);
+      Sound.jingle ? Sound.jingle('gotcha', 0.5) : 0; endBoatFx();
+      toast(`🔵 Le « ${p.cfg.shipName} » est rangé dans la Boat Ball ! Fais le tour de l'île, puis ${keyOf('ball')} au bord de l'eau pour le relancer.`, 4800); updateHint(); saveGame();
+    }
+    return;
+  }
+  // lancer : la ball décrit un arc, s'ouvre au-dessus de l'eau, et le bateau en sort
+  const T = 0.9;
+  if (f.t <= T) { const k = f.t / T; f.ball.position.lerpVectors(f.from, f.to, k); f.ball.position.y = f.from.y + (f.to.y - f.from.y) * k + Math.sin(k * Math.PI) * 9; f.ball.rotation.x += dt * 14; return; }
+  if (!f.out) {
+    f.out = true; const w = f.w; f.ball.visible = false;
+    p.pos.set(w.x, 0, w.z); p.heading = Math.atan2(w.ux, w.uz); p.speed = 0; p.angVel = 0; p.anchor = { x: p.tpos.x, z: p.tpos.z };
+    p.adv.flags.boatBall = false; sh.visible = true; sh.scale.setScalar(0.001);
+    sparkle(new THREE.Vector3(w.x, 3, w.z), 7, '#ffffff', 50, 10); Sound.splash(); shake && shake(0.25);
+  }
+  const k = Math.min(1, (f.t - T) / 0.7), e = 1 + 2.7 * Math.pow(k - 1, 3) + 1.7 * Math.pow(k - 1, 2);   // petit rebond à l'arrivée
+  sh.scale.setScalar(Math.max(0.001, e));
+  if (k >= 1) { sh.scale.setScalar(1); endBoatFx(); toast(`⛵ Le « ${p.cfg.shipName} » sort de sa Boat Ball ! Appuie sur E près de lui pour monter à bord.`, 3800); updateHint(); saveGame(); }
+}
+/** bouton de la carte : retour express au ponton de Port-Brume (le bateau y est amarré) */
+function goHomePort(p) {
+  if (!p || !hasBoat(p)) return;
+  if (enc || ADV.lock || ADV.cine || bbFx) { toast('⚓ Pas maintenant !', 2000); return; }
+  if (p.island && p.island.interior) { toast('⚓ Sors d’abord du bâtiment pour rentrer au port.', 3000); return; }
+  closeModal('regionMap'); Sound.sfx && Sound.sfx('confirm', 0.6);
+  landBrume(p);
+}
 function landBrume(p) {
   p.speed = 0; p.angVel = 0; p.mode = 'foot'; p.island = REGION; moorAtBrume(p);
   p.tpos.copy(brumeLanding()); p.tvy = 0; p.tGround = true; p.tyaw = 0; p.camYaw = Math.PI; p.camPitch = 0.3;
@@ -1162,6 +1254,7 @@ function landBrume(p) {
 /** menu des destinations : les îles, triées de la plus proche à la plus lointaine */
 function openCap(fromYves = false) {
   const p = cur(); if (!hasBoat(p)) return;
+  if (boatStored(p) && p.mode !== 'boat') { toast(`🔵 Ton bateau dort dans sa Boat Ball : approche-toi de l'eau et appuie sur ${keyOf('ball')} pour le relancer.`, 3800); return; }
   if (openModals.has('capModal')) { closeModal('capModal'); return; }
   const from = p.pos;   // le bateau : en mer, amarré à Port-Brume ou au bord d'une île
   const list = destinations(BRUME.moor).filter(d => d.kind !== 'brume' || p.island !== REGION).map(d => ({ ...d, dist: Math.hypot(d.x - from.x, d.z - from.z) })).sort((a, b) => a.dist - b.dist);
@@ -1187,7 +1280,7 @@ function openAdvShipyard() {
   if (previewTrainer) previewTrainer.group.visible = false;
   document.querySelector('#atTabs [data-tab="id"]').click(); focusShip();
 }
-function closeAdvShipyard() { ATELIER_POS.set(0, 0, -30); document.body.classList.remove('at-adv'); const p = cur(); if (p && hasBoat(p)) p.ship.root.visible = true; }
+function closeAdvShipyard() { ATELIER_POS.set(0, 0, -30); document.body.classList.remove('at-adv'); const p = cur(); if (p && hasBoat(p) && !boatStored(p)) p.ship.root.visible = true; }
 function interact() {
   const p = cur();
   if (ADV.active) {
@@ -1237,7 +1330,9 @@ function footPhysics(p, dt) {
   if (moving) {
     mx /= len; mz /= len;
     const stuck = stuck0;   // déjà coincé : on laisse sortir
-    const tryMove = (dx, dz) => { const nx = p.tpos.x + dx, nz = p.tpos.z + dz; if (!stuck && islandHeight(isl, nx, nz) < -2.3) return false; if (!stuck && isl.blocked && isl.blocked(nx, nz)) return false; p.tpos.x = nx; p.tpos.z = nz; return true; };
+    // hors du domaine (poussé par quelqu'un, mauvais point d'arrivée…) : on ne peut que revenir vers l'intérieur, jamais s'éloigner
+    const back = (nx, nz) => { if (isl.walkable(nx, nz)) return true; const s = ADV.safe; if (!s || ADV.safeIsl !== isl) return false; return Math.hypot(nx - s.x, nz - s.z) < Math.hypot(p.tpos.x - s.x, p.tpos.z - s.z); };
+    const tryMove = (dx, dz) => { const nx = p.tpos.x + dx, nz = p.tpos.z + dz; if (stuck) { if (!back(nx, nz)) return false; } else { if (islandHeight(isl, nx, nz) < -2.3) return false; if (isl.blocked && isl.blocked(nx, nz)) return false; if (isl.walkable && !isl.walkable(nx, nz)) return false; } p.tpos.x = nx; p.tpos.z = nz; return true; };
     // petits pas (≤ 0,3) : même quand le jeu rame, on ne traverse plus les murs fins ni les meubles
     const steps = Math.max(1, Math.ceil(spd * dt / 0.3)), dx = mx * spd * dt / steps, dz = mz * spd * dt / steps;
     for (let s = 0; s < steps; s++) { if (!tryMove(dx, dz)) { if (!tryMove(dx, 0)) tryMove(0, dz); } solve(); }
@@ -1327,9 +1422,10 @@ function updatePrompts(p) {
     }
     let h = advPrompt(p);
     if (!h && p.adv.flags.starter) { const w = nearestWild(p.tpos, 7); if (w) { near.wild = w; h = `<kbd>E</kbd> Affronter ${w.shiny ? '✨ ' : ''}<b>${w.mon.name}</b> sauvage · Niv. ${w.mon.level}`; } }
-    if (!h && hasBoat(p) && p.island && !p.island.interior) {
+    if (!h && hasBoat(p) && boatStored(p) && isArchi(p.island)) { if (boatBallWater(p)) h = `<kbd>${keyOf('ball')}</kbd> Lancer la <b>Boat Ball</b> : ton bateau apparaît dans l'eau`; }
+    if (!h && hasBoat(p) && !boatStored(p) && p.island && !p.island.interior) {
       const ds = Math.hypot(p.tpos.x - p.pos.x, p.tpos.z - p.pos.z), da = Math.hypot(p.tpos.x - p.anchor.x, p.tpos.z - p.anchor.z);
-      if (ds < (p.island === REGION ? 24 : 18) || da < 10) { near.embark = true; h = `<kbd>E</kbd> Monter à bord du <b>${p.cfg.shipName.replace(/[<>&]/g, '')}</b> · <kbd>T</kbd> choisir une île`; }
+      if (ds < (p.island === REGION ? 24 : 18) || da < 10) { near.embark = true; h = `<kbd>E</kbd> Monter à bord du <b>${p.cfg.shipName.replace(/[<>&]/g, '')}</b> · <kbd>T</kbd> choisir une île${isArchi(p.island) ? ` · <kbd>${keyOf('ball')}</kbd> le ranger dans la Boat Ball` : ''}`; }
     }
     setPrompt(h); return;
   }
@@ -1553,6 +1649,7 @@ function loop(now) {
   for (const v of visitors) poseShip(v.ship, v.pos, v.heading, dt, 0);
   if (previewShip && previewShip.root.visible) poseShip(previewShip, ATELIER_POS, 0.55, dt, 0);
   updateWake(dt);
+  updateBoatBall(dt);
   const bdt = dt * timeScale(dt);   // arrêt sur image des gros coups
   runAnims(bdt);
   updateBattle(bdt);
@@ -1575,7 +1672,7 @@ function loop(now) {
   if (ambTimer <= 0) {
     ambTimer = 0.25;
     if (!p) Sound.amb(0.16, 0.03);
-    else if (p.mode === 'boat') { const k = Math.min(1, Math.abs(p.speed) / 40); Sound.amb(0.2 + 0.22 * k, 0.04 + 0.1 * k); }
+    else if (p.mode === 'boat') { const k = Math.min(1, Math.abs(p.speed) / 40); Sound.amb(0.1 + 0.1 * k, 0.02 + 0.05 * k); }   // vagues plus douces : on entend la musique de mer
     else Sound.amb(p.island.port ? 0.12 : 0.08, p.island.biome === 'glace' ? 0.1 : 0.03);
   }
   if (covered && coverRT > 0) return;   // écran titre : le monde est caché par la vidéo
@@ -1672,7 +1769,8 @@ async function loadAdventure(s) {
   if (s.rz === undefined && !s.room) p.tpos.z += RZ - RZ_OLD;   // ancienne sauvegarde : la région a été déplacée près de l'archipel
   const sea = s.sea, sIsl = sea && sea.isl ? (sea.isl === PORT.id ? PORT : ISLANDS.find(i => i.id === sea.isl)) : null;
   if (sea && hasBoat(p)) { p.pos.set(sea.x, 0, sea.z); p.heading = sea.h || 0; p.ship.root.visible = true; }
-  if (sIsl && hasBoat(p)) { p.island = sIsl; p.anchor = sea.anchor || { x: 1e7, z: 1e7 }; p.mode = 'foot'; }
+  if (sIsl && hasBoat(p)) { p.island = sIsl; p.anchor = sea.anchor || { x: 1e7, z: 1e7 }; p.mode = 'foot'; if (boatStored(p)) p.ship.root.visible = false; }
+  else if (boatStored(p)) p.adv.flags.boatBall = false;   // (hors de l'archipel, le bateau est toujours au ponton)
   else if (sea && sea.mode === 'boat' && hasBoat(p)) { p.mode = 'boat'; p.island = null; seatTrainer(p.trainer, p.ship); }
   else restoreRoom(p, s.room);
   if (s.badPos) placeStart(p);
@@ -1786,7 +1884,7 @@ $('abMenuBtn').addEventListener('click', () => openAdvMenu());
 /* ---------- menu principal (Échap) ---------- */
 /** grande carte de la région (touche C) */
 function showWorldMap() {
-  openWorldMap(cur(), { close: () => closeModal('regionMap'), course: id => {   // clic sur une île de la carte : on met le cap dessus
+  openWorldMap(cur(), { close: () => closeModal('regionMap'), canHome: hasBoat(cur()), home: () => goHomePort(cur()), course: id => {   // clic sur une île de la carte : on met le cap dessus
     const p = cur(), d = destinations(BRUME.moor).find(q => q.id === id); if (!d || !hasBoat(p)) return;
     const from = p.pos; setCourse(from.x, from.z, d); closeModal('regionMap'); Sound.sfx('confirm', 0.7);
     toast(p.mode === 'boat' ? `🧭 Cap sur ${d.name} ! Suis le courant lumineux.` : `🧭 Cap sur ${d.name} ! Remonte à bord${p.island === REGION ? ' au bout du ponton de Port-Brume' : ''} : le courant lumineux t'attend.`, 3600);
@@ -1849,9 +1947,39 @@ function openOptions() {
   choice('📳 Secousses de l’écran', 'shake', [[1, 'Normales'], [0.5, 'Douces'], [0, 'Aucune']], v => { FEEL.strength = v; });
   choice('💎 Qualité graphique', 'quality', [['basse', 'Basse'], ['normale', 'Normale'], ['haute', 'Haute'], ['ultra', 'Ultra']], v => { OPT.qualityTip = false; setQuality(v); });
   choice('🏡 Style des villes (essai : Bourg-Pépère, Galetville, Port-Brume, Mont-Éclair, Castelmijot)', 'village', [['nouveau', 'Nouveau'], ['ancien', 'Ancien']], v => setVillageStyle(v));
+  keyOptions(box);
   openModal('optModal');
 }
-applyOptions(); setTimeout(applyOptions, 1500);
+/** Options → Touches : clique sur une touche, puis appuie sur la nouvelle */
+var keyWait = null;   // var : connue de closeModal même avant cette ligne
+function keyOptions(box) {
+  const head = el('div', 'opt-keys-head'); head.append(el('h3', '', '🎮 Touches'), el('small', '', 'Clique sur une touche puis appuie sur celle que tu veux. Les flèches marchent toujours pour se déplacer.'));
+  const rst = el('button', 'chip', '↺ Touches par défaut'); rst.addEventListener('click', () => { resetKeys(); lastHint = lastPrompt = null; updateHint(); Sound.blip(); toast('🎮 Touches remises par défaut'); openOptions(); });
+  head.appendChild(rst); box.appendChild(head);
+  const grid = el('div', 'opt-keys');
+  for (const [act, label] of ACTIONS) {
+    const r = el('div', 'opt-key'); r.appendChild(el('span', 'ok-lbl', label));
+    const b = el('button', 'ok-btn', keyName(BIND[act])); b.dataset.act = act;
+    b.addEventListener('click', () => {
+      if (keyWait) keyWait.cancel();
+      b.classList.add('wait'); b.textContent = 'Appuie sur une touche…';
+      const cancel = () => { removeEventListener('keydown', onKey, true); b.classList.remove('wait'); b.textContent = keyName(BIND[act]); keyWait = null; };
+      const onKey = e => {
+        e.preventDefault(); e.stopImmediatePropagation();
+        if (e.code === 'Escape') { cancel(); return; }
+        if (RESERVED.has(e.code) || !e.code) { toast('⛔ Cette touche est réservée (Échap, Tab, Entrée, flèches…). Choisis-en une autre.', 2600); return; }
+        cancel();
+        const other = setKey(act, e.code); Sound.blip(); lastHint = lastPrompt = null; updateHint();
+        if (other) toast(`🔁 ${ACTIONS.find(x => x[0] === other)[1]} passe sur ${keyName(BIND[other])}`, 2800);
+        openOptions();
+      };
+      keyWait = { cancel }; addEventListener('keydown', onKey, true);
+    });
+    r.appendChild(b); grid.appendChild(r);
+  }
+  box.appendChild(grid);
+}
+applyOptions(); setTimeout(applyOptions, 1500); refreshKeyLabels();
 document.addEventListener('pointerdown', () => setTimeout(applyOptions, 50), { once: true });
 
 /* =====================================================================

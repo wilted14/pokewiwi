@@ -137,14 +137,14 @@
   <button id="turnBtn" class="glass pe hidden"></button>
   <div id="mapWrap" class="glass pe"><canvas id="minimap" width="560" height="560" title="Cliquer pour ouvrir la grande carte"></canvas></div>
   <div id="sideBtns">
-    <button class="btn gbtn pe" id="bagBtn">🎒 Sac à dos <kbd>I</kbd></button>
-    <button class="btn gbtn pe" id="teamBtn">⚔️ Équipe <kbd>P</kbd></button>
-    <button class="btn gbtn pe" id="dexBtn">📕 Pokédex <kbd>X</kbd></button>
-    <button class="btn gbtn pe" id="mapBtn">🗺️ Carte <kbd>C</kbd></button>
-    <button class="btn gbtn pe" id="lotsBtn">🏆 Lots <kbd>L</kbd></button>
+    <button class="btn gbtn pe" id="bagBtn">🎒 Sac à dos <kbd data-k="bag">I</kbd></button>
+    <button class="btn gbtn pe" id="teamBtn">⚔️ Équipe <kbd data-k="team">P</kbd></button>
+    <button class="btn gbtn pe" id="dexBtn">📕 Pokédex <kbd data-k="dex">X</kbd></button>
+    <button class="btn gbtn pe" id="mapBtn">🗺️ Carte <kbd data-k="map">C</kbd></button>
+    <button class="btn gbtn pe" id="lotsBtn">🏆 Lots <kbd data-k="lots">L</kbd></button>
     <button class="btn gbtn pe" id="exportBtn">📤 Partager mon bateau</button>
-    <button class="btn gbtn pe" id="timeBtn">🌓 Heure <kbd>H</kbd></button>
-    <button class="btn gbtn pe" id="muteBtn">🔊 Son <kbd>M</kbd></button>
+    <button class="btn gbtn pe" id="timeBtn">🌓 Heure <kbd data-k="time">H</kbd></button>
+    <button class="btn gbtn pe" id="muteBtn">🔊 Son <kbd data-k="mute">M</kbd></button>
     <button class="btn gbtn pe" id="qualBtn">💎 Qualité : Ultra</button>
     <button class="btn gbtn pe" id="helpBtn">❓ Aide</button>
   </div>
@@ -175,7 +175,7 @@
   <!-- équipe (à gauche) -->
   <div class="ah-team" id="abTeam"></div>
   <!-- touches et menu (en bas à droite) -->
-  <div class="ah-keys"><span><kbd>E</kbd> Parler / Regarder</span><span><kbd>Maj</kbd> Courir</span><span><kbd>P</kbd> Équipe</span><span><kbd>C</kbd> Carte</span><button class="ab-menu" id="abMenuBtn">☰ Menu <kbd>Échap</kbd></button></div>
+  <div class="ah-keys"><span><kbd data-k="act">E</kbd> Parler / Regarder</span><span><kbd data-k="run">Maj</kbd> Courir</span><span><kbd data-k="team">P</kbd> Équipe</span><span><kbd data-k="map">C</kbd> Carte</span><button class="ab-menu" id="abMenuBtn">☰ Menu <kbd>Échap</kbd></button></div>
 </div>
 <div id="advIntro" class="hidden"></div>
 <div id="advCreate" class="hidden">
@@ -274,10 +274,10 @@
   <h2>❓ Commandes</h2>
   <p class="muted">Le but : capturer des Pokémon et ramasser des trésors sur les îles, puis revenir au <b>Port de Départ</b> pour les vendre et acheter de meilleures balls.</p>
   <div class="help-grid">
-    <div><h3>⛵ En mer</h3><kbd>Z</kbd> <kbd>S</kbd> ou <kbd>↑</kbd> <kbd>↓</kbd> avancer / reculer<br><kbd>Q</kbd> <kbd>D</kbd> ou <kbd>←</kbd> <kbd>→</kbd> tourner<br><kbd>Maj</kbd> vent arrière (turbo)<br><kbd>E</kbd> accoster · glisser : caméra · molette : zoom</div>
-    <div><h3>🥾 À pied</h3><kbd>Z</kbd><kbd>Q</kbd><kbd>S</kbd><kbd>D</kbd> marcher · <kbd>Maj</kbd> courir · <kbd>Espace</kbd> sauter<br>Clic : verrouiller la souris (<kbd>Échap</kbd> pour libérer)<br><kbd>E</kbd> près d'un Pokémon : le capturer<br><kbd>E</kbd> sur la plage : remonter à bord</div>
+    <div><h3>⛵ En mer</h3><kbd data-k="up">Z</kbd> <kbd data-k="down">S</kbd> ou <kbd>↑</kbd> <kbd>↓</kbd> avancer / reculer<br><kbd data-k="left">Q</kbd> <kbd data-k="right">D</kbd> ou <kbd>←</kbd> <kbd>→</kbd> tourner<br><kbd data-k="run">Maj</kbd> vent arrière (turbo)<br><kbd data-k="act">E</kbd> accoster · glisser : caméra · molette : zoom<br><kbd data-k="ball">B</kbd> Boat Ball : sur une île, range ton bateau, puis relance-le depuis n’importe quel rivage</div>
+    <div><h3>🥾 À pied</h3><kbd data-k="up">Z</kbd><kbd data-k="left">Q</kbd><kbd data-k="down">S</kbd><kbd data-k="right">D</kbd> marcher · <kbd data-k="run">Maj</kbd> courir · <kbd data-k="jump">Espace</kbd> sauter<br>Clic : verrouiller la souris (<kbd>Échap</kbd> pour libérer)<br><kbd data-k="act">E</kbd> près d'un Pokémon : le capturer<br><kbd data-k="act">E</kbd> sur la plage : remonter à bord</div>
     <div><h3>🔴 Capture</h3>Chaque lancer consomme une ball. Le pourcentage affiché est ta chance de réussite. Plus un Pokémon est rare, plus il vaut cher : ✨ Shiny ×8, α Alpha ×3, taille Géant ×2,2, ★★★ Rare, ⭐ Légendaire.</div><div><h3>⚓ Le port</h3>🔴 Gaston vend les balls (les plus rares se débloquent avec ton rang) · 🔬 Pr. Léandre achète tes Pokémon · 🐟 Marine achète tes objets et trésors · ⛴️ Anselme t'emmène vers les îles déjà visitées · 🔨 Bruno modifie ton navire et ton dresseur · 🏆 Joëlle gère les lots.</div><div><h3>💎 Objets</h3>Sur les îles, marche sur les Poké Balls qui brillent pour ramasser baies, perles, pépites, pierres d'évolution, fossiles… Ils réapparaissent avec le temps.</div>
-    <div><h3>🎒 Divers</h3><kbd>I</kbd> sac · <kbd>C</kbd> carte · <kbd>L</kbd> lots · <kbd>H</kbd> heure · <kbd>M</kbd> son<br><kbd>Tab</kbd> joueur suivant (multijoueur)<br>« Partager mon bateau » : code à envoyer à un ami</div>
+    <div><h3>🎒 Divers</h3><kbd data-k="bag">I</kbd> sac · <kbd data-k="map">C</kbd> carte · <kbd data-k="lots">L</kbd> lots · <kbd data-k="time">H</kbd> heure · <kbd data-k="mute">M</kbd> son<br><kbd>Tab</kbd> joueur suivant (multijoueur) · toutes les touches se changent dans Menu → Options<br>« Partager mon bateau » : code à envoyer à un ami</div>
   </div>
 </div></div>
 

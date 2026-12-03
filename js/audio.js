@@ -225,7 +225,7 @@ Object.assign(Sound, {
     }
     if (fromBattle && this.music.stash && this.music.stash !== cur) { this.dropTrack(this.music.stash); this.music.stash = null; }
     cur.g.gain.cancelScheduledValues(t); cur.g.gain.setValueAtTime(Math.max(0.0001, cur.g.gain.value), t);
-    cur.g.gain.setTargetAtTime(1, t + (toBattle ? 0.05 : 0.2), toBattle ? 0.15 : fast ? 0.5 : 0.8);
+    cur.g.gain.setTargetAtTime(key === 'mer' || key === 'piano' ? 1.35 : 1, t + (toBattle ? 0.05 : 0.2), toBattle ? 0.15 : fast ? 0.5 : 0.8);   // en mer, la musique passe devant le bruit des vagues
     cur.el.play().catch(() => {});
     this.music.cur = cur;
   },

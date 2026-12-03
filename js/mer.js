@@ -9,6 +9,7 @@
 import { THREE, scene, camera, G, TAU, clamp, waveH, monTexture } from './core.js';
 import { terrainHeightAt, PORT } from './world.js';
 import { ISLANDS } from './config.js';
+import { keyOf } from './touches.js';
 
 export const MER = { dest: null, path: [], mooring: null, onArrive: null };
 const LIMIT = 2650, CELL = 30, N = Math.ceil(2 * LIMIT / CELL);
@@ -137,8 +138,8 @@ const SEA_MONS = [320, 131, 226, 72, 116, 129, 370, 222, 456, 90, 98, 120, 170, 
 const SKY_MONS = [278, 279, 16, 21, 333, 396];
 const jumpers = [], flyers = [];
 function makeSprite(dex, size) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: monTexture(dex, Math.random() < 0.02), transparent: true, alphaTest: 0.08, fog: true })); s.userData.noToon = true; s.scale.setScalar(size); s.visible = false; scene.add(s); return s; }
-for (let i = 0; i < 9; i++) jumpers.push({ s: makeSprite(SEA_MONS[i % SEA_MONS.length], 6), t: -Math.random() * 4, dur: 1.6, x: 0, z: 0, h: 6, dir: 1 });
-for (let i = 0; i < 4; i++) flyers.push({ s: makeSprite(SKY_MONS[i], 4.5), a: Math.random() * TAU, r: 30 + i * 12, h: 22 + i * 4, sp: 0.35 + i * 0.08 });
+for (let i = 0; i < 3; i++) jumpers.push({ s: makeSprite(SEA_MONS[i % SEA_MONS.length], 6), t: -Math.random() * 4, dur: 1.6, x: 0, z: 0, h: 6, dir: 1 });
+for (let i = 0; i < 2; i++) flyers.push({ s: makeSprite(SKY_MONS[i], 4.5), a: Math.random() * TAU, r: 30 + i * 12, h: 22 + i * 4, sp: 0.35 + i * 0.08 });
 const splashes = [];
 { const g = new THREE.RingGeometry(0.6, 1.2, 20).rotateX(-Math.PI / 2); for (let i = 0; i < 12; i++) { const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0, depthWrite: false, fog: true })); m.userData.noToon = true; m.visible = false; scene.add(m); splashes.push({ m, t: 1 }); } }
 function splash(x, z) { const s = splashes.find(q => q.t >= 1); if (!s) return; s.t = 0; s.m.position.set(x, waveH(x, z, G.time) + 0.2, z); s.m.visible = true; }
@@ -176,7 +177,7 @@ export function updateMer(dt, p, atSea) {
     j.t += dt; if (j.t < 0) continue;
     if (!j.live) { respawnJumper(j, p.pos.x, p.pos.z, p.heading); continue; }
     const k = j.t / j.dur;
-    if (k > 1) { if (j.s.visible) { splash(j.x, j.z); j.s.visible = false; } if (j.t > j.dur + 1.2) { j.live = false; j.t = -1 - Math.random() * 3; } continue; }
+    if (k > 1) { if (j.s.visible) { splash(j.x, j.z); j.s.visible = false; } if (j.t > j.dur + 1.2) { j.live = false; j.t = -3 - Math.random() * 5; } continue; }
     j.x += j.vx * dt; j.z += j.vz * dt; const y = waveH(j.x, j.z, t) + Math.sin(k * Math.PI) * j.h - 1.2;
     j.s.visible = true; j.s.position.set(j.x, y, j.z); j.s.scale.set(j.size * j.dir, j.size, 1); j.s.material.rotation = (k - 0.5) * -1.2 * j.dir;
   }
@@ -188,7 +189,7 @@ export function updateMer(dt, p, atSea) {
   if (!atSea) return null;
   // boussole
   const d = MER.dest; const nm = h.querySelector('.sh-name'), sb = h.querySelector('.sh-sub'), nd = h.querySelector('.sh-needle');
-  if (!d) { nm.textContent = 'Choisis une destination'; sb.innerHTML = '<kbd>T</kbd> ou 🧭 Cap : choisis une île, puis suis le courant lumineux'; nd.style.transform = `rotate(${t * 40 % 360}deg)`; return null; }
+  if (!d) { nm.textContent = 'Choisis une destination'; sb.innerHTML = `<kbd>${keyOf('cap')}</kbd>` + ' ou 🧭 Cap : choisis une île, puis suis le courant lumineux'; nd.style.transform = `rotate(${t * 40 % 360}deg)`; return null; }
   const dx = d.gx - p.pos.x, dz = d.gz - p.pos.z, dist = Math.hypot(dx, dz), rel = Math.atan2(dx, dz) - p.heading;
   nm.textContent = `Cap : ${d.name}`; const on = currentAt(p.pos.x, p.pos.z, p.heading);
   sb.innerHTML = `${Math.round(dist)} m · ${on ? '🌊 <b>Dans le courant !</b>' : 'rejoins le courant lumineux'}`;

@@ -1527,7 +1527,8 @@ const NPC_DEFS = [
   { id: 'theo', name: 'Théo', title: 'Gamin', look: C.theo, at: [14, 88, -1.4], trainer: { team: [{ dex: 19, level: 4 }, { dex: 396, level: 4 }], prize: 160, intro: ['Hé toi ! Nos regards se sont croisés : c\'est la loi des dresseurs !', 'Mon Rattata a mangé trois croquettes ce matin. Il est IN-AR-RÊ-TA-BLE.'], lose: ['Quoi ?! J\'aurais dû lui donner une quatrième croquette…'], win: 'Ha ! Les croquettes, c\'est la clé !', after: 'Ma maman dit que perdre, ça forge le caractère. Mon caractère est très forgé aujourd\'hui.' } },
   { id: 'lou', name: 'Lou', title: 'Fillette', look: C.lou, at: [-16, -34, 1.3], trainer: { team: [{ dex: 10, level: 5 }, { dex: 10, level: 5 }], prize: 200, intro: ['Tu aimes les Chenipan ? Moi j\'en ai DEUX. Ce sont des jumeaux.', 'Enfin je crois. Ils ne me l\'ont jamais confirmé.'], lose: ['Mes jumeaux… ils ont perdu en équipe. C\'est beau quand même.'], win: 'Le pouvoir des jumeaux !', after: 'Un jour ils deviendront des papillons magnifiques. Ou des cocons. Surtout des cocons, en ce moment.' } },
   { id: 'joelle', name: 'Infirmière Joëlle', look: C.joelle, room: 'centre', at: [0, -8.6, 0], talk: talkJoelle },
-  { id: 'vendeur', name: 'Bernard', title: 'Vendeur', look: C.vendeur, room: 'boutique', at: [8, -7.4, 0], talk: talkVendeur },
+  { id: 'vendeur', name: 'Bernard', title: 'Vendeur', look: C.vendeur, room: 'boutique', at: [5.6, -7.4, 0], talk: talkVendeur },
+  { id: 'soin1', name: 'Lucie', title: 'Pharmacienne', look: C.vendeuse, room: 'boutique', at: [10.4, -7.4, 0], talk: talkSoins },
   { id: 'guide', name: 'Guide de l\'Arène', look: C.guide, room: 'arene', at: [7, 31, -0.7], talk: talkGuide },
   { id: 'rocco', name: 'Rocco', title: 'Montagnard', look: C.rocco, room: 'arene', at: [-7, 16, 0.9], trainer: { team: [{ dex: 74, level: 8 }], prize: 320, intro: ['Halte ! Pour affronter Max, il faut d\'abord me passer sur le corps !', 'Enfin… façon de parler. Évite vraiment de me passer sur le corps.'], lose: ['Solide comme un roc… mais un roc qui vient de perdre.'], win: 'Tu t\'es cogné contre un mur. Un mur de talent !', after: 'Conseil d\'ami : les Pokémon Plante et Eau, ça marche fort ici.' } },
   { id: 'ella', name: 'Ella', title: 'Campeuse', look: C.ella, room: 'arene', at: [8, -4, -0.9], trainer: { team: [{ dex: 27, level: 8 }, { dex: 74, level: 8 }], prize: 340, intro: ['Je campe dans cette Arène depuis trois semaines. Personne ne m\'a demandé de partir.', 'Alors je reste. Et je combats !'], lose: ['Bon. Je crois que je vais rentrer prendre une douche.'], win: 'Trois semaines d\'entraînement, ça paie !', after: 'Max a un Onix énorme. Il le peigne tous les matins. Oui, on peut peigner un Onix.' } },
@@ -1550,7 +1551,8 @@ const NPC_DEFS = [
   { id: 'garde3', name: 'Lucien', title: 'Garde-côte', look: C.garde, at: [-34, -712, -Math.PI / 2], talk: talkGarde3 },
   { id: 'rev4', name: 'Gilbert', title: 'Revendeur', look: C.revendeur, at: [-295.8, -401.5, Math.PI], talk: talkRevendeur },
   { id: 'joelle3', name: 'Infirmière Joëlle', look: C.joelle2, room: 'centre3', at: [0, -8.6, 0], talk: talkJoelle },
-  { id: 'vendeur3', name: 'Hector', title: 'Vendeur', look: C.vendeur, room: 'boutique3', at: [8, -7.4, 0], talk: n => { talk(n, ['Bienvenue au Mont-Éclair ! Ici, même les Poké Balls sont chargées.']).then(() => X.openShop({ role: 'balls', name: 'Hector', title: 'Vendeur du Mont-Éclair', icon: '🛒', line: 'Les Hyper Balls arrivent bientôt. Bientôt bientôt.' })); } },
+  { id: 'vendeur3', name: 'Hector', title: 'Vendeur', look: C.vendeur, room: 'boutique3', at: [5.6, -7.4, 0], talk: async n => { await talk(n, ['Bienvenue au Mont-Éclair ! Ici, même les Poké Balls sont chargées.']); X.openShop({ role: 'balls', only: 'balls', name: 'Hector', title: 'Vendeur du Mont-Éclair', icon: '🛒', line: 'Les Hyper Balls arrivent bientôt. Bientôt bientôt.' }); } },
+  { id: 'soin3', name: 'Volta', title: 'Pharmacienne', look: C.vendeuse, room: 'boutique3', at: [10.4, -7.4, 0], talk: talkSoins },
   { id: 'guide3', name: 'Guide de l\'Arène', look: C.guide, room: 'arene3', at: [7, 31, -0.7], talk: talkGuide3 },
   // ----- la grotte -----
   { id: 'roger', name: 'Roger', title: 'Montagnard', look: C.rocco, room: 'grotte1', at: [-14, 6, 0.6], trainer: { team: [{ dex: 74, level: 15 }, { dex: 66, level: 16 }], prize: 640,
@@ -1599,7 +1601,7 @@ const NPC_DEFS = [
   { id: 'mij1', name: 'Josette', title: 'Bouchère', look: C.vendeuse, at: [-372, 21.5, 0], villager: true, talk: n => chat(n, ['Bienvenue à Castelmijot ! Ici, on mange d\'abord, on parle ensuite.', 'Nos saucisses sèchent au vent de la montagne. Et nos fromages, à l\'ombre de l\'Arène. C\'est la recette du bonheur !']) },
   { id: 'mij2', name: 'Papy Cassou', title: 'Ancien', look: C.vieux, at: [-340, 10, -0.6], villager: true, talk: n => chat(n, ['Merguez ? Je l\'ai connu tout petit. Il cuisinait déjà des cassoulets pour ses Pokémon.', 'Les dresseurs viennent de toute la région pour l\'affronter. Ils repartent souvent battus… mais toujours rassasiés !']) },
   { id: 'mij3', name: 'Léon', title: 'Gamin', look: C.gamin2, at: [-394, 14, 0.8], villager: true, talk: n => chat(n, ['Un jour, je serai Champion. Champion du monde du cassoulet !', 'Mon Goinfrex a mangé ma part du goûter. ET celle de ma sœur.']) },
-  { id: 'mij4', name: 'Germaine', title: 'Épicière', look: C.vendeur, at: [-352, 21.5, 0], villager: true, talk: n => { talk(n, ['Balls, Potions, et haricots blancs du terroir ! Les haricots, c\'est pour Merguez, mais le reste est à vendre.']).then(() => X.openShop({ role: 'balls', name: 'Germaine', title: 'Épicerie du marché', icon: '🧺', line: 'Tout est frais, même les Hyper Balls !' })); } },
+  { id: 'mij4', name: 'Germaine', title: 'Épicière', look: C.vendeur, at: [-352, 21.5, 0], villager: true, talk: async n => { await talk(n, ['Balls, Potions, et haricots blancs du terroir ! Les haricots, c\'est pour Merguez, mais le reste est à vendre.']); X.openShop({ role: 'balls', name: 'Germaine', title: 'Épicerie du marché', icon: '🧺', line: 'Tout est frais, même les Hyper Balls !' }); } },
   { id: 'joelle4', name: 'Infirmière Joëlle', look: C.joelle2, room: 'centre4', at: [0, -8.6, 0], talk: talkJoelle },
   // ----- Arène de Castelmijot : la boucherie de Merguez -----
   { id: 'guide4', name: 'Guide de l\'Arène', look: C.guide, room: 'arene4', at: [7, 31, -0.7], talk: n => talk(n, F().badge4 ? ['Le Badge Cassoulet ! Tu sens encore un peu la saucisse grillée, c\'est normal.'] : ['Bienvenue dans l\'Arène n° 4 ! Ici, ça sent bon les haricots blancs et la saucisse grillée.', 'Le Champion s\'appelle {b}Merguez{/b}. C\'est un boucher passionné qui ne pense qu\'à une seule chose : la bonne bouffe… et surtout le {b}cassoulet{/b} !', 'Pour aller le voir, il faut d\'abord réussir la recette : mets les ingrédients dans la marmite, dans le bon ordre. La recette est sur la plaque.', 'Ses Pokémon sont de type {b}Feu{/b} et {b}Normal{/b}. L\'{b}Eau{/b}, la {b}Roche{/b} et le {b}Sol{/b} te seront précieux !']) },
@@ -1647,7 +1649,8 @@ const NPC_DEFS = [
     lose: ['NEIN ! Mein Moufouette ! Mein Magby ! Mein… PLANNING !'], win: 'Ordnung ! Discipline ! Phasenfeld !', after: ['Ich bin… très fatigué. Et mon casque est tout cabossé.', 'Mes hommes sont des idiots qui crient « Flishtin fazen fuchte » à tort et à travers… Mais ils ont du cœur.', 'Et surtout, personne d\'autre n\'a voulu signer le contrat.'] } },
   { id: 'direktor', name: 'Gustav von Pflicht', title: 'Direktor', look: C.direktor, at: [74, -726, -0.5], talk: n => talk(n, ['…']), when: () => false },
   { id: 'joelle2', name: 'Infirmière Joëlle', look: C.joelle2, room: 'centre2', at: [0, -8.6, 0], talk: talkJoelle },
-  { id: 'vendeur2', name: 'Mireille', title: 'Vendeuse', look: C.vendeuse, room: 'boutique2', at: [8, -7.4, 0], talk: talkVendeuse },
+  { id: 'vendeur2', name: 'Mireille', title: 'Vendeuse', look: C.vendeuse, room: 'boutique2', at: [5.6, -7.4, 0], talk: talkVendeuse },
+  { id: 'soin2', name: 'Fernand', title: 'Pharmacien', look: C.vendeur, room: 'boutique2', at: [10.4, -7.4, 0], talk: talkSoins },
   { id: 'loup', name: 'Yves', title: 'Vieux loup de mer', look: C.loup, at: [61, -858, Math.PI], talk: talkLoup },
   { id: 'guide2', name: 'Guide de l\'Arène', look: C.guide, room: 'arene2', at: [7, 31, -0.7], talk: talkGuide2 },
   { id: 'loic', name: 'Loïc', title: 'Nageur', look: C.nageur, room: 'arene2', at: [-7, 16, 0.9], trainer: { team: [{ dex: 60, level: 15 }, { dex: 118, level: 15 }], prize: 600,
@@ -1909,7 +1912,7 @@ async function talkJoelle(npc) {
   await talk(npc, ['Et voilà ! Tes Pokémon sont en pleine forme. Si tu tombes K.O., tu reviendras ici.', 'Nous espérons vous revoir bientôt ! … Enfin, pas trop souvent quand même.'], 'wave');
   F().centre = true; X.saveGame();
 }
-async function talkVendeur(npc) { await talk(npc, ['Bienvenue à la Boutique ! Balls, Potions… et pas de remboursement si votre Pokémon s\'échappe !']); X.openShop({ role: 'balls', name: 'Bernard', title: 'Vendeur de la Boutique', icon: '🛒', line: 'Le client est roi ! Le roi paie en Pokédollars.' }); }
+async function talkVendeur(npc) { await talk(npc, ['Bienvenue à la Boutique ! Balls, Potions… et pas de remboursement si votre Pokémon s\'échappe !']); X.openShop({ role: 'balls', only: 'balls', name: 'Bernard', title: 'Vendeur de la Boutique', icon: '🛒', line: 'Le client est roi ! Le roi paie en Pokédollars.' }); }
 async function talkGuide(npc) {
   if (F().badge1) return talk(npc, ['Tu as battu Max ! Je savais que tu avais l\'étoffe d\'un champion. Je dis ça à tout le monde, mais là, c\'était vrai !']);
   return talk(npc, ['Yo, futur champion ! Je suis le guide de l\'Arène. Mon conseil : Max utilise des Pokémon {b}Roche{/b}.', 'Les attaques {b}Eau{/b} et {b}Plante{/b} sont super efficaces ! Les attaques Feu… un peu moins. Bon courage si tu as choisi Chochodile !']);
@@ -1927,7 +1930,16 @@ async function talkRevendeur(npc) {
   await talk(npc, first ? ['Bonjour bonjour ! Je suis ' + npc.name + ', revendeur de Pokémon. Nous, les revendeurs, on est tous cousins : Gaston, Gaspard, Gustave…', 'Tu as des Pokémon en trop dans ton PC ? Je te les rachète cash ! Les rares, les shiny et les Alpha valent une fortune.', 'Ceux de ton équipe, je n\'y touche pas, promis. Je suis un revendeur honnête. C\'est écrit sur ma casquette.'] : ['Alors, on fait affaire ?'], 'talk');
   X.openShop({ role: 'mons', name: npc.name, title: 'Revendeur de Pokémon', icon: '💰', line: 'Je rachète tous tes Pokémon (sauf ton équipe) !' });
 }
-async function talkVendeuse(npc) { await talk(npc, ['Bienvenue à la Boutique de Port-Brume ! Depuis que la Team Pflicht est là, on vend surtout des Antidotes. Et des boules Quies.']); X.openShop({ role: 'balls', name: 'Mireille', title: 'Vendeuse de Port-Brume', icon: '🛒', line: 'Les Super Balls, c\'est super. D\'où le nom.' }); }
+async function talkVendeuse(npc) { await talk(npc, ['Bienvenue à la Boutique de Port-Brume ! Depuis que la Team Pflicht est là, on vend surtout des Antidotes. Et des boules Quies.']); X.openShop({ role: 'balls', only: 'balls', name: 'Mireille', title: 'Vendeuse de Port-Brume', icon: '🛒', line: 'Les Super Balls, c\'est super. D\'où le nom.' }); }
+const SOIN_TXT = {
+  soin1: ['Bonjour ! Ici, c’est le rayon {b}soins{/b} : Potions, Antidotes, Rappels…', 'Les Poké Balls, c’est chez mon collègue, à côté. Moi je répare, lui il enferme.'],
+  soin2: ['Bienvenue au rayon soins de Port-Brume ! Avec la Team Pflicht dans le coin, les Antidotes partent comme des petits pains.', 'Pour les Balls, voyez Mireille, juste à côté.'],
+  soin3: ['Rayon soins du Mont-Éclair ! Mes Anti-Para sont très demandés, allez savoir pourquoi.', 'Les Balls, c’est Hector, à ma gauche.'],
+};
+async function talkSoins(npc) {
+  await talk(npc, SOIN_TXT[npc.id] || ['Bienvenue au rayon soins !']);
+  X.openShop({ role: 'balls', only: 'heal', name: npc.name, title: npc.title + ' · rayon soins', icon: '🧪', line: 'Un Pokémon en forme est un Pokémon qui gagne.' });
+}
 async function talkLoup(npc) {
   const f = F(), who = `${npc.title} ${npc.name}`;
   if (f.badge2 && !f.bateau) {
@@ -2007,6 +2019,61 @@ function makeMon(dex, level) {
 /* =====================================================================
    4) MISE EN PLACE, MISE À JOUR, INTERACTIONS
    ===================================================================== */
+/* ---------- barrières en bois le long de toutes les routes et des villes ----------
+   On suit le bord du domaine praticable (wdist = 1,5) : chaque poteau est posé un peu à l'intérieur,
+   avec deux planches orientées le long du bord. La mer, la rivière, le ponton, les entrées de grottes
+   et les bâtiments restent dégagés. (Le blocage, lui, est assuré par REGION.blocked.) */
+function buildFences(group) {
+  const S = 3, E = 0.6, IN = 0.9, posts = [], rails = [], m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1);
+  const out = (lx, lz) => wdist(lx, lz) > 1.5;
+  const caves = [[-192, -638], [-232, -395], [-238, -395]];
+  const nearBox = (x, z) => { for (const b of REGION.boxes) if (x > b.x0 - 1.2 && x < b.x1 + 1.2 && z > b.z0 - 1.2 && z < b.z1 + 1.2) return true; return false; };
+  const seen = new Set();
+  for (let lx = -450; lx <= 180; lx += S) for (let lz = -905; lz <= 305; lz += S) {
+    if (out(lx, lz)) continue;
+    if (!(out(lx + S, lz) || out(lx - S, lz) || out(lx, lz + S) || out(lx, lz - S))) continue;
+    // on glisse le point sur la ligne « un peu à l'intérieur du bord »
+    let x = lx, z = lz, gx = 0, gz = 0;
+    for (let k = 0; k < 4; k++) {
+      gx = (wdist(x + E, z) - wdist(x - E, z)) / (2 * E); gz = (wdist(x, z + E) - wdist(x, z - E)) / (2 * E);
+      const gl = Math.hypot(gx, gz) || 1; gx /= gl; gz /= gl;
+      const d = wdist(x, z) - (1.5 - IN); x -= gx * d; z -= gz * d;
+    }
+    const key = Math.round(x / 2) + ',' + Math.round(z / 2); if (seen.has(key)) continue; seen.add(key);
+    if (Math.abs(wdist(x, z) - (1.5 - IN)) > 1) continue;                       // coin bizarre : on laisse
+    if (heightLocal(x, z) < 1.0 || inSea(x, z)) continue;                         // plage et mer : dégagées
+    if (rectD(x, z, RECTS.ponton) < 5 || rectD(x, z, RECTS.plage) < 2) continue;
+    if (Math.abs(z - RIVER_Z) < 10 && z < -380) continue;                         // berges de la rivière et pont
+    if (caves.some(([cx, cz]) => Math.hypot(x - cx, z - cz) < 13) || rectD(x, z, RECTS.grotteE) < 8) continue;
+    if (rectD(x, z, RECTS.teleA) < 4 || rectD(x, z, RECTS.teleB) < 4) continue;   // gares du téléphérique
+    const wx = RX + x, wz = RZ + z;
+    if (nearBox(wx, wz)) continue;
+    const y = REGION.heightFn(wx, wz);
+    const ang = Math.atan2(gx, gz);                                               // la planche suit le bord (perpendiculaire à la pente de wdist)
+    q.setFromAxisAngle(up, ang);
+    posts.push(m4.compose(new THREE.Vector3(wx, y + 0.6, wz), q, one).clone());
+    rails.push(m4.compose(new THREE.Vector3(wx, y + 0.95, wz), q, one).clone());
+  }
+  if (!posts.length) return 0;
+  const wood = mat('#8a5a32', { roughness: 0.9 }), wood2 = mat('#a8743f', { roughness: 0.85 });
+  const postG = new THREE.BoxGeometry(0.26, 1.35, 0.26);
+  const railG = (() => { const a = new THREE.BoxGeometry(4.3, 0.16, 0.08); a.translate(0, 0, 0); const b = a.clone(); b.translate(0, -0.45, 0); const g = mergeBox([a, b]); return g; })();
+  const im1 = new THREE.InstancedMesh(postG, wood, posts.length), im2 = new THREE.InstancedMesh(railG, wood2, rails.length);
+  posts.forEach((m, i) => im1.setMatrixAt(i, m)); rails.forEach((m, i) => im2.setMatrixAt(i, m));
+  for (const im of [im1, im2]) { im.castShadow = true; im.receiveShadow = true; im.computeBoundingSphere(); im.name = 'barrieres'; group.add(im); }
+  return posts.length;
+}
+/** point praticable le plus proche (recherche en spirale), ou null */
+function nearestWalkable(isl, x, z) {
+  for (let r = 1; r <= 80; r += 1) { const n = Math.max(8, Math.round(r * 2)); for (let i = 0; i < n; i++) { const a = i / n * TAU, nx = x + Math.cos(a) * r, nz = z + Math.sin(a) * r; if (isl.walkable(nx, nz) && !(isl.blocked && isl.blocked(nx, nz))) return [nx, nz]; } }
+  return null;
+}
+/** fusionne des BoxGeometry (mêmes attributs) en une seule géométrie */
+function mergeBox(list) {
+  const pos = [], nor = [], uv = [], idx = []; let off = 0;
+  for (const g of list) { const gi = g.index ? g.index.array : null, p = g.attributes.position; pos.push(...p.array); nor.push(...g.attributes.normal.array); uv.push(...g.attributes.uv.array); if (gi) for (const i of gi) idx.push(i + off); off += p.count; }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); return g;
+}
 export async function buildRegion(ctx) {
   X = ctx; ADV.signs = []; ADV.homes = {}; ADV.doors = []; ADV.doorOf = {}; ADV.doorAnims = []; ADV.flames = []; ADV.doorT = 0; ADV.lamps = [];
   const group = new THREE.Group(); scene.add(group); REGION.group = group;
@@ -2082,6 +2149,7 @@ export async function buildRegion(ctx) {
       if (b - t0 > 40) { await new Promise(r => setTimeout(r, 0)); t0 = performance.now(); }
     }
     V.queue.length = 0; const c = performance.now(); buildCozyTrees(V.neoG); ADV.loadQ.push(['arbres', Math.round(performance.now() - c)]); setVillageStyle(V.style); }
+  { const t0 = performance.now(); ADV.fences = buildFences(group); ADV.fencesMs = Math.round(performance.now() - t0); }
   EXTRA_LANDS.push(REGION);
   await T('villages', 'Les personnages…');
   await preloadChars([...new Set([...Object.values(C).map(c => c.model), ...VILLAGERS.map(v => v.look.model), ...CROWD_MODELS, ...WALKERS.map(w => w.look.model)])]);
@@ -2247,14 +2315,18 @@ export function updateAdventure(dt, p) {
   // le joueur ne traverse pas les personnages
   if (!ADV.lock && !document.body.classList.contains('in-battle')) for (const n of ADV.npcs) {
     const g = n.char.group; if (!g.visible || !n.char.active) continue; const dx = p.tpos.x - g.position.x, dz = p.tpos.z - g.position.z, d2 = dx * dx + dz * dz, m = n.pose ? 0.95 : 0.8;
-    if (d2 < m * m && Math.abs(p.tpos.y - g.position.y) < 2) { const d = Math.sqrt(d2) || 0.001; p.tpos.x = g.position.x + dx / d * m; p.tpos.z = g.position.z + dz / d * m; }
+    if (d2 < m * m && Math.abs(p.tpos.y - g.position.y) < 2) { const d = Math.sqrt(d2) || 0.001, nx = g.position.x + dx / d * m, nz = g.position.z + dz / d * m; const isl = p.island; if (!isl || !isl.blocked || !isl.blocked(nx, nz)) { p.tpos.x = nx; p.tpos.z = nz; } }   // jamais poussé hors de la carte
   }
   // filet de sécurité : un verrou resté actif sans dialogue ni combat se libère tout seul
   if (ADV.lock && !DLG.open && !document.body.classList.contains('in-battle') && !(document.getElementById('advFade') || {}).classList?.contains('on')) { if ((ADV.lockT = (ADV.lockT || 0) + dt) > 8) { ADV.lock = false; ADV.lockT = 0; } } else ADV.lockT = 0;
   // filet de sécurité : dernier endroit praticable connu
   if (!document.body.classList.contains('in-battle') && !ADV.lock && p.island && p.island.walkable) {
     if (p.island.walkable(p.tpos.x, p.tpos.z)) { ADV.safe = (ADV.safe || new THREE.Vector3()).copy(p.tpos); ADV.safeIsl = p.island; ADV.stuckT = 0; }
-    else if ((ADV.stuckT = (ADV.stuckT || 0) + dt) > 0.5 && ADV.safe && ADV.safeIsl === p.island) { p.tpos.copy(ADV.safe); p.tvy = 0; ADV.stuckT = 0; }
+    else if ((ADV.stuckT = (ADV.stuckT || 0) + dt) > 0.35) {
+      if (ADV.safe && ADV.safeIsl === p.island) p.tpos.copy(ADV.safe);
+      else { const s = nearestWalkable(p.island, p.tpos.x, p.tpos.z); if (s) { p.tpos.x = s[0]; p.tpos.z = s[1]; p.tpos.y = p.island.heightFn ? p.island.heightFn(s[0], s[1]) : p.tpos.y; } }   // pas de point sûr connu ici : on cherche le sol praticable le plus proche
+      p.tvy = 0; ADV.stuckT = 0;
+    }
   }
   // en combat : les passants trop près de la caméra s'effacent (ils ne bouchent plus la vue)
   const inB = document.body.classList.contains('in-battle');
@@ -2319,6 +2391,14 @@ async function runTrainer(n) {
     if (teamOf(p).every(m => m.hp <= 0)) { await talk(n, ['Tes Pokémon sont K.O. ! Va d\'abord les soigner, voyons.']); return; }
     if (n.leader && n.room && ROOMS[n.room]) {   // comme dans les jeux : on se retrouve au milieu du terrain, face au Champion
       await fade(true); const rm = ROOMS[n.room]; p.tpos.copy(rm.toWorld(0, 6)); p.tvy = 0; p.tyaw = Math.PI; face(n); p.camYaw = 0.35; p.camPitch = 0.3; p.camDist = 12; X.snapCam && X.snapCam(); await fade(false);
+    } else if (n.room && ROOMS[n.room] && /^arene/.test(n.room) && n.home) {   // dresseurs d'Arène : on se bat sur le terrain, face à eux (jamais à l'entrée)
+      await fade(true); const rm = ROOMS[n.room], g = n.char.group;
+      n.walk = null; g.position.copy(n.home); g.rotation.y = n.ry;
+      const sx = Math.abs(n.home.x - rm.x) > 3 ? -Math.sign(n.home.x - rm.x) : 0, ux = sx || Math.sin(n.ry), uz = sx ? 0 : Math.cos(n.ry);   // on se place en travers du terrain, face au dresseur
+      let px = n.home.x + ux * 12, pz = n.home.z + uz * 12;
+      if (rm.walkable && !rm.walkable(px, pz)) { const q = nearestWalkable(rm, px, pz); if (q) { px = q[0]; pz = q[1]; } }
+      p.tpos.x = px; p.tpos.z = pz; p.tvy = 0; p.tyaw = Math.atan2(n.home.x - px, n.home.z - pz); face(n);
+      p.camYaw = p.tyaw + Math.PI + 0.35; p.camPitch = 0.3; p.camDist = 12; X.snapCam && X.snapCam(); await fade(false);
     }
     if (n.trainer.scene) await duoScene(n, n.trainer.scene); else await talk(n, n.trainer.intro);
     closeDialog();
@@ -2364,7 +2444,7 @@ export function advPrompt(p) {
   ADV.near = null;
   let best = null, bd = 1;
   // portée normale 4,6 m ; derrière un comptoir (vendeurs, infirmières) on peut parler de plus loin
-  for (const n of ADV.npcs) { if (!n.char.group.visible) continue; const g = n.char.group.position, r = n.reach || (/^(vendeur|joelle)/.test(n.id) ? 7.5 : 4.6), d = ((g.x - p.tpos.x) ** 2 + (g.z - p.tpos.z) ** 2) / (r * r); if (d < bd) { bd = d; best = n; } }
+  for (const n of ADV.npcs) { if (!n.char.group.visible) continue; const g = n.char.group.position, r = n.reach || (/^(vendeur|joelle|soin)/.test(n.id) ? 7.5 : 4.6), d = ((g.x - p.tpos.x) ** 2 + (g.z - p.tpos.z) ** 2) / (r * r); if (d < bd) { bd = d; best = n; } }
   if (best) { ADV.near = { npc: best }; return `<kbd>E</kbd> Parler à <b>${best.title ? best.title + ' ' : ''}${best.name}</b>`; }
   for (const s of ADV.signs) if ((s.x - p.tpos.x) ** 2 + (s.z - p.tpos.z) ** 2 < 10) { ADV.near = { sign: s }; return s.prompt ? `<kbd>E</kbd> ${s.prompt}` : s.mon ? `<kbd>E</kbd> Regarder <b>${s.mon}</b>` : '<kbd>E</kbd> Lire le panneau'; }
   return null;

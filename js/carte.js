@@ -52,6 +52,7 @@ function isleH(I, lx, lz) {
 }
 const MAIN = { x0: -610, x1: 390, z0: -960, z1: 460 };
 /** relief réel du jeu (région + îles de l'archipel + Port de Départ) et palette de l'endroit */
+const BIOME_TXT = { glace: '❄️ Île glacée.', volcan: '🌋 Île volcanique.', tropical: '🌴 Île tropicale.', mystique: '🔮 Île mystique.', rocher: '🪨 Île rocheuse.', prairie: '🌿 Île de prairies.', sombre: '🌑 Île sombre.', jungle: '🌳 Île de jungle.', fer: '⚙️ Île de fer.' };
 const BIOME_PAL = { prairie: 'base', tropical: 'tropic', jungle: 'jungle', glace: 'glace', volcan: 'feu', rocher: 'roc', mystique: 'psy', sombre: 'spectre', fer: 'fer', port: 'port' };
 function worldAt(lx, lz) {
   const x = REGION.x + lx, z = REGION.z + lz, h = terrainHeightAt(x, z);
@@ -84,16 +85,18 @@ function landColor(h, P, n) {
   else c = mix(P.rock, P.snow, sm(40, 52, h));
   return c;
 }
-let CACHE = null, PAINTING = null, URGENT = false, PROG = null;
+let CACHE = null, PAINTING = null, URGENT = false, PROG = null, GEN = 0;
 /** peint la carte en arrière-plan pendant les temps morts du jeu (par petites tranches, sans faire ramer) */
-export function preloadMap() { if (!CACHE && !PAINTING) paint(null); }
+export function preloadMap() { if (!CACHE && !PAINTING) { URGENT = false; PROG = null; PAINTING = paintNow(++GEN).catch(() => { PAINTING = null; return null; }); } }
 /** pause entre deux tranches : très courte si le joueur attend la carte, sinon on laisse respirer le jeu */
 let _t = 0;
-const breathe = () => { const now = performance.now(); if (now - _t < (URGENT ? 60 : 5)) return null; return new Promise(r => { const go = () => { _t = performance.now(); r(); }; if (URGENT || !window.requestIdleCallback) setTimeout(go, URGENT ? 0 : 20); else requestIdleCallback(go, { timeout: 400 }); }); };
+const breathe = () => { const now = performance.now(); if (now - _t < (URGENT ? 50 : 6)) return null; return new Promise(r => setTimeout(() => { _t = performance.now(); r(); }, URGENT ? 0 : 25)); };
+/** le joueur ouvre la carte : on (re)dessine tout de suite, à pleine vitesse.
+ *  (avant, on attendait le dessin d'arrière-plan, qui pouvait rester bloqué : la carte ne s'affichait jamais) */
 function paint(onProgress) {
-  if (onProgress) { URGENT = true; PROG = onProgress; }
   if (CACHE) return Promise.resolve(CACHE);
-  return PAINTING || (PAINTING = paintNow());
+  URGENT = true; PROG = onProgress || null;
+  return PAINTING = paintNow(++GEN);
 }
 /* palettes de couleurs par type d'île */
 const PX_PAL = {
@@ -112,7 +115,7 @@ function smoothLand(h, P, n) {
   const g = { sand: P.sand, grass: P.g1, grass2: P.g2, forest: P.forest, hill: P.hill, rock: P.rock, snow: P.snow };
   return landColor(h, g, n);
 }
-async function paintNow() {
+async function paintNow(gen) {
   const onProgress = k => PROG && PROG(k);
   // relief mesuré tous les 6 m, puis peint en douceur (dégradés, ombrage, grain du papier) en double taille
   const PW = Math.round((X1 - X0) / PIX), PH = Math.round((Z1 - Z0) / PIX);
@@ -121,14 +124,14 @@ async function paintNow() {
   for (let y = 0; y < PH; y++) {
     const lz = Z0 + (y + 0.5) * PIX;
     for (let x = 0; x < PW; x++) { const lx = X0 + (x + 0.5) * PIX, [h, p] = worldAt(lx, lz); hs[y * PW + x] = h; pals[y * PW + x] = p; }
-    const b = breathe(); if (b) { onProgress(y / PH * 0.75); await b; }
+    const b = breathe(); if (b) { onProgress(y / PH * 0.75); await b; if (gen !== GEN) return null; }
   }
   // distance à la côte (en pixels, jusqu'à 12) : haut-fonds clairs près des îles, mer profonde au large
   const dist = new Float32Array(PW * PH).fill(99);
   for (let i = 0; i < hs.length; i++) if (hs[i] > 0.4) dist[i] = 0;
   for (let pass = 0; pass < 12; pass++) for (let y = 1; y < PH - 1; y++) for (let x = 1; x < PW - 1; x++) { const i = y * PW + x; const m = Math.min(dist[i - 1], dist[i + 1], dist[i - PW], dist[i + PW]) + 1; if (m < dist[i]) dist[i] = m; }
   for (let y = 0; y < PH; y++) for (let x = 0; x < PW; x++) {
-    if (x === 0) { const b = breathe(); if (b) { onProgress(0.75 + y / PH * 0.2); await b; } }
+    if (x === 0) { const b = breathe(); if (b) { onProgress(0.75 + y / PH * 0.2); await b; if (gen !== GEN) return null; } }
     const i = y * PW + x, h = hs[i], n = fbm(x * 0.06, y * 0.06, 2);
     let c;
     if (h <= 0.4) {
@@ -155,7 +158,8 @@ async function paintNow() {
   for (let i = 0; i < 30000; i++) { g.fillStyle = `rgba(120,96,60,${Math.random() * 0.06})`; g.fillRect(Math.random() * cv.width, Math.random() * cv.height, 2, 2); }
   const vg = g.createRadialGradient(cv.width / 2, cv.height / 2, cv.width * 0.4, cv.width / 2, cv.height / 2, cv.width * 0.85); vg.addColorStop(0, 'rgba(255,255,255,1)'); vg.addColorStop(1, 'rgba(200,172,124,1)'); g.fillStyle = vg; g.fillRect(0, 0, cv.width, cv.height);
   g.globalCompositeOperation = 'source-over';
-  CACHE = cv; onProgress(1); return cv;
+  if (gen !== GEN) return null;
+  cv.className = 'wm-canvas'; CACHE = cv; onProgress(1); return cv;
 }
 
 /* ---------- surcouche : routes, lieux, étiquettes ---------- */
@@ -172,40 +176,45 @@ function svgOverlay(p) {
   T.push(`<polyline class="wm-cable" points="${poly([[-310, -305], [-412, -178]])}"/>`);
   road([[-232, -395], [-254, -395]]);
   // le cap en cours : le courant lumineux, en pointillés dorés
+  // les pastilles et les noms gardent une taille lisible quel que soit le zoom (data-s : taille mini à l'écran)
+  const at = (x, z) => `data-x="${px(x).toFixed(1)}" data-y="${pz(z).toFixed(1)}" transform="translate(${px(x).toFixed(1)},${pz(z).toFixed(1)})"`;
+  const ptAttrs = (id, info, course) => `data-id="${id}"${course ? ` data-course="${course}"` : ''} data-info="${encodeURIComponent(JSON.stringify(info))}"`;
+  const mark = (id, x, z, svg, info, course, s = 0.9) => T.push(`<g class="wm-pt wm-sc${course ? ' wm-go' : ''}" data-s="${s}" ${ptAttrs(id, info, course)} ${at(x, z)}>${svg}</g>`);
+  const label = (x, z, html, s) => T.push(`<g class="wm-sc" data-s="${s}" ${at(x, z)}>${html}</g>`);
   const L2 = w => [w[0] - REGION.x, w[1] - REGION.z];
   if (MER.path && MER.path.length > 1) T.push(`<polyline class="wm-course" points="${poly(MER.path.map(L2))}"/>`);
-  const mark = (id, x, z, svg, info, course) => T.push(`<g class="wm-pt${course ? ' wm-go' : ''}" data-id="${id}"${course ? ` data-course="${course}"` : ''} data-info="${encodeURIComponent(JSON.stringify(info))}" transform="translate(${px(x).toFixed(1)},${pz(z).toFixed(1)})">${svg}</g>`);
   const town = (name, x, z, col, gymIdx, info) => {
     const known = vis.has(name);
-    mark(name, x, z, `<rect x="-11" y="-11" width="22" height="22" rx="5" class="wm-town ${known ? '' : 'unk'}" style="--c:${col}"/><path d="M-7 -1 L0 -7 L7 -1 Z" fill="#fff" opacity=".9"/><rect x="-4.5" y="-1" width="9" height="6" fill="#fff" opacity=".9"/>`, info);
-    T.push(`<text class="wm-lbl town" x="${px(x)}" y="${pz(z) + 27}">${name}</text>`);
-    if (gymIdx != null) { const B = BADGES[gymIdx], own = badges.includes(B[0]); mark(name + '-arene', x + 34, z - 30, `<circle r="10" class="wm-gym ${own ? 'own' : ''}" style="--c:${B[2]}"/><text class="wm-ic" y="4">${B[3]}</text>`, { t: 'Arène de ' + name, s: `Type ${B[4]} · Badge ${B[1]}`, d: own ? '🏅 Badge obtenu !' : 'Badge pas encore obtenu' }); }
+    let gym = '';
+    if (gymIdx != null) { const B = BADGES[gymIdx], own = badges.includes(B[0]); gym = `<g class="wm-pt" transform="translate(17,-15)" ${ptAttrs(name + '-arene', { t: 'Arène de ' + name, s: `Type ${B[4]} · Badge ${B[1]}`, d: own ? '🏅 Badge obtenu !' : 'Badge pas encore obtenu' })}><circle r="9" class="wm-gym ${own ? 'own' : ''}" style="--c:${B[2]}"/><text class="wm-ic" y="4">${B[3]}</text></g>`; }
+    mark(name, x, z, `<rect x="-11" y="-11" width="22" height="22" rx="5" class="wm-town ${known ? '' : 'unk'}" style="--c:${col}"/><path d="M-7 -1 L0 -7 L7 -1 Z" fill="#fff" opacity=".9"/><rect x="-4.5" y="-1" width="9" height="6" fill="#fff" opacity=".9"/><text class="wm-lbl town" y="28">${name}</text>${gym}`, info);
   };
   town('Bourg-Pépère', 0, 228, '#3ecf8e', null, { t: 'Bourg-Pépère', s: 'Ta ville natale', d: 'La maison, le labo du Prof. Fougère, un potager et un Ronflex qui dort.' });
   town('Galetville', 0, -165, '#c0392b', 0, { t: 'Galetville', s: 'La ville au cœur de pierre', d: 'Centre Pokémon, Boutique, Café du Roc, marché… et la tour de Téo le Téléporteur.' });
   town('Port-Brume', 62, -745, '#2a75bb', 1, { t: 'Port-Brume', s: 'Port, plage et Arène Eau', d: 'Le ponton du vieux loup de mer, la crêperie et la plus belle plage de la région.' });
   town('Mont-Éclair', -310, -395, '#e0b020', 2, { t: 'Mont-Éclair', s: 'La ville de l\'électricité', d: 'Éoliennes, ferme solaire et Café Volt. La Championne K6 adore le Pulco.' });
   town('Castelmijot', -362, 6, '#e8742c', 3, { t: 'Castelmijot', s: 'Le village gourmand, sur le plateau', d: 'Marché, saucissons qui sèchent au vent… et l\'Arène-boucherie du Champion Merguez. On y monte en téléphérique depuis le Mont-Éclair.' });
-  mark('grotte', -205, -520, `<path d="M-11 6 Q-11 -9 0 -9 Q11 -9 11 6 Z" class="wm-cave"/><path d="M-5 6 Q-5 -2 0 -2 Q5 -2 5 6 Z" fill="#120c08"/>`, { t: 'Grotte du Mont-Éclair', s: 'Deux niveaux', d: 'Prends l\'escalier au niveau 1, puis la sortie lumineuse du niveau 2.' });
-  mark('tele', -93, -203, `<circle r="7" fill="#7a2fd0" stroke="#fff" stroke-width="2"/><text class="wm-ic s" y="3.5">✦</text>`, { t: 'Tour du Téléporteur', s: 'Téo et ses Abra', d: 'Parle à Téo ou à un Abra pour aller dans les villes déjà visitées.' });
-  mark('plage', 40, -868, `<circle r="5" fill="#ffd84a" stroke="#fff" stroke-width="2"/>`, { t: 'Plage de Port-Brume', s: 'Baignade surveillée', d: 'Parasols, glaces Fraise-Bulbizarre et un Pikachu qui fait du surf.' });
-  T.push(`<text class="wm-lbl small" x="${px(40)}" y="${pz(-868) - 9}">Plage</text>`);
-  // l'archipel : chaque île est cliquable pour y mettre le cap (si on a un bateau)
-  const boat = !!(f.bateau), seenSet = p.visited || new Set();
-  mark('brume-dock', BRUME.moor.x - REGION.x, BRUME.moor.z - REGION.z, `<circle r="8" class="wm-dock"/><text class="wm-ic s" y="3.5">⚓</text>`, { t: 'Ponton de Port-Brume', s: boat ? 'Ton bateau est amarré ici' : 'Yves y attend les marins', d: boat ? 'Parle à Yves pour le chantier naval, ou monte à bord et appuie sur T pour choisir une île.' : 'Avec le badge de Toji, Yves te confiera un bateau.' });
+  mark('grotte', -205, -520, `<path d="M-11 6 Q-11 -9 0 -9 Q11 -9 11 6 Z" class="wm-cave"/><path d="M-5 6 Q-5 -2 0 -2 Q5 -2 5 6 Z" fill="#120c08"/>`, { t: 'Grotte du Mont-Éclair', s: 'Deux niveaux', d: 'Prends l\'escalier au niveau 1, puis la sortie lumineuse du niveau 2.' }, null, 0.7);
+  mark('tele', -93, -203, `<circle r="7" fill="#7a2fd0" stroke="#fff" stroke-width="2"/><text class="wm-ic s" y="3.5">✦</text>`, { t: 'Tour du Téléporteur', s: 'Téo et ses Abra', d: 'Parle à Téo ou à un Abra pour aller dans les villes déjà visitées.' }, null, 0.6);
+  mark('plage', 40, -868, `<circle r="5" fill="#ffd84a" stroke="#fff" stroke-width="2"/><text class="wm-lbl small" y="-9">Plage</text>`, { t: 'Plage de Port-Brume', s: 'Baignade surveillée', d: 'Parasols, glaces Fraise-Bulbizarre et un Pikachu qui fait du surf.' }, null, 0.6);
+  // l'archipel : chaque île est cliquable (fiche, et cap dessus si on a un bateau)
+  const boat = !!(f.bateau), seenSet = p.visited || new Set(), U = W / (X1 - X0);
+  mark('brume-dock', BRUME.moor.x - REGION.x, BRUME.moor.z - REGION.z, `<circle r="8" class="wm-dock"/><text class="wm-ic s" y="3.5">⚓</text>`, { t: 'Ponton de Port-Brume', s: boat ? 'Ton bateau est amarré ici' : 'Yves y attend les marins', d: boat ? 'Parle à Yves pour le chantier naval, ou monte à bord et appuie sur T pour choisir une île.' : 'Avec le badge de Toji, Yves te confiera un bateau.' }, null, 0.6);
   for (const I of [PORT, ...ISLANDS]) {
-    const seen = seenSet.has(I.id), x = I.x - REGION.x, z = I.z - REGION.z, col = I.mapColor || '#7cc47c';
-    const off = (I.R || 100) * 0.62;   // la pastille se met dans un coin : le dessin de l'île reste visible
-    mark('isl-' + I.id, x + off, z - off, `<rect x="-8" y="-8" width="16" height="16" class="wm-isle ${seen ? 'seen' : ''}" style="--c:${col}"/><text class="wm-ic s" y="3.5">${I.port ? '⚓' : seen ? '✓' : '?'}</text><circle r="${Math.max(12, (I.R || 100) * W / (X1 - X0))}" cx="${-off * W / (X1 - X0)}" cy="${off * W / (X1 - X0)}" fill="transparent"/>`,
-      { t: I.name, s: I.port ? 'Le grand port de l\'archipel' : `${I.region} · Pokémon niv. ${I.levels[0]}–${I.levels[1]}`, d: (seen ? 'Déjà visitée. ' : 'À découvrir ! ') + (boat ? 'Clique pour y mettre le cap : un courant lumineux te guidera.' : 'Il te faut un bateau (Yves, à Port-Brume).') }, boat ? I.id : null);
-    T.push(`<text class="wm-lbl isle" x="${px(x)}" y="${pz(z + (I.R || 100) * 0.9) + 22}">${I.name}</text>`);
+    const seen = seenSet.has(I.id), x = I.x - REGION.x, z = I.z - REGION.z, col = I.mapColor || '#7cc47c', R = I.R || 100;
+    const info = { t: I.name, s: I.port ? 'Le grand port de l\'archipel' : `${I.region} · Pokémon niv. ${I.levels[0]}–${I.levels[1]}`, d: (seen ? '✓ Déjà visitée. ' : '❔ Pas encore visitée. ') + (I.port ? 'Marchands, chantier naval et départ vers toutes les îles.' : `${BIOME_TXT[I.biome] || ''} On y croise : ${[...new Set((I.spawns || []).map(s => s.name))].slice(0, 5).join(', ')}…${I.legend ? (seen ? ` Légendaire : ${I.legend.name}.` : ' Un Pokémon légendaire s’y cacherait…') : ''}`), boat };
+    // toute la surface de l'île est cliquable
+    T.push(`<g class="wm-pt wm-hit${boat ? ' wm-go' : ''}" ${ptAttrs('isl-' + I.id, info, boat ? I.id : null)} transform="translate(${px(x).toFixed(1)},${pz(z).toFixed(1)})"><circle r="${Math.max(14, R * U * 1.05).toFixed(1)}" fill="transparent"/></g>`);
+    const off = R * 0.62;   // la pastille se met dans un coin : le dessin de l'île reste visible
+    mark('isl-' + I.id, x + off, z - off, `<rect x="-8" y="-8" width="16" height="16" class="wm-isle ${seen ? 'seen' : ''}" style="--c:${col}"/><text class="wm-ic s" y="3.5">${I.port ? '⚓' : seen ? '✓' : '?'}</text>`, info, boat ? I.id : null, 0.75);
+    label(x, z + R * 0.9, `<text class="wm-lbl isle" y="22">${I.name}</text>`, 0.55);
   }
   // rose des vents
   T.push(`<g transform="translate(${W - 78},${92})" class="wm-rose"><circle r="44" fill="rgba(255,250,235,.75)" stroke="#6b4a2e" stroke-width="2"/><circle r="36" fill="none" stroke="#6b4a2e" stroke-width="1" stroke-dasharray="3 4"/>
     <path d="M0 -40 L7 0 L0 40 L-7 0 Z" fill="#c0392b"/><path d="M0 -40 L7 0 L0 0 Z" fill="#7a1608"/><path d="M-40 0 L0 -6 L40 0 L0 6 Z" fill="#263040"/><text y="-48" class="wm-nesw">N</text><text y="60" class="wm-nesw">S</text><text x="-54" y="5" class="wm-nesw">O</text><text x="54" y="5" class="wm-nesw">E</text></g>`);
   // le joueur
   const me = playerSpot(p);
-  if (me) T.push(`<g class="wm-me" transform="translate(${px(me.x).toFixed(1)},${pz(me.z).toFixed(1)})"><circle r="16" class="wm-me-pulse"/><g transform="rotate(${me.deg})"><path d="M0 -13 L7 6 L0 2 L-7 6 Z" fill="#fff" stroke="#c0392b" stroke-width="2.5" stroke-linejoin="round"/></g></g>`);
+  if (me) T.push(`<g class="wm-me wm-sc" data-s="0.9" ${at(me.x, me.z)}><circle r="16" class="wm-me-pulse"/><g transform="rotate(${me.deg})"><path d="M0 -13 L7 6 L0 2 L-7 6 Z" fill="#fff" stroke="#c0392b" stroke-width="2.5" stroke-linejoin="round"/></g><text class="wm-lbl me" y="-22">Toi</text></g>`);
   return `<svg class="wm-svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">${T.join('')}</svg>`;
 }
 function playerSpot(p) {
@@ -217,19 +226,25 @@ function playerSpot(p) {
 }
 
 /* ---------- la fenêtre ---------- */
-let ROOT = null, view = { k: 1, x: 0, y: 0 };
+let ROOT = null, view = { k: 1, x: 0, y: 0 }, OPEN = 0;
 export async function openWorldMap(p, ctx) {
   if (!ROOT) {
     ROOT = document.createElement('div'); ROOT.id = 'regionMap'; ROOT.className = 'modal-bg hidden';
     ROOT.innerHTML = `<div class="wm-frame">
-      <div class="wm-head"><div class="wm-title"><small>Carte de Lumibrise et de l'archipel</small>Lumibrise</div><div class="wm-tools"><span class="wm-zoom">×1.0</span><button data-z="1" title="Zoomer (+, molette, double-clic)">＋</button><button data-z="-1" title="Dézoomer (−, molette)">－</button><button data-z="0" title="Vue d'ensemble">⟲</button><button class="wm-close">✕</button></div></div>
+      <div class="wm-head"><div class="wm-title"><small>Carte de Lumibrise et de l'archipel</small>Lumibrise</div><div class="wm-tools"><span class="wm-zoom">×1.0</span><button data-z="1" title="Zoomer (+, molette, double-clic)">＋</button><button data-z="-1" title="Dézoomer (−, molette)">－</button><button data-z="0" title="Vue d'ensemble">⟲</button><button class="wm-home hidden" title="Retour express au ponton de Port-Brume, avec ton bateau">⚓ Retour au port</button><button class="wm-close">✕</button></div></div>
       <div class="wm-view"><div class="wm-stage"></div><div class="wm-loading"><b>Le cartographe dessine la carte…</b><i><span></span></i></div><div class="wm-info hidden"></div></div>
-      <div class="wm-foot"><div class="wm-badges"></div><div class="wm-help">🖱️ Molette, <kbd>+</kbd> <kbd>−</kbd> ou double-clic : zoom · glisser : déplacer · survole un lieu pour sa fiche · <kbd>C</kbd> ou <kbd>Échap</kbd> pour fermer</div></div></div>`;
+      <div class="wm-foot"><div class="wm-badges"></div><div class="wm-help">🖱️ Molette, <kbd>+</kbd> <kbd>−</kbd> ou double-clic : zoom · glisser : déplacer · clique sur un lieu pour sa fiche (et mettre le cap) · <kbd>C</kbd> ou <kbd>Échap</kbd> pour fermer</div></div></div>`;
     document.body.appendChild(ROOT);
     ROOT.querySelector('.wm-close').addEventListener('click', () => ctx.close());
+    ROOT.querySelector('.wm-home').addEventListener('click', () => { if (ROOT._ctx && ROOT._ctx.home) ROOT._ctx.home(); });
     ROOT.addEventListener('click', e => { if (e.target === ROOT) ctx.close(); });
     const vw = ROOT.querySelector('.wm-view'), st = ROOT.querySelector('.wm-stage');
-    const apply = () => { st.style.transform = `translate(${view.x}px,${view.y}px) scale(${view.k})`; };
+    // les pictos et noms gardent une taille lisible quel que soit le zoom (on contre-agrandit quand on dézoome)
+    const apply = () => {
+      st.style.transform = `translate(${view.x}px,${view.y}px) scale(${view.k})`;
+      if (!(view.k > 0) || ROOT._lastK === view.k) return; ROOT._lastK = view.k;   // fenêtre pas encore dimensionnée : on attend
+      st.querySelectorAll('.wm-sc').forEach(g => { const m = Math.max(1, (+g.dataset.s || 1) / view.k); g.setAttribute('transform', `translate(${g.dataset.x},${g.dataset.y}) scale(${m.toFixed(3)})`); });
+    };
     ROOT._apply = apply;
     ROOT.querySelectorAll('[data-z]').forEach(b => b.addEventListener('click', () => { const z = +b.dataset.z; if (!z) fit(); else zoomAt(vw.clientWidth / 2, vw.clientHeight / 2, z > 0 ? 1.6 : 1 / 1.6, true); }));
     // zoom : molette, boutons +/−, touches + / −, double-clic (en douceur)
@@ -244,32 +259,65 @@ export async function openWorldMap(p, ctx) {
     vw.addEventListener('dblclick', e => { const b = vw.getBoundingClientRect(); zoomAt(e.clientX - b.left, e.clientY - b.top, e.shiftKey ? 1 / 2 : 2, true); });
     addEventListener('keydown', e => { if (ROOT.classList.contains('hidden')) return; const c = { Equal: 1, NumpadAdd: 1, Minus: -1, NumpadSubtract: -1, Digit6: -1 }[e.code] ?? (e.key === '+' ? 1 : e.key === '-' ? -1 : 0); if (!c) return; e.preventDefault(); e.stopPropagation(); zoomAt(vw.clientWidth / 2, vw.clientHeight / 2, c > 0 ? 1.6 : 1 / 1.6, true); }, true);
     let drag = null;
-    vw.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y }; vw.setPointerCapture(e.pointerId); vw.classList.add('drag'); });
+    vw.addEventListener('pointerdown', e => { if (e.target.closest('.wm-info')) return; drag = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y }; vw.setPointerCapture(e.pointerId); vw.classList.add('drag'); });
     vw.addEventListener('pointermove', e => { if (!drag) return; view.x = drag.vx + e.clientX - drag.x; view.y = drag.vy + e.clientY - drag.y; apply(); });
     vw.addEventListener('pointerup', () => { drag = null; vw.classList.remove('drag'); });
     const fit = () => { const k = Math.min(vw.clientWidth / W, vw.clientHeight / H); ROOT._kmin = k * 0.8; ROOT._kfit = k; view.k = k; if (zl) zl.textContent = '×1.0'; st.style.transition = 'transform .25s ease-out'; view.x = (vw.clientWidth - W * k) / 2; view.y = (vw.clientHeight - H * k) / 2; apply(); };
     ROOT._fit = fit;
     // fiche d'un lieu au survol
     const info = ROOT.querySelector('.wm-info');
-    st.addEventListener('pointerover', e => { const g = e.target.closest('.wm-pt'); if (!g) return; const d = JSON.parse(decodeURIComponent(g.dataset.info)); info.innerHTML = `<b>${d.t}</b><small>${d.s}</small><p>${d.d}</p>`; info.classList.remove('hidden'); });
-    st.addEventListener('pointerout', e => { if (e.target.closest('.wm-pt')) info.classList.add('hidden'); });
-    // clic sur une île : mettre le cap (le clic ne compte pas si on a fait glisser la carte)
-    let downAt = null; vw.addEventListener('pointerdown', e => { downAt = [e.clientX, e.clientY]; }, true);
-    // (la carte capture le pointeur pour le glisser : on retrouve l'île sous le curseur au relâchement)
-    vw.addEventListener('pointerup', e => { if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 6) return; const hit = document.elementFromPoint(e.clientX, e.clientY), g = hit && hit.closest && hit.closest('.wm-go'); if (g && ROOT._ctx && ROOT._ctx.course) ROOT._ctx.course(g.dataset.course); });
+    let pinned = null;   // fiche épinglée par un clic (le survol ne la remplace pas)
+    const showInfo = (g, pin) => {
+      const d = JSON.parse(decodeURIComponent(g.dataset.info)), dest = g.dataset.course, ok = !!(ROOT._ctx && ROOT._ctx.course);
+      let btns = '';
+      if (pin) {
+        if (dest) btns += `<button data-act="go"${ok ? '' : ' disabled'}>⛵ Mettre le cap ici</button>`;
+        else if (d.boat === false) btns += `<span class="wm-need">⛵ Il te faut un bateau pour y aller.</span>`;
+        btns += `<button data-act="zoom">🔍 Zoomer ici</button><button data-act="x" title="Fermer la fiche">✕</button>`;
+      }
+      info.innerHTML = `<b>${d.t}</b><small>${d.s}</small><p>${d.d}</p>${pin ? `<div class="wm-acts">${btns}</div>` : ''}`;
+      info.classList.toggle('pinned', !!pin); info.classList.remove('hidden');
+      info._g = g;
+    };
+    const unpin = () => { pinned = null; info.classList.add('hidden'); info.classList.remove('pinned'); };
+    ROOT._unpin = unpin;
+    st.addEventListener('pointerover', e => { if (pinned) return; const g = e.target.closest('.wm-pt'); if (g) showInfo(g, false); });
+    st.addEventListener('pointerout', e => { if (!pinned && e.target.closest('.wm-pt')) info.classList.add('hidden'); });
+    info.addEventListener('click', e => {
+      const b = e.target.closest('button'); if (!b || !pinned) return; e.stopPropagation();
+      const g = pinned;
+      if (b.dataset.act === 'go') { if (g.dataset.course && ROOT._ctx && ROOT._ctx.course) { unpin(); ROOT._ctx.course(g.dataset.course); } }
+      else if (b.dataset.act === 'zoom') { const r = g.getBoundingClientRect(), v = vw.getBoundingClientRect(), cx = r.left + r.width / 2 - v.left, cy = r.top + r.height / 2 - v.top, f = Math.max(1.2, (ROOT._kfit || view.k) * 4 / view.k); zoomAt(cx, cy, f, false); const r2 = g.getBoundingClientRect(); view.x += vw.clientWidth / 2 - (r2.left + r2.width / 2 - v.left); view.y += vw.clientHeight / 2 - (r2.top + r2.height / 2 - v.top); st.style.transition = 'transform .25s ease-out'; apply(); }
+      else unpin();
+    });
+    // clic sur un lieu : épingle sa fiche (le clic ne compte pas si on a fait glisser la carte)
+    let downAt = null; vw.addEventListener('pointerdown', e => { downAt = e.target.closest('.wm-info') ? null : [e.clientX, e.clientY]; }, true);
+    // (la carte capture le pointeur pour le glisser : on retrouve le lieu sous le curseur au relâchement)
+    vw.addEventListener('pointerup', e => {
+      if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 6) return;
+      const hit = document.elementFromPoint(e.clientX, e.clientY), g = hit && hit.closest && hit.closest('.wm-pt');
+      if (!g) { unpin(); return; }
+      pinned = g; showInfo(g, true);
+    });
   }
   ROOT._ctx = ctx;
+  ROOT.querySelector('.wm-home').classList.toggle('hidden', !(ctx.home && ctx.canHome));
   // badges en bas
   const bw = ROOT.querySelector('.wm-badges'); bw.innerHTML = '';
   BADGES.forEach(([id, n, col, ic, type], i) => { const own = (p.adv.badges || []).includes(id); const b = document.createElement('div'); b.className = 'wm-badge' + (own ? ' own' : ''); b.style.setProperty('--c', col); b.innerHTML = `<i>${own ? ic : i + 1}</i><span>${n}</span><small>${type}</small>`; bw.appendChild(b); });
   const st = ROOT.querySelector('.wm-stage'), ld = ROOT.querySelector('.wm-loading');
+  const my = ++OPEN;
   if (!CACHE) {
-    ld.classList.remove('hidden'); st.innerHTML = '';
-    const cv = await paint(k => { ld.querySelector('span').style.width = (k * 100) + '%'; });
+    ld.classList.remove('hidden'); st.innerHTML = ''; ld.querySelector('b').textContent = 'Le cartographe dessine la carte…';
+    let cv = null;
+    try { cv = await paint(k => { if (my === OPEN) ld.querySelector('span').style.width = (k * 100) + '%'; }); }
+    catch (e) { console.error(e); if (my === OPEN) ld.querySelector('b').textContent = '😵 Oups, la carte n’a pas pu être dessinée. Ferme et rouvre-la (C).'; return; }
+    if (my !== OPEN || !cv) return;   // la carte a été rouverte entre-temps : c'est l'autre ouverture qui s'en charge
     ld.classList.add('hidden');
-    cv.className = 'wm-canvas';
   }
+  ld.classList.add('hidden');   // (la carte était peut-être déjà prête : le voile de chargement ne doit pas rester par-dessus)
   st.innerHTML = ''; st.appendChild(CACHE); st.insertAdjacentHTML('beforeend', svgOverlay(p));
+  ROOT._lastK = null; ROOT._unpin();
   ROOT._fit();
   const me = playerSpot(p), vw = ROOT.querySelector('.wm-view');
   const center = () => { ROOT._fit(); if (!me) return; const z0 = p.mode === 'boat' ? 2.2 : 3.2, k = view.k * z0, cx = px(me.x) * k, cy = pz(me.z) * k; view.k = k; view.x = vw.clientWidth / 2 - cx; view.y = vw.clientHeight / 2 - cy; ROOT._apply(); const zl = ROOT.querySelector('.wm-zoom'); if (zl) zl.textContent = '×' + z0.toFixed(1); };

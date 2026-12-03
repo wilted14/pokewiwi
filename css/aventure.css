@@ -410,3 +410,29 @@ body:has(#capModal:not(.hidden)) #advObj{display:none}
 
 /* manette : sélection bien visible (distincte du survol) */
 .pad-focus{outline:4px solid #ffd84a!important;outline-offset:3px;box-shadow:0 0 0 7px rgba(255,216,74,.28)!important;position:relative;z-index:1}
+/* carte : fiche épinglée au clic, boutons d'action */
+#regionMap .wm-info{pointer-events:auto}
+#regionMap .wm-info.pinned{box-shadow:0 0 0 3px #ffd84a,0 10px 26px rgba(0,0,0,.45)}
+#regionMap .wm-acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;align-items:center}
+#regionMap .wm-acts button{font:800 16px 'Barlow Condensed',sans-serif;padding:6px 12px;border-radius:10px;border:2px solid #2a1a0a;background:#ffd84a;color:#2a1a0a;cursor:pointer}
+#regionMap .wm-acts button:hover{filter:brightness(1.08);transform:translateY(-1px)}
+#regionMap .wm-acts button[data-act="zoom"]{background:#e8eef7}
+#regionMap .wm-acts button[data-act="x"]{background:#f3d0cc;margin-left:auto;padding:6px 10px}
+#regionMap .wm-acts button:disabled{opacity:.5;cursor:default}
+#regionMap .wm-need{font:800 15px 'Barlow Condensed',sans-serif;color:#c0392b;width:100%}
+.wm-lbl.me{font-size:14px;fill:#ffe34d;stroke-width:4px}
+.wm-pt{cursor:pointer}
+/* options : touches */
+.opt-keys-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin-top:8px;padding-top:14px;border-top:2px solid rgba(255,255,255,.18)}
+.opt-keys-head h3{margin:0;font-size:24px}
+.opt-keys-head small{flex:1 1 260px;font-size:15px;opacity:.85}
+.opt-keys{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:8px 14px}
+.opt-key{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:17px}
+.opt-key .ok-lbl{font-weight:700}
+.opt-key .ok-btn{min-width:92px;padding:7px 12px;border-radius:10px;border:2px solid rgba(255,255,255,.35);background:rgba(0,0,0,.35);color:#fff;font:800 17px 'Barlow Condensed',sans-serif;cursor:pointer}
+.opt-key .ok-btn:hover{border-color:#ffd84a}
+.opt-key .ok-btn.wait{background:#ffd84a;color:#2a1a0a;border-color:#fff;animation:okPulse .8s ease-in-out infinite alternate}
+@keyframes okPulse{from{transform:scale(1)}to{transform:scale(1.05)}}
+.opt-card{max-height:92vh;overflow-y:auto}
+#regionMap .wm-tools button.wm-home{width:auto;padding:0 14px;font-size:16px;white-space:nowrap;background:linear-gradient(180deg,#cfe9ff,#6fb2ea)}
+#regionMap .wm-tools button.wm-home.hidden{display:none}
