@@ -3,7 +3,7 @@
    Boucle : port → navigation → îles (captures + objets) → retour au port pour vendre et acheter
    ===================================================================== */
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { renderer, skipHiddenMatrices } from './core.js';
+import { renderer, skipHiddenMatrices, GPU, perfHelp, lowerRes } from './core.js';
 import { setVillageStyle } from './village.js';
 import { FEEL, shake, timeScale, unshakeCamera, shakeCamera, dust, squash, updateFeel } from './feel.js';
 import { THREE, scene, camera, composer, canvas, G, TAU, clamp, lerp, lerpAngle, updateSky, setQuality, onResize, waveH, softTex, monImg, monArt, roundRect , addGradePass, sky, water, seabed } from './core.js';
@@ -1454,8 +1454,27 @@ let last = performance.now(), hudTimer = 0, mapTimer = 0, ambTimer = 0, popTimer
    On le dessine 2 fois par seconde (les effets restent prêts) — la vidéo et les menus restent fluides même sur un petit PC. */
 let coverRT = 0, titleEl = null;
 const titleCovers = () => { titleEl = titleEl || $('titleScreen'); return !!titleEl && !titleEl.classList.contains('hidden') && !titleEl.classList.contains('gone'); };
+/* Surveillance de la fluidité : si le jeu rame (moins de 25 images/s en moyenne sur 4 s), on baisse la résolution
+   et on explique au joueur pourquoi (carte graphique réellement utilisée par le navigateur). F9 : compteur d'images. */
+const PERF = { t: 0, n: 0, sum: 0, step: 0, warned: false, fps: 0, el: null, ft: 0, fn: 0 };
+function perfWatch(raw) {
+  PERF.ft += raw; PERF.fn++;
+  if (PERF.ft >= 500) { PERF.fps = Math.round(PERF.fn * 1000 / PERF.ft); PERF.ft = PERF.fn = 0; if (PERF.el) PERF.el.textContent = `${PERF.fps} images/s · ${GPU.short} · résolution ${Math.round(renderer.getPixelRatio() * 100)} %`; }
+  if ((state !== 'create' && state !== 'play') || document.hidden || raw > 3000) { PERF.t = PERF.n = PERF.sum = 0; return; }   // onglet caché, gros chargement : on ne compte pas
+  PERF.n++; PERF.sum += raw; PERF.t += raw;
+  if (PERF.t < 4000) return;
+  const ms = PERF.sum / PERF.n; PERF.t = PERF.n = PERF.sum = 0;
+  if (ms > 40 && PERF.step < 3) { PERF.step++; lowerRes(); if (!PERF.warned) { PERF.warned = true; perfHelp(Math.round(1000 / ms)); } }
+}
+addEventListener('keydown', e => {
+  if (e.code !== 'F9') return; e.preventDefault();
+  if (PERF.el) { PERF.el.remove(); PERF.el = null; return; }
+  PERF.el = document.createElement('div'); PERF.el.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:100000;padding:4px 10px;border-radius:8px;background:#000a;color:#7f7;font:13px monospace;pointer-events:none';
+  PERF.el.textContent = '…'; document.body.appendChild(PERF.el);
+});
 function loop(now) {
   requestAnimationFrame(loop);
+  perfWatch(now - last);
   const dt = Math.min((now - last) / 1000, 0.05); last = now; G.time += dt; G.uTime.value = G.time;
   pollPad(dt);   // manette
   if (canvas.clientWidth !== lastW || canvas.clientHeight !== lastH) { lastW = canvas.clientWidth; lastH = canvas.clientHeight; if (lastW && lastH) onResize(); }
@@ -1554,10 +1573,25 @@ async function openCreate() {
   state = 'create'; $('home').classList.add('hidden'); $('advCreate').classList.remove('hidden');
   for (const o of ARCHI) o.visible = false; archiShown = false;   // les îles de l'Archipel (des millions de triangles) ne se voient pas d'ici
   $('acName').value = ''; renderAcUI(); await refreshAcChar();
-  const sp = startPosition(); controls.enabled = true; controls.target.set(sp.x, sp.y + 1.6, sp.z); controls.minDistance = 4; controls.maxDistance = 12; controls.autoRotate = false;
+  const sp = startPosition(); createCull(sp, 90); controls.enabled = true; controls.target.set(sp.x, sp.y + 1.6, sp.z); controls.minDistance = 4; controls.maxDistance = 12; controls.autoRotate = false;
   camera.position.set(sp.x + 1.5, sp.y + 2.4, sp.z + 7.5);
   setTimeout(() => $('acName').focus(), 100);
 }
+/* Écran de création : on ne voit que les alentours de la maison. Tout ce qui est à plus de R mètres sort du rendu
+   (masque de calques, sans toucher à « visible » que les autres systèmes gèrent) et revient en entrant dans le jeu.
+   Sans ça, le jeu dessine tout le village (≈ 2 000 dessins, 2,5 millions de triangles) derrière le menu. */
+const createHidden = [], _cs = new THREE.Sphere();
+function createCull(c, R) {
+  createUncull(); REGION.group.updateMatrixWorld(true);
+  REGION.group.traverse(o => {
+    if (!(o.isMesh || o.isPoints || o.isLine) || o.frustumCulled === false || o.layers.mask === 0) return;
+    if (o.isInstancedMesh) { if (!o.boundingSphere) o.computeBoundingSphere(); _cs.copy(o.boundingSphere); }
+    else { const g = o.geometry; if (!g || !g.attributes.position) return; if (!g.boundingSphere) g.computeBoundingSphere(); _cs.copy(g.boundingSphere); }
+    _cs.applyMatrix4(o.matrixWorld);
+    if (_cs.center.distanceTo(c) - _cs.radius > R) { createHidden.push([o, o.layers.mask]); o.layers.mask = 0; }
+  });
+}
+function createUncull() { for (const [o, m] of createHidden) o.layers.mask = m; createHidden.length = 0; }
 function adventurize(p, adv, look, char, fresh) {
   disposeTrainer(p.trainer); p.trainer = char; p.island = REGION; p.anchor = { x: 1e7, z: 1e7 }; p.adv = adv; p.look = look;
   p.ship.root.visible = false; p.pos.set(1e5, 0, 1e5); p.mode = 'foot';
@@ -1567,7 +1601,7 @@ function adventurize(p, adv, look, char, fresh) {
 }
 const ARCHI = []; let archiShown = false;
 function enterPlay() {
-  state = 'play'; ADV.active = true; document.body.classList.add('adv');
+  state = 'play'; ADV.active = true; document.body.classList.add('adv'); createUncull();
   for (const o of ARCHI) o.visible = false; archiShown = false; adventureLevels();
   if (hasBoat(cur()) && cur().mode !== 'boat' && !isArchi(cur().island)) moorAtBrume(cur());
   $('advCreate').classList.add('hidden'); $('home').classList.add('hidden'); $('atelier').classList.add('hidden'); $('hud').classList.remove('hidden'); $('advBar').classList.remove('hidden');

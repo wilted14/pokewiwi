@@ -40,6 +40,31 @@ export function lum(hex) { const c = new THREE.Color(hex); return 0.2126 * c.r +
 export function shade(hex, l) { const c = new THREE.Color(hex); c.offsetHSL(0, 0, l); return '#' + c.getHexString(); }
 export function roundRect(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
 
+/* ---------- Performance : calcul des positions ----------
+   three.js recalcule à CHAQUE image la matrice de chaque objet (≈ 10 000 ici : maisons, arbres, os des personnages…),
+   même s'il n'a pas bougé — c'était plus d'un tiers du temps de calcul d'une image. Ici on ne recalcule un objet
+   que si sa position / rotation / échelle / parent a changé, ou si son parent a bougé. Même résultat, beaucoup moins de calcul. */
+{
+  const P = THREE.Object3D.prototype;
+  P.updateMatrixWorld = function (force) {
+    if (this.matrixAutoUpdate) {
+      const p = this.position, q = this.quaternion, s = this.scale; let k = this._mk;
+      if (k === undefined || k[0] !== p.x || k[1] !== p.y || k[2] !== p.z || k[3] !== q._x || k[4] !== q._y || k[5] !== q._z || k[6] !== q._w || k[7] !== s.x || k[8] !== s.y || k[9] !== s.z) {
+        if (k === undefined) k = this._mk = new Float64Array(10);
+        k[0] = p.x; k[1] = p.y; k[2] = p.z; k[3] = q._x; k[4] = q._y; k[5] = q._z; k[6] = q._w; k[7] = s.x; k[8] = s.y; k[9] = s.z;
+        this.matrix.compose(p, q, s); this.matrixWorldNeedsUpdate = true;
+      }
+    }
+    if (this._mpar !== this.parent) { this._mpar = this.parent; this.matrixWorldNeedsUpdate = true; }   // changé de parent
+    if (this.matrixWorldNeedsUpdate || force) {
+      if (this.parent === null) this.matrixWorld.copy(this.matrix); else this.matrixWorld.multiplyMatrices(this.parent.matrixWorld, this.matrix);
+      this.matrixWorldNeedsUpdate = false; force = true;
+    }
+    const ch = this.children;
+    for (let i = 0, l = ch.length; i < l; i++) { const c = ch[i]; if (c.matrixWorldAutoUpdate === true || force === true) c.updateMatrixWorld(force); }
+  };
+}
+
 /* ---------- Rendu ---------- */
 export const canvas = document.getElementById('c');
 export const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
@@ -54,16 +79,37 @@ export const maxAniso = renderer.capabilities.getMaxAnisotropy();
 export const GPU = (() => {
   let name = '';
   try { const gl = renderer.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info'); name = String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)); } catch { }
-  return { name, software: /swiftshader|llvmpipe|softpipe|software|basic render|microsoft basic/i.test(name) || location.search.includes('testgpu') };
+  const software = /swiftshader|llvmpipe|softpipe|software|basic render|microsoft basic/i.test(name) || location.search.includes('testgpu');
+  // puce graphique intégrée au processeur (Intel UHD/Iris, AMD « Radeon Graphics ») : sur un PC portable avec une vraie carte NVIDIA/AMD, Windows met souvent le navigateur dessus
+  const integrated = !software && (/intel(?!.*\barc\b)|radeon\(tm\)( \d+m)? graphics|radeon\(tm\) vega|vega \d+ graphics/i.test(name) || location.search.includes('testigpu'));
+  // nom lisible : « ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 Ti (0x...) Direct3D11 ...) » → « NVIDIA GeForce RTX 4060 Ti »
+  const m = name.match(/^ANGLE \([^,]*, ([^,(]+?)(?: \(0x|,|\))/), short = (m ? m[1] : name).trim() || 'inconnue';
+  return { name, short, software, integrated };
 })();
-if (GPU.software) {
+const ACCEL_HELP = '• <b>Chrome / Edge</b> : Paramètres → Système → coche « <b>Utiliser l’accélération graphique si disponible</b> », puis relance le navigateur.<br>• <b>Firefox</b> : Paramètres → Performances → décoche « Utiliser les paramètres recommandés » puis coche « Utiliser l’accélération graphique ».';
+const IGPU_HELP = 'Ton navigateur utilise la petite puce graphique du processeur au lieu de ta vraie carte graphique (NVIDIA / AMD). Pour la forcer :<br>• <b>Windows</b> : Paramètres → Système → Écran → <b>Graphiques</b> → choisis ton navigateur (Chrome, Edge, Opera, Firefox…) → <b>Hautes performances</b>, puis relance le navigateur.<br>• PC portable : branche le chargeur.';
+/** bandeau d'aide en haut de l'écran (un seul à la fois) */
+export function gpuBanner(html) {
+  const old = document.getElementById('gpuWarn'); if (old) old.remove();
   const b = document.createElement('div'); b.id = 'gpuWarn';
-  b.style.cssText = 'position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:100000;max-width:min(620px,92vw);padding:14px 44px 14px 18px;border-radius:14px;background:#2a1606f2;color:#fff;font:15px/1.45 system-ui,sans-serif;box-shadow:0 6px 30px #0008;border:2px solid #ffb02e';
-  b.innerHTML = '<b style="color:#ffcf5a">⚠️ Ton navigateur n’utilise pas ta carte graphique</b><br>Le jeu va être très lent. Pour l’activer :<br>• <b>Chrome / Edge</b> : Paramètres → Système → coche « <b>Utiliser l’accélération graphique si disponible</b> », puis relance le navigateur.<br>• <b>Firefox</b> : Paramètres → Performances → décoche « Utiliser les paramètres recommandés » puis coche « Utiliser l’accélération graphique ».'
-    + '<button type="button" aria-label="Fermer" style="position:absolute;right:8px;top:8px;width:30px;height:30px;border:0;border-radius:8px;background:#fff2;color:#fff;font-size:18px;cursor:pointer">×</button>';
+  b.style.cssText = 'position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:100000;max-width:min(640px,92vw);padding:14px 44px 14px 18px;border-radius:14px;background:#2a1606f2;color:#fff;font:15px/1.45 system-ui,sans-serif;box-shadow:0 6px 30px #0008;border:2px solid #ffb02e';
+  b.innerHTML = html + '<button type="button" aria-label="Fermer" style="position:absolute;right:8px;top:8px;width:30px;height:30px;border:0;border-radius:8px;background:#fff2;color:#fff;font-size:18px;cursor:pointer">×</button>';
   b.querySelector('button').addEventListener('click', e => { e.stopPropagation(); b.remove(); });
-  b.addEventListener('click', e => e.stopPropagation());
+  b.addEventListener('click', e => e.stopPropagation()); b.addEventListener('keydown', e => e.stopPropagation());
   document.body.appendChild(b);
+}
+if (GPU.software) gpuBanner('<b style="color:#ffcf5a">⚠️ Ton navigateur n’utilise pas ta carte graphique</b><br>Le jeu va être très lent. Pour l’activer :<br>' + ACCEL_HELP);
+/** le jeu rame (mesuré) : on explique pourquoi, avec la carte graphique réellement utilisée par le navigateur */
+export function perfHelp(fps) {
+  const why = GPU.software ? 'Ton navigateur n’utilise pas ta carte graphique. Pour l’activer :<br>' + ACCEL_HELP
+    : GPU.integrated ? IGPU_HELP
+    : 'J’ai baissé la résolution pour que ça tourne mieux. Ce qui aide aussi :<br>• fermer les autres onglets et logiciels (surtout les vidéos, Discord en partage d’écran…) ;<br>• désactiver le mode « Économiseur d’énergie » de Chrome / Edge et de Windows ;<br>• vérifier que l’accélération graphique est activée :<br>' + ACCEL_HELP;
+  gpuBanner(`<b style="color:#ffcf5a">🐢 Le jeu tourne lentement chez toi (${fps} images/s)</b><br>Carte graphique utilisée par le navigateur : <b>${GPU.short.replace(/</g, '&lt;')}</b><br>${why}<br><span style="opacity:.7;font-size:13px">📸 Une capture de ce message aide le créateur du jeu à corriger. Touche F9 : compteur d’images.</span>`);
+}
+/** résolution de secours quand le jeu rame : chaque appel la réduit d'un quart (minimum 45 %) */
+export function lowerRes() {
+  const pr = renderer.getPixelRatio(), n = Math.max(0.45, pr * 0.75); if (n >= pr - 0.01) return false;
+  renderer.setPixelRatio(n); composer.setPixelRatio(n); onResize(); return true;
 }
 
 export const scene = new THREE.Scene();
@@ -247,7 +293,7 @@ water.rotation.x = -Math.PI / 2; water.material.uniforms.size.value = 1.6; water
    et sans retraverser toute la scène (les positions viennent d'être calculées pour l'image principale) */
 { const before = water.onBeforeRender; let tick = 0;
   water.onBeforeRender = function (...a) {
-    if ((tick++ & 1) === 1) return;
+    if ((tick++ % (G.quality === 'basse' ? 4 : 2)) !== 0) return;   // Basse : une image sur 4
     const h = G.mirrorHide || [], st = h.map(o => o.visible); for (const o of h) o.visible = false;
     scene.matrixWorldAutoUpdate = false;
     try { before.apply(this, a); } finally { scene.matrixWorldAutoUpdate = true; h.forEach((o, i) => { o.visible = st[i]; }); }
@@ -297,10 +343,13 @@ function farCull(skip) {
       if (_cb.isEmpty()) { u.ok = 'never'; continue; }
       _cb.getBoundingSphere(_cs);
       if (!isFinite(_cs.radius) || !isFinite(_cs.center.x)) { u.ok = 'never'; continue; }
+      // personnages animés (os) : la boîte calculée est absurde (des centaines de km) → ils n'étaient jamais masqués au loin
+      // et les ~70 habitants des îles lointaines s'animaient à chaque image. On prend leur position, avec une petite marge.
+      if (_cs.radius > 1500 && c.position.lengthSq() > 0) { _cs.center.copy(c.position); _cs.radius = 30; }
       u.ok = true; u.x = _cs.center.x; u.y = _cs.center.y; u.z = _cs.center.z; u.r = _cs.radius;
     }
     if (u.ok !== true) { u.far = false; continue; }
-    const dx = u.x - _cp.x, dy = u.y - _cp.y, dz = u.z - _cp.z, lim = FAR_CULL + u.r;
+    const dx = u.x - _cp.x, dy = u.y - _cp.y, dz = u.z - _cp.z, lim = (c.userData.farLim || FAR_CULL) + u.r;
     u.far = dx * dx + dy * dy + dz * dz > lim * lim;
   }
 }
@@ -322,6 +371,8 @@ export function setQuality(q) {
   const dpr = window.devicePixelRatio || 1, pr = q === 'ultra' ? Math.min(dpr * 1.5, 2.25) : q === 'basse' ? Math.min(dpr, 1) * 0.8 : Math.min(dpr, q === 'haute' ? 1.5 : 1);
   renderer.setPixelRatio(pr); composer.setPixelRatio(pr);
   const ns = q === 'basse' ? 0 : q === 'normale' ? 2 : q === 'haute' ? 4 : 8; if (rt.samples !== ns) { rt.samples = ns; rt.dispose(); composer.renderTarget1.samples = composer.renderTarget2.samples = ns; composer.renderTarget1.dispose(); composer.renderTarget2.dispose(); }
+  // Basse : pas d'ombres du tout (la passe d'ombre redessine tout ce qui est autour du joueur une 2e fois)
+  sun.castShadow = q !== 'basse';
   const sm = q === 'basse' ? 1024 : q === 'normale' ? 2048 : 4096; sun.shadow.mapSize.set(sm, sm);
   if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
   bloom.enabled = q !== 'normale' && q !== 'basse';

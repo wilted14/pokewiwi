@@ -4,7 +4,7 @@
    - animations : repos, marche, course, salut, parler, coup reçu, saut…
    - bulles de réaction au-dessus de la tête (!, ?, ♪, …, ❤)
    ===================================================================== */
-import { THREE, scene, canvasTex } from './core.js';
+import { THREE, scene, camera, canvasTex } from './core.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 
@@ -102,7 +102,7 @@ export async function makeChar(def) {
     o.material = mats.get(src);
   });
   outline(model);
-  const group = new THREE.Group(); group.add(model); group.userData.char = true; scene.add(group);
+  const group = new THREE.Group(); group.add(model); group.userData.char = true; group.userData.farLim = 350; scene.add(group);   // au-delà de ~380 m : plus dessiné (≈ 4 pixels de haut)
   // style chibi : tête un peu plus grande, mains et pieds plus expressifs (appliqué après l'animation)
   const chibi = [], bones = {};
   model.traverse(o => { if (!o.isBone) return; const n = o.name.toLowerCase();
@@ -200,7 +200,23 @@ function buildAccessory(kind, sc) {
   }
   return out;
 }
-export function updateChars(dt) { for (const c of live) if (!c.sleep) c.update(dt); }
+/** animations des personnages : complètes de près, une image sur 2 puis sur 4 plus loin, arrêtées au-delà de 400 m
+ *  (et quand ils sont cachés) — à cette distance on ne voit pas la différence, mais le calcul des os coûte cher */
+export function updateChars(dt) {
+  const cp = camera.position;
+  for (const c of live) {
+    if (c.sleep || !c.group.visible) continue;
+    const e = c.group.matrixWorld.elements, dx = e[12] - cp.x, dy = e[13] - cp.y, dz = e[14] - cp.z, d2 = dx * dx + dy * dy + dz * dz;
+    const every = d2 < 3600 ? 1 : d2 < 22500 ? 2 : d2 < 160000 ? 4 : 0;
+    c._acc = (c._acc || 0) + dt; c._tick = (c._tick || 0) + 1;
+    const now = every > 0 && c._tick % every === 0;
+    // les os ne sont parcourus (calcul des positions) que les images où l'animation avance ; si le perso se déplace, ils suivent quand même
+    if (now !== c._anim) { c._anim = now; for (const k of c.group.children) k.matrixWorldAutoUpdate = now; }
+    if (!every) { c._acc = 0; continue; }
+    if (!now) continue;
+    c.update(Math.min(c._acc, 0.2)); c._acc = 0;
+  }
+}
 /** Affiche / masque un personnage sans toucher à sa visibilité « d'histoire » (calque de rendu 5 = invisible) */
 export function setCharActive(c, on) {
   if (c.active === on) return; c.active = on; c.sleep = !on;
