@@ -185,3 +185,17 @@ export const GradeShader = {
       gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
     }`,
 };
+
+/** Le sprite d'un Pokémon ne s'enfonce plus dans le sol : on le rapproche de la caméra pour le test de profondeur
+ *  (sa taille et sa place à l'écran ne changent pas), d'une fraction de sa hauteur. Ainsi une pente, une berge
+ *  ou des hautes herbes juste devant ses pieds ne le coupent plus. */
+export function liftSprite(mat, k = 0.3) {
+  const prev = mat.onBeforeCompile, key = mat.customProgramCacheKey;
+  mat.onBeforeCompile = (sh, r) => {
+    if (prev) prev.call(mat, sh, r);
+    sh.vertexShader = sh.vertexShader.replace('gl_Position = projectionMatrix * mvPosition;', `{ float zc = max(0.001, -mvPosition.z); mvPosition.xyz *= max(0.05, (zc - ${k.toFixed(3)} * abs(scale.y)) / zc); }
+	gl_Position = projectionMatrix * mvPosition;`);
+  };
+  mat.customProgramCacheKey = () => (key ? key.call(mat) : '') + '|lift' + k;
+  return mat;
+}

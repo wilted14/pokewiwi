@@ -7,7 +7,7 @@ import { CFG, ISLANDS, BALLS } from './config.js';
 import { Sound } from './audio.js';
 import { rollSize, SIZE as SIZES } from './economy.js';
 import { makeBall } from './balls3d.js';
-import { inkSprite } from './style.js';
+import { inkSprite, liftSprite } from './style.js';
 import { dust, shake } from './feel.js';
 import { monSize, monHeight } from './combat.js';
 
@@ -26,11 +26,19 @@ function pickSpecies(isl) {
   let r = rand() * tot; for (const m of isl.spawns) { r -= w[m.rarity]; if (r <= 0) return m; }
   return isl.spawns[0];
 }
+/** rayon du corps d'un Pokémon au sol, d'après sa taille visible */
+const bodyR = w => Math.min(3.2, 0.35 + (w.size || 2) * (w.wide ?? 0.6) * 0.3);
+/** touche un obstacle ? (arbres, rochers… en cercles ; maisons, clôtures… en boîtes) */
+function hitsObstacle(isl, x, z, rr) {
+  for (const c of isl.colliders || []) if ((c.x - x) ** 2 + (c.z - z) ** 2 < (c.r + rr) ** 2) return true;
+  for (const b of isl.boxes || []) if (x > b.x0 - rr && x < b.x1 + rr && z > b.z0 - rr && z < b.z1 + rr) return true;
+  return false;
+}
 function findSpot(isl, water) {
   for (let k = 0; k < 80; k++) {
     const a = rand() * TAU, rr = Math.sqrt(rand()) * isl.lim, lx = Math.cos(a) * rr, lz = Math.sin(a) * rr, x = isl.x + lx, z = isl.z + lz, h = islandHeight(isl, x, z);
     if (water ? (h < -1.8 || h > 0.2) : (h < 1.6 || h > 40)) continue;
-    if (isl.colliders.some(c => (c.x - x) ** 2 + (c.z - z) ** 2 < (c.r + 1.5) ** 2)) continue;
+    if (hitsObstacle(isl, x, z, 1.5)) continue;
     if (wilds.some(w => w.isl === isl && (w.home.x - x) ** 2 + (w.home.z - z) ** 2 < 100)) continue;
     return new THREE.Vector3(x, h, z);
   }
@@ -75,7 +83,7 @@ function makeWild(isl, spec, pos, legend) {
   const hReal = legend ? monHeight(spec.dex) : monHeight(spec.dex) * SIZES[sizeClass].scale * (alpha ? 1.15 : 1) * (0.98 + rand() * 0.04);
   const size = hReal / 0.8;   // estimation, corrigée dès que la silhouette de l'image est connue
   const tex = monTexture(spec.dex, shiny);
-  const sprite = new THREE.Sprite(inkSprite(new THREE.SpriteMaterial({ map: tex, transparent: true, alphaTest: 0.08 })));
+  const sprite = new THREE.Sprite(liftSprite(inkSprite(new THREE.SpriteMaterial({ map: tex, transparent: true, alphaTest: 0.08 }))));
   sprite.scale.set(size, size, 1); sprite.renderOrder = 4; scene.add(sprite);
   const shadow = new THREE.Mesh(shadowGeo, shadowMat); shadow.scale.setScalar(size * 0.55); shadow.renderOrder = 3; scene.add(shadow);
   let aura = null;
@@ -109,7 +117,7 @@ export function populatePatches(isl) {
       if (!spec) continue;
       // un endroit où l'on peut marcher (pas sur la montagne, pas dans la rivière)
       let x = 0, z = 0, ok = false;
-      for (let k = 0; k < 10 && !ok; k++) { const a = rand() * TAU, d = Math.sqrt(rand()) * pt.r * 0.85; x = pt.x + Math.cos(a) * d; z = pt.z + Math.sin(a) * d; ok = !(pt.ok ? !pt.ok(x, z) : isl.blocked && isl.blocked(x, z)); }
+      for (let k = 0; k < 10 && !ok; k++) { const a = rand() * TAU, d = Math.sqrt(rand()) * pt.r * 0.85; x = pt.x + Math.cos(a) * d; z = pt.z + Math.sin(a) * d; ok = !(pt.ok ? !pt.ok(x, z) : isl.blocked && isl.blocked(x, z)) && !hitsObstacle(isl, x, z, 1.2); }
       if (!ok) continue;
       const w = makeWild(isl, { ...spec, lv: pt.lv }, new THREE.Vector3(x, isl.heightFn(x, z), z), false); w.patch = pt; w.roam = pt.r * 0.5; w.born = G.time; w.life = 70 + rand() * 110;
     }
@@ -148,9 +156,18 @@ const _right = new THREE.Vector3(), _mv = new THREE.Vector3();
 /** peut-on se tenir là ? (zone d'herbes de l'aventure, ou île du mode bateau) */
 function canStand(w, x, z) {
   const pt = w.patch, isl = w.isl;
-  if (pt) return pt.ok ? pt.ok(x, z) : !(isl.blocked && isl.blocked(x, z));
+  if (pt) return (pt.ok ? pt.ok(x, z) : !(isl.blocked && isl.blocked(x, z))) && !hitsObstacle(isl, x, z, bodyR(w));
   const h = islandHeight(isl, x, z);
-  return w.swim ? (h > -2 && h < 0.3) : (h > 1.4 && !isl.colliders.some(c => (c.x - x) ** 2 + (c.z - z) ** 2 < (c.r + 1) ** 2));
+  return w.swim ? (h > -2 && h < 0.3) : (h > 1.4 && !hitsObstacle(isl, x, z, Math.max(1, bodyR(w))));
+}
+/** un Pokémon coincé dans un arbre, un rocher ou une maison est replacé à l'endroit libre le plus proche */
+function unstick(w) {
+  if (!hitsObstacle(w.isl, w.pos.x, w.pos.z, bodyR(w) * 0.8)) return;
+  for (let r = 0.6; r <= 14; r += 0.6) for (let k = 0; k < 14; k++) {
+    const a = k / 14 * TAU, x = w.pos.x + Math.cos(a) * r, z = w.pos.z + Math.sin(a) * r;
+    if (hitsObstacle(w.isl, x, z, bodyR(w)) || (!w.legend && !canStand(w, x, z))) continue;
+    w.pos.x = x; w.pos.z = z; w.target.copy(w.pos); if (!w.legend) w.home.set(x, w.home.y, z); return;
+  }
 }
 const leashOf = w => w.patch ? Math.max(8, w.patch.r * 1.3) : 16;
 /** pas de pilotage : avance dans la direction (dx, dz) ; si c'est bloqué, essaie en biais (±45°, ±90°). Rend false si coincé. */
@@ -191,13 +208,12 @@ export function updateWilds(dt, trainerPos, ctx = null) {
       w.timer -= dt;
       if (w.state === 'idle' && w.timer <= 0 && !w.legend) {
         const a = rand() * TAU, d = 3 + rand() * 7, x = w.home.x + Math.cos(a) * d, z = w.home.z + Math.sin(a) * d, h = islandHeight(w.isl, x, z);
-        const ok = w.swim ? (h > -2 && h < 0.3) : (h > 1.4 && !w.isl.colliders.some(c => (c.x - x) ** 2 + (c.z - z) ** 2 < (c.r + 1) ** 2));
-        if (ok) { w.target.set(x, h, z); w.state = 'walk'; } w.timer = 2 + rand() * 4;
+        if (canStand(w, x, z)) { w.target.set(x, h, z); w.state = 'walk'; } w.timer = 2 + rand() * 4;
       }
       if (w.state === 'walk') {
         _mv.subVectors(w.target, w.pos); _mv.y = 0; const d = _mv.length();
         if (d < 0.3) { w.state = 'idle'; w.timer = 1.5 + rand() * 3.5; }
-        else { _mv.normalize(); const sp = (w.fly ? 3.5 : 2.6) * dt; w.pos.x += _mv.x * sp; w.pos.z += _mv.z * sp; const side = _mv.dot(_right); if (Math.abs(side) > 0.2) w.facing = side > 0 ? -1 : 1; }
+        else { _mv.normalize(); if (!steer(w, _mv.x, _mv.z, w.fly ? 3.5 : 2.6, dt)) { w.state = 'idle'; w.timer = 0.6 + rand() * 1.5; } }
       }
     }
     // --- perception : 5 fois par seconde, décalé d'un Pokémon à l'autre ---
@@ -238,7 +254,14 @@ export function updateWilds(dt, trainerPos, ctx = null) {
       if (show) { w.emo.scale.setScalar(sz * (pop < 1 ? 0.6 + pop * 0.55 : 1)); w.emo.material.opacity = Math.min(1, w.emoT * 4); }
     }
     let ground = islandHeight(w.isl, w.pos.x, w.pos.z);
-    if (w.swim || (ground < 0 && w.mon.types.includes('Eau'))) ground = 0;
+    // dans l'eau seulement s'il y a vraiment de l'eau sous lui (un Pokémon Eau dans les herbes marche sur le sol, pas sous le terrain)
+    const water = ground < 0.3 && (w.swim || w.mon.types.includes('Eau'));
+    if (water) ground = Math.max(0, ground);
+    else {   // gros Pokémon sur une pente : on prend le sol le plus haut sous ses pieds, sinon un côté s'enfonce
+      const half = (w.wide ?? 0.6) * w.size * 0.35;
+      if (half > 0.35) for (const k of [-1, -0.5, 0.5, 1]) ground = Math.max(ground, islandHeight(w.isl, w.pos.x + _right.x * half * k, w.pos.z + _right.z * half * k));
+    }
+    if (!busy && (w.stuckT = (w.stuckT ?? rand()) - dt) <= 0) { w.stuckT = 1.5; unstick(w); }
     w.pos.y = ground;
     const t = G.time + w.phase;
     const moving = w.state === 'walk' || w.state === 'flee' || w.state === 'charge' || (w.state === 'follow' && w.dist > 3.6);
@@ -250,19 +273,19 @@ export function updateWilds(dt, trainerPos, ctx = null) {
     const stretch = walking ? 1 - 0.1 * Math.cos(2 * ph) : 1;
     // demi-tour en douceur (l'image pivote au lieu de se retourner d'un coup) et dandinement en marchant
     w.fs = w.fs == null ? w.facing : w.fs + (w.facing - w.fs) * Math.min(1, dt * 9);
-    const lean = walking ? Math.sin(ph) * 0.07 * (hr > 6 ? 0.5 : 1) : w.fly ? Math.sin(t * 1.6) * 0.05 : 0;
+    const lean = walking ? Math.sin(ph) * 0.07 * Math.min(1, 1.8 / hr) : w.fly ? Math.sin(t * 1.6) * 0.05 : 0;
     w.sprite.material.rotation += (lean - w.sprite.material.rotation) * Math.min(1, dt * 12);
     // taille réelle : la silhouette visible mesure hReal, quel que soit le cadrage de l'image
     const box = w.tex && w.tex.userData.box;
-    if (box && !w.boxed) { w.boxed = true; const fh = Math.max(0.2, box.bottom - box.top); w.size = (w.hReal || w.size * 0.8) / fh; w.feet = box.bottom; w.wide = box.right - box.left; }
-    const hover = w.fly ? 1.6 + Math.sin(t * 1.6) * 0.5 : w.swim ? Math.sin(t * 2) * 0.15 - (w.hReal || w.size) * 0.15 : 0;
+    if (box && !w.boxed) { w.boxed = true; const fh = Math.max(0.2, box.bottom - box.top); w.size = (w.hReal || w.size * 0.8) / fh; w.feet = box.bottom; w.wide = box.right - box.left; if (!busy) unstick(w); }
+    const hover = w.fly ? 1.6 + Math.sin(t * 1.6) * 0.5 : water ? Math.sin(t * 2) * 0.15 - Math.min(0.6, (w.hReal || w.size) * 0.15) : 0;
     const breathe = (1 + Math.sin(t * 2.4) * 0.03) * stretch;
     const s = w.size * (w.shrink ?? 1), fsx = Math.sign(w.fs || 1) * Math.max(0.08, Math.abs(w.fs));
     w.sprite.scale.set(s * fsx / Math.sqrt(breathe), s * breathe, 1);
     w.sprite.position.set(w.pos.x, w.pos.y + s * breathe * ((w.feet ?? 0.96) - 0.5) + hop + hover, w.pos.z);
     w.sprite.material.opacity = w.fadeIn * (w.fade ?? 1);
     w.sprite.material.color.setScalar(w.flash ? 1 + w.flash * 1.2 : 1);
-    w.shadow.position.set(w.pos.x, (w.swim ? 0.05 : ground + 0.08), w.pos.z); w.shadow.material.opacity = 1;
+    w.shadow.position.set(w.pos.x, (water ? 0.05 : ground + 0.08), w.pos.z); w.shadow.material.opacity = 1;
     w.shadow.scale.setScalar(w.size * (w.wide ?? 0.6) * 0.75 * (w.shrink ?? 1) * (w.fly ? 0.7 : 1));
     if (w.emo && w.emo.visible) w.emo.position.set(w.pos.x, w.pos.y + s * breathe * (w.feet ?? 0.96) + hop + hover + 0.7 + w.size * 0.12, w.pos.z);
     if (w.aura) { w.aura.position.copy(w.sprite.position); w.aura.material.opacity = (0.35 + Math.sin(t * 3) * 0.15) * (w.fade ?? 1) * (w.shrink ?? 1); }

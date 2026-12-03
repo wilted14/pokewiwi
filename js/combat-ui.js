@@ -11,7 +11,7 @@ const curIsl = () => { const p = X && X.cur && X.cur(); return p && p.island; };
 const terrainHeightAt = (x, z) => { const isl = curIsl(); return isl && isl.interior ? isl.y : worldH(x, z); };
 function inRoom(v, m = 1.8) { const r = curIsl(); if (!r || !r.interior) return v; v.x = Math.max(r.x - r.w / 2 + m, Math.min(r.x + r.w / 2 - m, v.x)); v.z = Math.max(r.z - r.d / 2 + m, Math.min(r.z + r.d / 2 - m - 1, v.z)); return v; }
 import { BALLS, ITEMS, ISLANDS } from './config.js';
-import { inkSprite } from './style.js';
+import { inkSprite, liftSprite } from './style.js';
 import { shake, hitStop } from './feel.js';
 import { wilds, animateThrow, captureDone, scheduleRespawn, sparkle, catchChance, fleeWild } from './wild.js';
 import { loadFrames, withFx, slug, typePills } from './hud-types.js';
@@ -316,7 +316,7 @@ function spawnOwn(m) {
   const hReal = sizeOf(m);
   const texN = monTexture(m.dex, m.shiny), texF = flippedTex(m.dex, m.shiny), size = hReal * frameK(texN);
   if (S.orbit0) { const back = Math.max(0, hReal - 2.6) * 1.15; if (S.dist0 == null) S.dist0 = S.orbit0.dist; S.orbit0.dist = S.dist0 + back; S.orbitT.dist = Math.max(S.orbitT.dist, S.orbit0.dist); }
-  const sprite = new THREE.Sprite(inkSprite(new THREE.SpriteMaterial({ map: texF, transparent: true, alphaTest: 0.08 })));
+  const sprite = new THREE.Sprite(liftSprite(inkSprite(new THREE.SpriteMaterial({ map: texF, transparent: true, alphaTest: 0.08 }))));
   sprite.center.set(0.5, 0); sprite.renderOrder = 4; scene.add(sprite);
   if (!shadowMat) { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 2, 32, 32, 30); gr.addColorStop(0, 'rgba(0,0,0,.5)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); shadowMat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false }); }
   const shadow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), shadowMat); scene.add(shadow);
@@ -515,7 +515,7 @@ export function isBattling() { return !!S; }
 /* ---------- Pokémon d'un dresseur : un « faux sauvage » affiché le temps du combat ---------- */
 function fakeWild(m, pos, isl) {
   const hReal = m.ace ? sizeOf(m) * 1.15 : sizeOf(m), size = hReal * 1.25;
-  const sprite = new THREE.Sprite(inkSprite(new THREE.SpriteMaterial({ map: monTexture(m.dex, m.shiny), transparent: true, alphaTest: 0.08 }))); sprite.renderOrder = 4; scene.add(sprite);
+  const sprite = new THREE.Sprite(liftSprite(inkSprite(new THREE.SpriteMaterial({ map: monTexture(m.dex, m.shiny), transparent: true, alphaTest: 0.08 })))); sprite.renderOrder = 4; scene.add(sprite);
   const shadow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false })); scene.add(shadow);
   return { fake: true, isl, mon: { dex: m.dex, name: m.name, level: m.level, types: m.types, rarity: 'c' }, shiny: !!m.shiny, alpha: false, legend: false, size, hReal, texN: monTexture(m.dex, m.shiny), sprite, shadow, pos: pos.clone(), home: pos.clone(), state: 'encounter', shrink: 0, flash: 0, swim: false, fly: false, gone: false };
 }
