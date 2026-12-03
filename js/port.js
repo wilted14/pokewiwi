@@ -7,9 +7,14 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { PORT, PORT_ZONES, mk, glowSprite, addBeam, stoneMat, whiteMat, redMat, woodMat, metalMat, lampMat, treeMesh } from './world.js';
 import { buildTrainerModel } from './trainers.js';
 import { makeLabel } from './ship.js';
+import { makeChar } from './persos.js';
+import { cozyHouse } from './village.js';
+import { fancySign } from './enseignes.js';
+import { makeBall } from './balls3d.js';
 
 export const VENDORS = [];   // { id, name, role, title, line, pos, model }
 const walkers = [], critters = [];
+const OLD = [];   // bâtiments du jeu de bateau (remplacés par ceux de l'aventure)
 const Y = 2.4, DECK = 2.05;
 const col = (x, z, r) => PORT.colliders.push({ x, z, r });
 function colBox(x, z, w, d, rot = 0) {   // un bâtiment = une rangée de cercles de collision
@@ -82,6 +87,7 @@ function house(g, x, z, w, d, h, roof, wall, rot = 0) {
   for (const sx of [-1, 1]) b.add(mk(new RoundedBoxGeometry(0.2, 1.1, 1.0, 1, 0.04), MATS.window, sx * (w / 2 + 0.05), h * 0.6, 0));
   buoyRing(b, w * 0.42, 2.2, d / 2 + 0.2, 0);
   colBox(x, z, w + 0.4, d + 0.4, rot);
+  OLD.push({ b, x, z, w, d, rot, kind: 'house' });
 }
 function pokemonCenter(g, x, z) {
   const b = new THREE.Group(); b.position.set(x, Y, z); b.rotation.y = Math.PI; g.add(b);
@@ -96,6 +102,7 @@ function pokemonCenter(g, x, z) {
   b.add(mk(new THREE.CircleGeometry(2.4, 48), M({ map: logo, transparent: true, roughness: 0.4 }), 0, H + 2.1, D * 0.3 + 0.02));
   const sign = makeLabel('CENTRE POKÉMON', null, '#e0392e', 1.3); sign.position.set(0, H - 0.6, D / 2 + 0.6); b.add(sign);
   colBox(x, z, W + 0.6, D + 0.6);
+  OLD.push({ b, x, z, rot: Math.PI, kind: 'centre' });
 }
 function stall(g, x, z, c1, c2, rot = 0, goods = 'fruits') {
   const b = new THREE.Group(); b.position.set(x, Y, z); b.rotation.y = rot; g.add(b);
@@ -131,7 +138,7 @@ function vendor(id, model, x, z, ry, name, title, icon, line, role) {
   const lab = makeLabel(`${icon} ${name}`, title, '#ffcb05', 1.0); lab.material.map.needsUpdate = true; lab.position.set(0, 3.9, 0); t.group.add(lab);
   const ring = new THREE.Mesh(new THREE.RingGeometry(1.2, 1.5, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffcb05', transparent: true, opacity: 0.55, depthWrite: false }));
   const k = 3.3; ring.position.set(x + Math.sin(ry) * k, y0(x, z) + 0.05, z + Math.cos(ry) * k); scene.add(ring);
-  const v = { id, name, title, icon, line, role, pos: new THREE.Vector3(x + Math.sin(ry) * k, Y, z + Math.cos(ry) * k), model: t, ring, phase: Math.random() * 10 };
+  const v = { label: lab, id, name, title, icon, line, role, pos: new THREE.Vector3(x + Math.sin(ry) * k, Y, z + Math.cos(ry) * k), model: t, ring, phase: Math.random() * 10 };
   VENDORS.push(v); col(x, z, 0.6); return v;
 }
 const y0 = (x, z) => { for (const k in PORT_ZONES) { const [x0, x1, z0, z1, h] = PORT_ZONES[k]; if (x >= x0 && x <= x1 && z >= z0 && z <= z1) return h; } return Y; };
@@ -231,11 +238,13 @@ export function updatePort(dt, camera, playerPos) {
   // (la visibilité du port est gérée avec les îles de l'Archipel : masqué pendant l'aventure, il coûtait ~500 dessins par image)
   for (const v of VENDORS) {
     const t = v.model; v.ring.material.opacity = 0.35 + Math.sin(G.time * 3 + v.phase) * 0.2;
+    if (v.char) { const cg = v.char.group; if (playerPos && Math.hypot(playerPos.x - v.pos.x, playerPos.z - v.pos.z) < 8) cg.rotation.y = lerpAngle(cg.rotation.y, Math.atan2(playerPos.x - cg.position.x, playerPos.z - cg.position.z), dt * 4); continue; }
     if (playerPos && Math.hypot(playerPos.x - v.pos.x, playerPos.z - v.pos.z) < 8) { const a = Math.atan2(playerPos.x - t.group.position.x, playerPos.z - t.group.position.z); t.group.rotation.y = lerpAngle(t.group.rotation.y, a, dt * 4); }
     t.armR.rotation.x = Math.sin(G.time * 1.5 + v.phase) * 0.08 - 0.1; t.armL.rotation.x = -t.armR.rotation.x;
   }
   if (!near) return;
   for (const w of walkers) {
+    if (w.c) { walkChar(w, dt); continue; }
     const t = w.t, gp = t.group.position;
     if (w.wait > 0) { w.wait -= dt; t.hipL.rotation.x = lerp(t.hipL.rotation.x, 0, dt * 8); t.hipR.rotation.x = t.hipL.rotation.x * -1; continue; }
     const [tx, tz] = w.path[w.i], dx = tx - gp.x, dz = tz - gp.z, d = Math.hypot(dx, dz);
@@ -258,5 +267,69 @@ export function updatePort(dt, camera, playerPos) {
     c.s.scale.set(c.size * c.facing, c.size * (1 + Math.sin(t * 2.4) * 0.03), 1);
     c.sh.visible = c.mode !== 'fly' && c.mode !== 'swim'; c.sh.position.set(c.x, y0(c.x, c.z) + 0.06, c.z);
   }
+}
+/* =====================================================================
+   LE PORT « COMME DANS L'AVENTURE » : maisons, Centre Pokémon et habitants
+   du jeu d'aventure à la place des anciens (fait une seule fois)
+   ===================================================================== */
+const LOOKS = {
+  items: { model: 'woman1', colors: { White: '#2a75bb', Orange: '#ffd84a', Hair_Blond: '#a8482a' } },
+  balls: { model: 'worker', colors: { Worker_Vest: '#e3350d', Worker_Yellow: '#ffffff' } },
+  mons: { model: 'casual', colors: { LightBrown: '#f4f4f4', White: '#ffffff', LightBlue: '#4a5160', Hair: '#c9c9c9', Red_Dark: '#5a3d28' } },
+  ship: { model: 'man', colors: { Shirt: '#8a5a2a', Pants: '#3a2a1a', Hair: '#2b1d14' } },
+  ferry: { model: 'man', colors: { Shirt: '#1d4f7a', Pants: '#3a2a1a', Hair: '#e8e8e8' } },
+  lots: { model: 'woman1', colors: { White: '#ffffff', Orange: '#f7b6cf', Hair_Blond: '#f08ab5' } },
+};
+const WALKERS = [
+  { model: 'worker', colors: { Worker_Vest: '#1d4f7a', Worker_Yellow: '#ffffff' } }, { model: 'woman3', colors: { Shirt: '#f08ab5' } },
+  { model: 'casual', colors: { LightBrown: '#ffd23f', LightBlue: '#2a75bb', Hair: '#3e2718' }, scale: 0.82 }, { model: 'worker', colors: { Worker_Vest: '#3d6b4a', Worker_Yellow: '#c9c0a0' } },
+  { model: 'dress', colors: { Dress: '#6b5aa8', Hair: '#e8e8e8' }, scale: 0.92 },
+];
+/** en aventure : ce que font les marchands du port (titres et répliques) */
+const ADV_ROLE = {
+  lots: { title: 'Centre Pokémon — Soins', line: 'Je soigne tes Pokémon gratuitement !' },
+  balls: { title: 'Boutique — Balls & Soins', line: 'Poké Balls, Potions, Antidotes… tout pour l’aventure !' },
+  items: { title: 'Rachète tes objets et trésors' }, mons: { title: 'Rachète tes Pokémon' }, ship: { title: 'Chantier naval' }, ferry: { title: 'Ferry vers les îles visitées' },
+};
+function walkChar(w, dt) {
+  const c = w.c, gp = c.group.position;
+  if (w.wait > 0) { w.wait -= dt; c.setBase('idle'); return; }
+  const [tx, tz] = w.path[w.i], dx = tx - gp.x, dz = tz - gp.z, d = Math.hypot(dx, dz);
+  if (d < 0.4) { w.i = (w.i + 1) % w.path.length; if (Math.random() < 0.4) w.wait = 1 + Math.random() * 3; return; }
+  c.setBase('walk'); gp.x += dx / d * w.speed * dt; gp.z += dz / d * w.speed * dt; gp.y = y0(gp.x, gp.z);
+  c.group.rotation.y = lerpAngle(c.group.rotation.y, Math.atan2(dx, dz), dt * 6);
+}
+let restyled = null;
+export function restylePort() {
+  if (restyled) return restyled;
+  restyled = (async () => {
+    const g = PORT.group, U = 4.4;
+    // maisons de pêcheurs et Centre Pokémon de l'aventure
+    let seed = 40;
+    for (const o of OLD) {
+      o.b.visible = false;
+      if (o.kind === 'centre') {
+        const n = cozyHouse({ U, w: 5, d: 3, floors: 2, roof: '#d8302a', seed: 21, town: 'brume', topSign: true, door: true, neoWall: '#f7f1e8', neoShutter: '#d8302a' });
+        n.position.set(o.x, Y - 0.05, o.z); n.rotation.y = o.rot; g.add(n);
+        const sg = fancySign(['Centre Pokémon', 'Port de Départ'], 'centre', 11); sg.position.set(0, 2 * U - U * 0.42, n.userData.size.d / 2 + 0.25); n.add(sg);
+        const ball = makeBall('poke', 2.2); ball.position.set(0, n.userData.size.top + 1.6, 0); ball.rotation.y = -Math.PI / 2; n.add(ball);
+      } else {
+        const big = o.w >= 11, n = cozyHouse({ U, w: big ? 3 : 2, d: 2, floors: 2, seed: seed++, town: 'brume', door: true });
+        n.position.set(o.x, Y - 0.05, o.z); n.rotation.y = o.rot; g.add(n);
+      }
+    }
+    // marchands : les personnages de l'aventure
+    for (const v of VENDORS) {
+      const t = v.model, c = await makeChar(LOOKS[v.role] || LOOKS.balls); g.add(c.group);
+      c.group.position.copy(t.group.position); c.group.rotation.y = t.group.rotation.y; c.setBase('idle');
+      t.group.visible = false; if (v.label) { t.group.remove(v.label); v.label.position.set(0, 4.3, 0); c.group.add(v.label); }
+      const a = ADV_ROLE[v.role]; if (a) { v.title = a.title; if (a.line) v.line = a.line; }
+      v.char = c;
+    }
+    // promeneurs
+    let k = 0;
+    for (const w of walkers) { const c = await makeChar(WALKERS[k++ % WALKERS.length]); g.add(c.group); c.group.position.copy(w.t.group.position); w.t.group.visible = false; w.c = c; }
+  })().catch(e => { console.warn('Port : nouveau décor impossible', e); });
+  return restyled;
 }
 export function nearestVendor(pos, maxD = 4.5) { let best = null, bd = maxD; for (const v of VENDORS) { const d = Math.hypot(pos.x - v.pos.x, pos.z - v.pos.z); if (d < bd) { bd = d; best = v; } } return best; }

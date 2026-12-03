@@ -10,7 +10,7 @@ import { THREE, scene, camera, composer, canvas, G, TAU, clamp, lerp, lerpAngle,
 import { buildWorld, updateWorld, islandHeight, terrainHeightAt, shoreDistance, boatColliders, chests, refreshChests, PORT_SLOTS, PORT } from './world.js';
 import { createShip, buildShipParts, poseShip, buildTrainer, seatTrainer, unseatTrainer, disposeTrainer, ART } from './ship.js';
 import { wilds, populateIsland, refreshAllLegends, resetWilds, updateWilds, nearestWild, catchChance, animateThrow, runAnims, fleeWild, captureDone, scheduleRespawn, sparkle } from './wild.js';
-import { buildPort, updatePort, nearestVendor, VENDORS } from './port.js';
+import { buildPort, updatePort, nearestVendor, VENDORS, restylePort } from './port.js';
 import { stockIsland, updatePickups, nearestPickup, takePickup, resetPickups } from './items.js';
 import { makeBall } from './balls3d.js';
 import { updateStyle, buildClouds, GradeShader } from './style.js';
@@ -609,6 +609,8 @@ $('dexBtn').addEventListener('click', () => openDex());
 let shopVendor = null, monSel = new Set();
 function openShop(v) {
   shopVendor = v; monSel = new Set(); Sound.blip();
+  if (ADV.active && v.role === 'lots') { const p = cur(); prepPlayer(p); healAll(p); Sound.heal(); toast('🏥 « Et voilà ! Tes Pokémon sont en pleine forme ! » — Joëlle a soigné toute ton équipe.', 3800); updateHUD(true); saveGame(); return; }
+  if (ADV.active && v.role === 'ship') { openAdvShipyard(); return; }
   if (v.role === 'lots') { const p = cur(); prepPlayer(p); healAll(p); Sound.heal(); toast('🏥 « Tes Pokémon sont en pleine forme ! » — tous tes Pokémon ont été soignés.', 3500); updateHUD(true); saveGame(); renderLots(); openModal('lotsModal'); return; }
   if (v.role === 'ship') { startShipyard(cur()); return; }
   renderShop(); openModal('shopModal');
@@ -713,6 +715,7 @@ function ferryTo(isl) {
   const a = Math.atan2(-isl.z, -isl.x); let rr = isl.R * 1.6 + 30, x, z;
   for (let k = 0; k < 60; k++) { x = isl.x + Math.cos(a) * rr; z = isl.z + Math.sin(a) * rr; if (!boatBlocked(x, z, 0)) break; rr += 10; }
   p.pos.set(x, 0, z); p.heading = Math.atan2(isl.x - x, isl.z - z); p.speed = 0; p.angVel = 0;
+  if (ADV.active && p.adv) { p.adv.flags.boatBall = false; p.ship.root.visible = true; p.ship.root.scale.setScalar(1); }
   p.mode = 'boat'; p.island = null; seatTrainer(p.trainer, p.ship);
   camera.position.set(x - Math.sin(p.heading) * 36, 18, z - Math.cos(p.heading) * 36); camLook.set(x, 6, z);
   Sound.splash(); toast(`⛴️ Le ferry t'a déposé près de ${isl.name} !`); addLog(`⛴️ ${p.cfg.pseudo} a pris le ferry pour ${isl.name}.`); updateHint(); updateHUD(true); saveGame();
@@ -1285,6 +1288,7 @@ function interact() {
   const p = cur();
   if (ADV.active) {
     if (p.mode === 'boat') { if (near.brume) landBrume(p); else if (near.island) { dock(p, near.island); if (MER.dest && MER.dest.id === near.island.id) clearCourse(); } return; }
+    if (near.vendor) { openShop(near.vendor); return; }
     if (advInteract()) return;
     if (near.embark) { boardAdv(p); return; }
     if (near.wild) startEncounter(near.wild); return;
@@ -1420,6 +1424,7 @@ function updatePrompts(p) {
       else for (const isl of ISLANDS) { if (Math.hypot(p.pos.x - isl.x, p.pos.z - isl.z) > isl.R * 2.6) continue; if (shoreDistance(isl, p.pos.x, p.pos.z) < 55) { near.island = isl; h = `<kbd>E</kbd> Accoster ${isl.onName} · Pokémon niv. ${isl.levels[0]}–${isl.levels[1]}`; break; } }
       setPrompt(h); return;
     }
+    if (p.island === PORT) { const v = nearestVendor(p.tpos, 5); if (v) { near.vendor = v; setPrompt(`<kbd>E</kbd> Parler à <b>${v.name}</b> — ${v.title}`); return; } }
     let h = advPrompt(p);
     if (!h && p.adv.flags.starter) { const w = nearestWild(p.tpos, 7); if (w) { near.wild = w; h = `<kbd>E</kbd> Affronter ${w.shiny ? '✨ ' : ''}<b>${w.mon.name}</b> sauvage · Niv. ${w.mon.level}`; } }
     if (!h && hasBoat(p) && boatStored(p) && isArchi(p.island)) { if (boatBallWater(p)) h = `<kbd>${keyOf('ball')}</kbd> Lancer la <b>Boat Ball</b> : ton bateau apparaît dans l'eau`; }
@@ -1739,7 +1744,7 @@ function adventurize(p, adv, look, char, fresh) {
 }
 const ARCHI = []; let archiShown = false;
 function enterPlay() {
-  state = 'play'; ADV.active = true; document.body.classList.add('adv'); createUncull();
+  state = 'play'; ADV.active = true; restylePort(); document.body.classList.add('adv'); createUncull();
   for (const o of ARCHI) o.visible = false; archiShown = false; adventureLevels();
   if (hasBoat(cur()) && cur().mode !== 'boat' && !isArchi(cur().island)) moorAtBrume(cur());
   $('advCreate').classList.add('hidden'); $('home').classList.add('hidden'); $('atelier').classList.add('hidden'); $('hud').classList.remove('hidden'); $('advBar').classList.remove('hidden');
