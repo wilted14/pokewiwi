@@ -1,0 +1,276 @@
+/* =====================================================================
+   SONS SYNTHÉTISÉS (Web Audio API) — aucun fichier audio
+   ===================================================================== */
+export const Sound = {
+  ctx: null, master: null, muted: false,
+  init() {
+    try {
+      if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
+      const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+      const ctx = this.ctx = new AC();
+      this.master = ctx.createGain(); this.master.gain.value = this.muted ? 0 : 0.7; this.master.connect(ctx.destination);
+      const len = ctx.sampleRate * 3, brown = ctx.createBuffer(1, len, ctx.sampleRate), white = ctx.createBuffer(1, len, ctx.sampleRate);
+      const bd = brown.getChannelData(0), wd = white.getChannelData(0); let last = 0;
+      for (let i = 0; i < len; i++) { const w = Math.random() * 2 - 1; wd[i] = w; last = (last + 0.02 * w) / 1.02; bd[i] = last * 3.2; }
+      this.white = white;
+      const os = ctx.createBufferSource(); os.buffer = brown; os.loop = true;
+      const olp = ctx.createBiquadFilter(); olp.type = 'lowpass'; olp.frequency.value = 520;
+      const swell = ctx.createGain(); swell.gain.value = 0.55;
+      const lfo = ctx.createOscillator(); lfo.frequency.value = 0.13; const lg = ctx.createGain(); lg.gain.value = 0.4; lfo.connect(lg); lg.connect(swell.gain);
+      this.oceanG = ctx.createGain(); this.oceanG.gain.value = 0;
+      os.connect(olp); olp.connect(swell); swell.connect(this.oceanG); this.oceanG.connect(this.master); os.start(); lfo.start();
+      const ws = ctx.createBufferSource(); ws.buffer = white; ws.loop = true;
+      const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 700; bp.Q.value = 0.6;
+      const lfo2 = ctx.createOscillator(); lfo2.frequency.value = 0.07; const lg2 = ctx.createGain(); lg2.gain.value = 300; lfo2.connect(lg2); lg2.connect(bp.frequency);
+      this.windG = ctx.createGain(); this.windG.gain.value = 0;
+      ws.connect(bp); bp.connect(this.windG); this.windG.connect(this.master); ws.start(); lfo2.start();
+    } catch (e) { console.warn('Audio indisponible', e); this.ctx = null; }
+  },
+  amb(o, w) { if (!this.ctx) return; const t = this.ctx.currentTime; this.oceanG.gain.setTargetAtTime(o, t, 0.6); this.windG.gain.setTargetAtTime(w, t, 0.6); },
+  noise(freq, q, dur, vol, delay = 0) {
+    const ctx = this.ctx; if (!ctx) return; const t = ctx.currentTime + delay;
+    const s = ctx.createBufferSource(); s.buffer = this.white;
+    const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = q;
+    const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(f); f.connect(g); g.connect(this.master); s.start(t, Math.random() * 2, dur + 0.05);
+  },
+  tone(freq, t, dur, type = 'square', vol = 0.1, freqEnd) {
+    const ctx = this.ctx; if (!ctx) return;
+    const o = ctx.createOscillator(); o.type = type; o.frequency.setValueAtTime(freq, t); if (freqEnd) o.frequency.exponentialRampToValueAtTime(freqEnd, t + dur);
+    const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.01); g.gain.setValueAtTime(vol, t + dur * 0.7); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(this.master); o.start(t); o.stop(t + dur + 0.05);
+  },
+  now() { return this.ctx ? this.ctx.currentTime : 0; },
+  step(surface, vol = 1) { const f = { glace: 1700, tropical: 750, volcan: 420, mystique: 560, sombre: 480, jungle: 620, prairie: 650, rocher: 520, fer: 900 }[surface] || 600; this.noise(f * (0.85 + Math.random() * 0.3), 1.2, 0.09, 0.2 * vol); },
+  melody(notes, type = 'square', vol = 0.07, t0 = 0) { if (!this.ctx) return; const t = this.now() + 0.05 + t0; notes.forEach(([f, s, d]) => this.tone(f, t + s, d, type, vol)); },
+  victory() {
+    this.melody([[392, 0, .1], [523.25, .1, .1], [659.25, .2, .1], [783.99, .3, .18], [659.25, .5, .1], [783.99, .6, .1], [1046.5, .7, .42], [1174.66, 1.18, .12], [1318.51, 1.3, .7]]);
+    this.melody([[130.81, 0, .3], [196, .3, .38], [261.63, .7, .45], [196, 1.18, .12], [130.81, 1.3, .7]], 'triangle', 0.13);
+  },
+  gotcha() { this.melody([[523.25, 0, .12], [659.25, .12, .12], [783.99, .24, .12], [1046.5, .36, .5]], 'square', 0.07); this.melody([[261.63, 0, .36], [392, .36, .5]], 'triangle', 0.12); },
+  lot() {
+    this.melody([[523.25, 0, .15], [523.25, .15, .15], [523.25, .3, .15], [698.46, .45, .5], [880, .95, .15], [783.99, 1.1, .15], [880, 1.25, .15], [1046.5, 1.4, .9]], 'square', 0.08);
+    this.melody([[174.61, 0, .45], [220, .45, .5], [261.63, .95, .45], [349.23, 1.4, .9]], 'triangle', 0.14);
+    for (let i = 0; i < 14; i++) this.tone(1800 + Math.random() * 2400, this.now() + 1.4 + i * 0.05, 0.2, 'sine', 0.03);
+  },
+  shiny() { if (!this.ctx) return; for (let i = 0; i < 9; i++) this.tone(1800 + Math.random() * 1800, this.now() + i * 0.05, 0.25, 'sine', 0.05); },
+  throw() { if (!this.ctx) return; this.noise(1400, 0.8, 0.35, 0.18); this.tone(500, this.now(), 0.3, 'sine', 0.04, 1100); },
+  shake() { if (!this.ctx) return; this.noise(2600, 4, 0.06, 0.25); this.tone(220, this.now(), 0.08, 'square', 0.03); },
+  absorb() { if (!this.ctx) return; this.tone(300, this.now(), 0.35, 'sawtooth', 0.04, 1500); },
+  breakFree() { if (!this.ctx) return; this.noise(800, 1, 0.3, 0.35); this.tone(700, this.now(), 0.2, 'square', 0.05, 200); },
+  cry(legend) { if (!this.ctx) return; const t = this.now(); this.tone(legend ? 140 : 420, t, legend ? 0.9 : 0.35, 'sawtooth', 0.05, legend ? 90 : 640); this.tone(legend ? 210 : 560, t + 0.05, legend ? 0.8 : 0.3, 'square', 0.03, legend ? 120 : 380); },
+  blip() { if (!this.ctx) return; const t = this.now(); this.tone(880, t, 0.06, 'square', 0.04); this.tone(1320, t + 0.05, 0.06, 'square', 0.03); },
+  jump() { if (!this.ctx) return; this.tone(300, this.now(), 0.14, 'square', 0.04, 720); },
+  bump() { if (!this.ctx) return; this.noise(160, 0.8, 0.35, 0.5); this.tone(80, this.now(), 0.25, 'triangle', 0.2, 45); },
+  splash() { if (!this.ctx) return; this.noise(900, 0.5, 0.55, 0.3); this.tone(240, this.now(), 0.3, 'triangle', 0.08, 120); },
+  /* ---- combat ---- */
+  hit(eff = 1) { if (!this.ctx) return; const t = this.now(); this.noise(eff > 1 ? 500 : 900, 0.7, eff > 1 ? 0.32 : 0.2, eff > 1 ? 0.55 : eff < 1 ? 0.22 : 0.4); this.tone(eff > 1 ? 120 : 180, t, 0.18, 'triangle', 0.18, 60); },
+  attack(type) { if (!this.ctx) return; const t = this.now(), f = { Feu: 300, Eau: 520, 'Électrik': 1400, Plante: 700, Glace: 1800, Psy: 900, Spectre: 260, Dragon: 200 }[type] || 600; this.noise(f * 2, 0.6, 0.3, 0.16); this.tone(f, t, 0.25, 'sawtooth', 0.035, f * 1.8); },
+  statUp() { this.melody([[523, 0, .07], [659, .07, .07], [784, .14, .07], [1046, .21, .12]], 'square', 0.04); },
+  statDown() { this.melody([[784, 0, .07], [659, .07, .07], [523, .14, .07], [392, .21, .12]], 'square', 0.04); },
+  faint() { if (!this.ctx) return; this.tone(500, this.now(), 0.7, 'sawtooth', 0.05, 90); },
+  heal() { this.melody([[660, 0, .1], [880, .1, .1], [1100, .2, .18]], 'sine', 0.06); },
+  levelUp() { this.melody([[784, 0, .1], [988, .1, .1], [1175, .2, .1], [1568, .3, .3]], 'square', 0.06); },
+  evolve() { this.melody([[392, 0, .15], [494, .15, .15], [587, .3, .15], [784, .45, .15], [988, .6, .15], [1175, .75, .5]], 'square', 0.05); this.melody([[196, 0, .6], [294, .6, .6]], 'triangle', 0.1); },
+  setMuted(m) { this.muted = m; if (this.master) this.master.gain.setTargetAtTime(m ? 0 : 0.7, this.ctx.currentTime, 0.05); },
+};
+document.addEventListener('pointerdown', () => Sound.init());
+document.addEventListener('keydown', () => Sound.init());
+
+/* =====================================================================
+   VRAIS SONS & MUSIQUES (fichiers libres de droits, licence CC0)
+   - musiques : « JRPG Music Pack » de Juhani Junkala, « Battle Theme A » et
+     « JRPG Piano » (OpenGameArt), « Happy Ukulele Island » de Tarush Singhal
+   - bruitages & jingles : Kenney (www.kenney.nl)
+   - musiques « Chiptune Adventures » : Juhani Junkala (CC0, opengameart.org)
+   - bruits de pas : « Fantozzi's Footsteps (Grass/Sand & Stone) », Fantozzi / qubodup (CC0, opengameart.org)
+   Si un fichier manque, le son synthétisé d'origine est joué à la place.
+   ===================================================================== */
+const SFX = {
+  step: ['footstep00', 'footstep01', 'footstep02', 'footstep03', 'footstep04'], click: ['select_001', 'select_002'], confirm: ['confirmation_001', 'confirmation_002'],
+  back: ['back_001'], open: ['open_001'], close: ['close_001'], error: ['error_002'], coins: ['handleCoins', 'handleCoins2'], cloth: ['cloth1', 'cloth2'],
+  book: ['bookOpen', 'bookFlip1'], door: ['doorOpen_1'], latch: ['metalLatch'], drop: ['drop_002', 'dropLeather'], glass: ['glass_002'], pluck: ['pluck_001'], pop: ['maximize_003'], toggle: ['toggle_002'], belt: ['beltHandle1'],
+};
+/* bruits de pas : échantillon filtré + couche de texture (froissement d'herbe, crissement du sable…)
+   Si des fichiers dédiés sont présents (assets/audio/pas/pas.json), ils sont utilisés en priorité. */
+const STEP = {
+  herbe:    { r: 0.9,  lp: 2400, g: 0.26, tex: [[4200, 0.6, 0.12, 0.05], [2600, 0.8, 0.07, 0.03]] },
+  hautes:   { r: 0.88, lp: 2000, g: 0.18, tex: [[3600, 0.45, 0.26, 0.09], [5200, 0.5, 0.2, 0.05, 0.04]] },
+  terre:    { r: 0.82, lp: 1700, g: 0.36, tex: [[1300, 1.1, 0.07, 0.06], [2900, 1.4, 0.05, 0.03, 0.02]] },
+  sable:    { r: 0.74, lp: 1100, g: 0.2,  tex: [[2200, 0.5, 0.18, 0.07], [3800, 0.6, 0.12, 0.035, 0.03]] },
+  neige:    { r: 0.7,  lp: 1500, g: 0.2,  tex: [[1600, 0.6, 0.16, 0.08]] },
+  pave:     { r: 1.08, lp: 7000, g: 0.36, tex: [[5200, 2.5, 0.03, 0.025]] },
+  pierre:   { r: 0.96, lp: 5200, g: 0.38, tex: [[3400, 2, 0.04, 0.025]] },
+  carreaux: { r: 1.18, lp: 8000, g: 0.3,  tex: [[6400, 3, 0.025, 0.02]] },
+  bois:     { r: 0.78, lp: 3200, g: 0.4,  thump: 120, tex: [[900, 2.2, 0.06, 0.03]] },
+  grotte:   { r: 0.9,  lp: 3600, g: 0.38, echo: 0.42, tex: [[2600, 2, 0.04, 0.03]] },
+};
+/* réglage des vrais enregistrements de pas (pack « Fantozzi's Footsteps », CC0) selon la surface :
+   vitesse de lecture, filtre, volume et part de texture ajoutée (froissement des hautes herbes…) */
+const OWN = {
+  herbe:    { r: 1.0,  lp: 9000,  g: 0.55, tex: 0.35 },
+  hautes:   { r: 0.97, lp: 7000,  g: 0.45, tex: 1.0 },
+  terre:    { r: 0.86, lp: 4200,  g: 0.6,  tex: 0.5 },
+  sable:    { r: 0.9,  lp: 5200,  g: 0.5,  tex: 0.6 },
+  neige:    { r: 0.8,  lp: 3600,  g: 0.5,  tex: 0.8 },
+  pave:     { r: 1.04, lp: 14000, g: 0.55, tex: 0 },
+  pierre:   { r: 0.98, lp: 12000, g: 0.58, tex: 0 },
+  carreaux: { r: 1.14, lp: 16000, g: 0.48, tex: 0.3 },
+  grotte:   { r: 0.94, lp: 9000,  g: 0.6,  tex: 0 },
+};
+const JINGLES = { gotcha: 'jingles_STEEL02', victory: 'jingles_PIZZA02', levelUp: 'jingles_PIZZA10', evolve: 'jingles_STEEL15', item: 'jingles_PIZZA15', fail: 'jingles_PIZZA05', lose: 'jingles_STEEL01', coin: 'jingles_PIZZA13', lot: 'jingles_STEEL12' };
+export const MUSIC = { menu: 'menu.ogg', port: 'port.ogg', mer: 'mer.mp3', ile: 'ile.ogg', tropical: 'ile_tropicale.ogg', nuit: 'nuit.ogg', piano: 'piano.mp3', combat: 'combat.mp3',
+  // « Chiptune Adventures » de Juhani Junkala (CC0, opengameart.org)
+  aventure1: 'aventure1.ogg', aventure2: 'aventure2.ogg', champion: 'champion.ogg', montagne: 'montagne.ogg' };
+const synth = { blip: Sound.blip, step: Sound.step, gotcha: Sound.gotcha, victory: Sound.victory, levelUp: Sound.levelUp, evolve: Sound.evolve, breakFree: Sound.breakFree, lot: Sound.lot, heal: Sound.heal, init: Sound.init };
+Object.assign(Sound, {
+  buf: {}, musicVol: 0.42, music: { key: null, cur: null },
+  init() {
+    synth.init.call(this);
+    if (!this.ctx || this.sfxLoaded) return; this.sfxLoaded = true;
+    this.sfxBus = this.ctx.createGain(); this.sfxBus.gain.value = 0.9; this.sfxBus.connect(this.master);
+    this.duckBus = this.ctx.createGain(); this.duckBus.gain.value = 1; this.duckBus.connect(this.master);   // baisse temporaire (jingles, dialogues)
+    this.musicBus = this.ctx.createGain(); this.musicBus.gain.value = this.musicVol; this.musicBus.connect(this.duckBus);   // volume choisi par le joueur
+    if (this.oceanG) this.oceanG.gain.value = 0;
+    const load = (name, path) => fetch(path).then(r => r.ok ? r.arrayBuffer() : Promise.reject(r.status)).then(a => this.ctx.decodeAudioData(a)).then(b => { this.buf[name] = b; }).catch(() => {});
+    for (const list of Object.values(SFX)) for (const n of list) load(n, `assets/audio/sfx/${n}.ogg`);
+    for (const n of Object.values(JINGLES)) load(n, `assets/audio/jingles/${n}.ogg`);
+    fetch('assets/audio/pas/pas.json').then(r => r.ok ? r.json() : null).then(m => { if (!m) return; this.pas = m; const seen = new Set(); for (const l of Object.values(m)) if (Array.isArray(l)) for (const n of l) if (!seen.has(n) && seen.add(n)) load(n, `assets/audio/pas/${n}.ogg`); }).catch(() => {});
+    if (this.wantMusic) { const k = this.wantMusic; this.wantMusic = null; this.setMusic(k); }
+  },
+  /** Joue un échantillon (avec une légère variation de hauteur pour éviter la répétition) */
+  play(name, vol = 0.6, vary = 0.06, rate = 1) {
+    const ctx = this.ctx, b = this.buf[name]; if (!ctx || !b) return false;
+    const s = ctx.createBufferSource(); s.buffer = b; s.playbackRate.value = rate * (1 + (Math.random() - 0.5) * 2 * vary);
+    const g = ctx.createGain(); g.gain.value = vol; s.connect(g); g.connect(this.sfxBus || this.master); s.start(); return true;
+  },
+  sfx(kind, vol = 0.6, vary = 0.06, rate = 1) { const l = SFX[kind]; return l ? this.play(l[Math.floor(Math.random() * l.length)], vol, vary, rate) : false; },
+  jingle(kind, vol = 0.75) { const ok = this.play(JINGLES[kind], vol, 0); if (ok) this.duck(2.2); return ok; },
+  /** baisse la musique le temps d'un jingle */
+  duck(sec) { if (!this.duckBus) return; const t = this.ctx.currentTime, g = this.duckBus.gain; g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.setTargetAtTime(0.25, t, 0.08); g.setTargetAtTime(this.talkDuck ? 0.55 : 1, t + sec, 0.6); },
+  /** pendant un dialogue, la musique passe en retrait (environ −5 dB), puis revient doucement */
+  dialogDuck(on) {
+    if (this.talkDuck === on) return; this.talkDuck = on; if (!this.duckBus) return;
+    const t = this.ctx.currentTime, g = this.duckBus.gain; g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.setTargetAtTime(on ? 0.55 : 1, t, on ? 0.12 : 0.45);
+  },
+  blip() { if (!this.sfx('click', 0.45, 0.04)) synth.blip.call(this); },
+  step(surface, vol = 1) {
+    const ctx = this.ctx; if (!ctx || this.muted) return;
+    if (!STEP[surface]) surface = { glace: 'neige', tropical: 'sable', volcan: 'pierre', mystique: 'herbe', sombre: 'pierre', jungle: 'hautes', prairie: 'herbe', rocher: 'pierre', fer: 'carreaux' }[surface] || 'herbe';
+    const P = STEP[surface];
+    const out = P.echo ? this.caveBus() : (this.sfxBus || this.master);
+    // échantillon dédié à la surface s'il existe, sinon un pas générique « coloré » par un filtre
+    let own = this.pas && this.pas[surface], name = own && own.length ? own[Math.floor(Math.random() * own.length)] : null;
+    if (name && own.length > 1 && name === this.lastStep) name = own[(own.indexOf(name) + 1 + Math.floor(Math.random() * (own.length - 1))) % own.length];
+    this.lastStep = name;
+    if (name && !this.buf[name]) own = null;   // pas encore chargé : pas générique en attendant
+    if (!own) name = SFX.step[Math.floor(Math.random() * SFX.step.length)];
+    const O = own && (OWN[surface] || OWN.herbe), b = this.buf[name];
+    if (b) {
+      const src = ctx.createBufferSource(); src.buffer = b; src.playbackRate.value = (own ? O.r : P.r) * (0.94 + Math.random() * 0.12);
+      const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = own ? O.lp : P.lp; lp.Q.value = 0.5;
+      const g = ctx.createGain(); g.gain.value = (own ? O.g : P.g) * vol * (0.88 + Math.random() * 0.24);
+      src.connect(lp); lp.connect(g); g.connect(out); src.start();
+    } else synth.step.call(this, surface, vol);
+    const tk = own ? O.tex : 1; if (tk > 0) for (const [f, q, dur, v, dl] of P.tex || []) this.noiseTo(out, f * (0.9 + Math.random() * 0.2), q, dur * (0.85 + Math.random() * 0.3), v * vol * tk, dl || 0);
+    if (P.thump && !own) { const t = ctx.currentTime, o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(P.thump, t); o.frequency.exponentialRampToValueAtTime(P.thump * 0.55, t + 0.09); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.14 * vol, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.12); o.connect(g); g.connect(out); o.start(t); o.stop(t + 0.15); }
+  },
+  /** bruit filtré envoyé vers une sortie donnée */
+  noiseTo(out, freq, q, dur, vol, delay = 0) {
+    const ctx = this.ctx; if (!ctx || !this.white) return; const t = ctx.currentTime + delay;
+    const s = ctx.createBufferSource(); s.buffer = this.white; const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = q;
+    const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol), t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(f); f.connect(g); g.connect(out); s.start(t, Math.random() * 2, dur + 0.05);
+  },
+  /** sortie avec écho de grotte (son direct + réverbération courte qui se répète) */
+  caveBus() {
+    if (this._cave) return this._cave; const ctx = this.ctx, dry = this.sfxBus || this.master;
+    const inp = ctx.createGain(); inp.connect(dry);
+    const d = ctx.createDelay(1); d.delayTime.value = 0.19; const fb = ctx.createGain(); fb.gain.value = 0.38; const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1600;
+    const wet = ctx.createGain(); wet.gain.value = 0.42; inp.connect(d); d.connect(lp); lp.connect(fb); fb.connect(d); lp.connect(wet); wet.connect(dry);
+    return (this._cave = inp);
+  },
+  gotcha() { if (!this.jingle('gotcha')) synth.gotcha.call(this); },
+  victory() { if (!this.jingle('victory')) synth.victory.call(this); },
+  levelUp() { if (!this.jingle('levelUp', 0.6)) synth.levelUp.call(this); },
+  evolve() { if (!this.jingle('evolve')) synth.evolve.call(this); },
+  breakFree() { synth.breakFree.call(this); this.sfx('latch', 0.5); },
+  lot() { if (!this.jingle('lot')) synth.lot.call(this); },
+  heal() { if (!this.sfx('glass', 0.5, 0.02)) synth.heal.call(this); else this.jingle('item', 0.4); },
+  coins() { this.sfx('coins', 0.7); },
+  item() { if (!this.jingle('item', 0.55)) synth.blip.call(this); },
+  ui(kind) { this.sfx(kind, 0.45); },
+  /** Change de musique avec un fondu enchaîné (clé de MUSIC) */
+  setMusic(key) {
+    if (!this.ctx) { this.wantMusic = key; return; }
+    if (this.music.key === key) return;
+    const BATTLE = new Set(['combat', 'champion']), toBattle = BATTLE.has(key), fromBattle = BATTLE.has(this.music.key);
+    this.music.key = key;
+    const t = this.ctx.currentTime, old = this.music.cur, fast = toBattle || fromBattle;
+    if (old) {
+      old.g.gain.cancelScheduledValues(t); old.g.gain.setValueAtTime(old.g.gain.value, t); old.g.gain.setTargetAtTime(0, t, toBattle ? 0.12 : 0.6);
+      if (toBattle && !BATTLE.has(old.key)) {   // on met la musique du lieu de côté : elle reprendra où elle en était
+        if (this.music.stash && this.music.stash !== old) this.dropTrack(this.music.stash);
+        this.music.stash = old; clearTimeout(old.stop); old.stop = setTimeout(() => old.el.pause(), 900);
+      } else { clearTimeout(old.stop); old.stop = setTimeout(() => this.dropTrack(old), 3000); }
+    }
+    if (!key || !MUSIC[key]) { this.music.cur = null; return; }
+    let cur = null;
+    const st = this.music.stash;
+    if (st && st.key === key) { cur = st; this.music.stash = null; clearTimeout(cur.stop); }   // retour après le combat : on reprend
+    else {
+      const el = new Audio(`assets/audio/music/${MUSIC[key]}`); el.loop = true; el.crossOrigin = 'anonymous';
+      const src = this.ctx.createMediaElementSource(el), g = this.ctx.createGain(); g.gain.value = 0.0001; src.connect(g); g.connect(this.musicBus);
+      cur = { key, el, src, g };
+    }
+    if (fromBattle && this.music.stash && this.music.stash !== cur) { this.dropTrack(this.music.stash); this.music.stash = null; }
+    cur.g.gain.cancelScheduledValues(t); cur.g.gain.setValueAtTime(Math.max(0.0001, cur.g.gain.value), t);
+    cur.g.gain.setTargetAtTime(1, t + (toBattle ? 0.05 : 0.2), toBattle ? 0.15 : fast ? 0.5 : 0.8);
+    cur.el.play().catch(() => {});
+    this.music.cur = cur;
+  },
+  dropTrack(tr) { clearTimeout(tr.stop); try { tr.el.pause(); tr.src.disconnect(); } catch { } },
+});
+
+/* =====================================================================
+   VRAIS BRUITAGES DE COMBAT ET DU MONDE (packs CC0 d'opengameart.org :
+   « RPG Sound Pack » d'artisticdude et « 100 CC0 SFX » de rubberduck).
+   Chaque son garde l'ancien son synthétisé en secours si le fichier manque.
+   ===================================================================== */
+const SFX2 = {
+  hit: ['hit_01.ogg', 'hit_02.ogg', 'hit_03.ogg', 'hit_04.ogg'], hitBig: ['slam_01.ogg', 'slam_03.ogg', 'slam_05.ogg'],
+  swing: ['swing.wav', 'swing2.wav', 'swing3.wav'], magic: ['magic1.wav', 'spell.wav'], water: ['splash_01.ogg', 'splash_02.ogg', 'bubble.wav', 'bubble2.wav'],
+  weird: ['weird_01.ogg', 'weird_02.ogg', 'weird_03.ogg'], coin: ['coin.wav', 'coin2.wav', 'coin3.wav'], potion: ['bottle.wav', 'bubble.wav'],
+  bell: ['bell_01.ogg', 'bell_02.ogg'], plop: ['plop_01.ogg', 'plop_02.ogg'], click: ['switch_01.ogg', 'switch_02.ogg'], door: ['door_open.ogg', 'door_01.ogg', 'door.wav'],
+  paper: ['paper_01.ogg', 'paper_02.ogg', 'paper_03.ogg'], gong: ['gong_01.ogg'], metal: ['metal_03.ogg'],
+};
+const synth2 = { hit: Sound.hit, attack: Sound.attack, throw: Sound.throw, faint: Sound.faint, splash: Sound.splash, bump: Sound.bump, heal: Sound.heal, shiny: Sound.shiny, coins: Sound.coins };
+const PHYS = new Set(['Normal', 'Combat', 'Roche', 'Sol', 'Acier', 'Insecte', 'Vol', 'Ténèbres']);
+const baseInit = Sound.init, baseSfx = Sound.sfx;
+Object.assign(Sound, {
+  init() {
+    baseInit.call(this);
+    if (!this.ctx || this.sfx2Loaded) return; this.sfx2Loaded = true;
+    for (const list of Object.values(SFX2)) for (const f of list) fetch('assets/audio/sfx2/' + f).then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(a => this.ctx.decodeAudioData(a)).then(b => { this.buf['x:' + f] = b; }).catch(() => {});
+  },
+  /** joue un bruitage du nouveau lot (renvoie false s'il n'est pas chargé) */
+  sfx2(kind, vol = 0.6, vary = 0.06, rate = 1) { const l = SFX2[kind]; if (!l) return false; const ok = l.filter(f => this.buf['x:' + f]); if (!ok.length) return false; return this.play('x:' + ok[Math.floor(Math.random() * ok.length)], vol, vary, rate); },
+  hit(eff = 1) { const big = eff > 1; if (!this.sfx2(big ? 'hitBig' : 'hit', big ? 0.85 : eff < 1 ? 0.4 : 0.65, 0.08, eff < 1 ? 1.15 : 1)) synth2.hit.call(this, eff); },
+  attack(type) {
+    const k = type === 'Eau' ? 'water' : ['Psy', 'Spectre', 'Fée', 'Poison'].includes(type) ? 'weird' : PHYS.has(type) ? 'swing' : 'magic';
+    if (!this.sfx2(k, 0.6, 0.08)) synth2.attack.call(this, type); else if (k === 'magic') synth2.attack.call(this, type);   // la « couleur » du type reste, en plus du vrai son
+  },
+  throw() { if (!this.sfx2('swing', 0.55, 0.1, 1.2)) synth2.throw.call(this); },
+  faint() { if (!this.sfx2('hitBig', 0.6, 0.02, 0.7)) synth2.faint.call(this); else synth2.faint.call(this); },
+  splash() { if (!this.sfx2('water', 0.55)) synth2.splash.call(this); },
+  bump() { if (!this.sfx2('hitBig', 0.45, 0.05, 0.8)) synth2.bump.call(this); },
+  coins() { if (!this.sfx2('coin', 0.65)) synth2.coins.call(this); },
+  heal() { if (this.sfx2('potion', 0.55)) { this.sfx2('bell', 0.35, 0.02); } else synth2.heal.call(this); },
+  shiny() { this.sfx2('bell', 0.5, 0.02, 1.25); synth2.shiny.call(this); },
+  /** les anciens bruitages qui ont un meilleur équivalent */
+  sfx(kind, vol = 0.6, vary = 0.06, rate = 1) {
+    const alt = { door: 'door', book: 'paper', latch: 'click', pluck: 'plop' }[kind];
+    if (alt && this.sfx2(alt, vol, vary, rate)) return true;
+    return baseSfx.call(this, kind, vol, vary, rate);
+  },
+});

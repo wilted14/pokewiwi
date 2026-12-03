@@ -1,0 +1,208 @@
+/* =====================================================================
+   PERSONNAGES 3D ANIMÉS (Quaternius, licence CC0 — assets/persos)
+   - chargement + clonage (squelette) + recoloration des vêtements
+   - animations : repos, marche, course, salut, parler, coup reçu, saut…
+   - bulles de réaction au-dessus de la tête (!, ?, ♪, …, ❤)
+   ===================================================================== */
+import { THREE, scene, canvasTex } from './core.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+
+/* Modèles disponibles (les « modulaires » partagent 24 animations) */
+export const CHAR_MODELS = {
+  hoodie: { label: 'Sweat à capuche', sexe: 'M' }, casual: { label: 'Décontracté', sexe: 'M' }, adventurer: { label: 'Aventurier', sexe: 'M' },
+  woman1: { label: 'Citadine', sexe: 'F' }, woman3: { label: 'Robe d\'été', sexe: 'F' }, adventurer2: { label: 'Aventurière', sexe: 'F' },
+  worker: { label: 'Ouvrier', sexe: 'M' }, swat: { label: 'Agent', sexe: 'M' }, man: { label: 'Monsieur', sexe: 'M' }, dress: { label: 'Dame', sexe: 'F' }, human: { label: 'Passant', sexe: 'M' }, steve: { label: 'Petit gars', sexe: 'M' }, woman2: { label: 'Passante', sexe: 'F' },
+};
+/* Noms logiques -> noms des animations selon les modèles */
+const ANIM = {
+  idle: ['Idle_Neutral', 'Idle', 'Female_Idle', 'Man_Idle'], walk: ['Walk', 'Walking', 'Female_Walk', 'Man_Walk'], run: ['Run', 'Running', 'Female_Run', 'Man_Run'],
+  wave: ['Wave', 'Female_Clapping', 'Man_Clapping', 'Yes'], talk: ['Interact', 'Yes', 'Female_Standing', 'Man_Standing', 'PickUp'], hit: ['HitRecieve', 'HitReact', 'HitRecieve_2'],
+  cheer: ['Wave', 'Female_Clapping', 'Man_Clapping', 'Jump'], no: ['No', 'HitRecieve_2', 'Interact'], jump: ['Jump', 'Roll', 'Female_Jump', 'Man_Jump'], sit: ['Sitting', 'SitIdle', 'Female_Sitting', 'Man_Sitting'],
+  throw: ['Punch_Right', 'Punch', 'Female_Punch', 'Man_Punch', 'Sword_Slash'], ko: ['Death', 'Female_Death', 'Man_Death'],
+};
+const ONCE = new Set(['wave', 'talk', 'hit', 'cheer', 'no', 'jump', 'throw', 'ko']);
+export const CHAR_H = 2.9;   // hauteur d'un personnage dans le monde du jeu
+
+const cache = new Map();
+const loader = new GLTFLoader();
+export function loadChar(name) {
+  if (!cache.has(name)) cache.set(name, loader.loadAsync(`assets/persos/${name}.glb`).then(g => {
+    g.scene.updateMatrixWorld(true);
+    const box = new THREE.Box3();
+    g.scene.traverse(o => { if (o.isSkinnedMesh) { o.computeBoundingBox(); box.union(o.boundingBox.clone().applyMatrix4(o.matrixWorld)); } else if (o.isMesh) box.expandByObject(o); });
+    const clips = {}; for (const c of g.animations) clips[c.name.split('|').pop()] = c;
+    return { gltf: g, h: Math.max(0.1, box.max.y - box.min.y), minY: box.min.y, clips };
+  }));
+  return cache.get(name);
+}
+export function preloadChars(names) { return Promise.all(names.map(n => loadChar(n).catch(e => console.warn('Personnage introuvable', n, e)))); }
+
+/* ---------- Contour encré compatible avec les personnages animés ---------- */
+const outlineMat = new THREE.MeshBasicMaterial({ color: '#24160f', side: THREE.BackSide });
+outlineMat.onBeforeCompile = sh => {
+  sh.uniforms.uThick = { value: 0.0026 }; sh.uniforms.uAspect = { value: 1 };
+  sh.vertexShader = 'uniform float uThick; uniform float uAspect;\n' + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+    #ifdef USE_SKINNING
+      vec3 onrm = objectNormal;
+    #else
+      vec3 onrm = normal;
+    #endif
+    vec3 vn = normalize(normalMatrix * onrm);
+    float ok = uThick * min(1.0, 14.0 / max(gl_Position.w, 0.001));
+    gl_Position.xy += normalize(vn.xy + vec2(1e-5)) * vec2(1.0 / uAspect, 1.0) * ok * gl_Position.w;`);
+  outlineMat.userData.sh = sh;
+};
+outlineMat.userData.noToon = true;
+addEventListener('resize', () => { const s = outlineMat.userData.sh; if (s) s.uniforms.uAspect.value = innerWidth / innerHeight; });
+setTimeout(() => { const s = outlineMat.userData.sh; if (s) s.uniforms.uAspect.value = innerWidth / innerHeight; }, 1500);
+function outline(root) {
+  const list = []; root.traverse(o => { if ((o.isSkinnedMesh || o.isMesh) && !o.userData.isOutline) list.push(o); });
+  for (const o of list) {
+    let ol;
+    if (o.isSkinnedMesh) { ol = new THREE.SkinnedMesh(o.geometry, outlineMat); ol.bind(o.skeleton, o.bindMatrix); }
+    else ol = new THREE.Mesh(o.geometry, outlineMat);
+    ol.userData.isOutline = true; ol.isOutline = true; ol.frustumCulled = false; ol.castShadow = false;
+    ol.position.copy(o.position); ol.quaternion.copy(o.quaternion); ol.scale.copy(o.scale);
+    o.parent.add(ol);
+  }
+}
+
+/* ---------- Bulles de réaction ---------- */
+const emoteTex = {};
+function emoteTexture(k) {
+  if (emoteTex[k]) return emoteTex[k];
+  return emoteTex[k] = canvasTex(128, 128, (g, W, H) => {
+    g.fillStyle = '#ffffff'; g.strokeStyle = '#24160f'; g.lineWidth = 7;
+    g.beginPath(); g.ellipse(64, 56, 50, 44, 0, 0, Math.PI * 2); g.fill(); g.stroke();
+    g.beginPath(); g.moveTo(50, 94); g.lineTo(64, 122); g.lineTo(76, 94); g.closePath(); g.fill(); g.stroke();
+    g.fillStyle = '#ffffff'; g.fillRect(48, 86, 32, 12);
+    const col = { '!': '#e3350d', '?': '#2a75bb', '♪': '#3ecf8e', '…': '#555', '❤': '#ff4f8b', '💢': '#e3350d', '★': '#f5b800' }[k] || '#222';
+    g.fillStyle = col; g.font = `900 ${k === '…' ? 64 : 70}px Fredoka, Arial, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(k, 64, k === '…' ? 44 : 58);
+  });
+}
+
+/* ---------- Création d'un personnage ---------- */
+const live = new Set();
+/**
+ * def = { model, colors: { NomMatériau: '#couleur' }, scale }
+ * Renvoie un objet compatible avec l'ancien dresseur (group, hipL… factices)
+ * + play(nomAnim), emote(symbole), update(dt) automatique.
+ */
+export async function makeChar(def) {
+  const data = await loadChar(def.model || 'casual');
+  const model = SkeletonUtils.clone(data.gltf.scene);
+  const k = CHAR_H / data.h * (def.scale || 1);
+  model.scale.multiplyScalar(k); model.position.y = -data.minY * k;
+  // recoloration (matériaux propres à ce personnage)
+  const mats = new Map();
+  model.traverse(o => {
+    if (!o.isMesh) return; o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false;
+    const src = o.material; if (!mats.has(src)) { const m = src.clone(); const c = def.colors && def.colors[src.name]; if (c) m.color.set(c); m.roughness = 0.75; m.metalness = 0; mats.set(src, m); }
+    o.material = mats.get(src);
+  });
+  outline(model);
+  const group = new THREE.Group(); group.add(model); group.userData.char = true; scene.add(group);
+  // style chibi : tête un peu plus grande, mains et pieds plus expressifs (appliqué après l'animation)
+  const chibi = [], bones = {};
+  model.traverse(o => { if (!o.isBone) return; const n = o.name.toLowerCase();
+    if (!bones.head && /head/.test(n) && !/end|top/.test(n)) { bones.head = o; chibi.push([o, 1.2]); }
+    else if (/(hand|fist)/.test(n) && !/finger|thumb|end/.test(n)) chibi.push([o, 1.15]);
+    else if (/foot/.test(n) && !/end/.test(n)) chibi.push([o, 1.12]);
+    else if (!bones.chest && /(chest|spine2|spine\.?00?2|upperchest|spine)/.test(n)) bones.chest = o; });
+  // accessoire distinctif (champions…) qui suit la tête ou le dos du personnage
+  const acc = def.acc ? buildAccessory(def.acc, def.scale || 1) : null; const accItems = [];
+  if (acc) for (const it of acc) { group.add(it.obj); accItems.push(it); }
+  const _v = new THREE.Vector3();
+  const mixer = new THREE.AnimationMixer(model);
+  const actions = {};
+  const getAction = name => {
+    if (actions[name]) return actions[name];
+    const clip = (ANIM[name] || [name]).map(n => data.clips[n]).find(Boolean); if (!clip) return null;
+    const a = mixer.clipAction(clip); if (ONCE.has(name)) { a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; }
+    return actions[name] = a;
+  };
+  const dummy = () => new THREE.Object3D();
+  const c = {
+    group, model, mixer, def, height: CHAR_H * (def.scale || 1),
+    hipL: dummy(), hipR: dummy(), armL: dummy(), armR: dummy(), head: dummy(), label: null,
+    base: 'idle', cur: null, onceT: 0, emoteSprite: null, emoteT: 0,
+    /** animation de fond : idle / walk / run */
+    setBase(name) { if (this.base === name) return; this.base = name; if (this.onceT <= 0) this._fade(name); },
+    _fade(name, dur = 0.25) {
+      const a = getAction(name); if (!a || a === this.cur) return;
+      a.reset(); a.setEffectiveWeight(1); a.play(); if (this.cur) this.cur.crossFadeTo(a, dur, false); this.cur = a;
+    },
+    /** animation ponctuelle (salut, parler, coup…) puis retour à l'animation de fond */
+    play(name) { const a = getAction(name); if (!a) return 0; this._fade(name, 0.18); this.onceT = a.getClip().duration * 0.92; return this.onceT; },
+    emote(sym, sec = 1.8) {
+      if (!this.emoteSprite) { this.emoteSprite = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthTest: false })); this.emoteSprite.renderOrder = 20; this.emoteSprite.userData.noToon = true; group.add(this.emoteSprite); }
+      this.emoteSprite.material.map = emoteTexture(sym); this.emoteSprite.material.needsUpdate = true; this.emoteSprite.visible = true; this.emoteT = sec;
+      this.emoteSprite.position.set(0, this.height + 0.75, 0); this.emoteSprite.scale.setScalar(0.01);
+    },
+    update(dt) {
+      mixer.update(dt);
+      for (const [b, k] of chibi) b.scale.setScalar(k);
+      for (const it of accItems) { const b = it.on === 'head' ? bones.head : bones.chest || bones.head; if (!b) continue; b.getWorldPosition(_v); group.worldToLocal(_v); it.obj.position.copy(_v).add(it.off); }
+      if (this.onceT > 0) { this.onceT -= dt; if (this.onceT <= 0) this._fade(this.base, 0.3); }
+      if (this.emoteSprite && this.emoteSprite.visible) {
+        this.emoteT -= dt; const s = this.emoteT > 0 ? Math.min(1.1, this.emoteSprite.scale.x + dt * 8) : this.emoteSprite.scale.x - dt * 6;
+        this.emoteSprite.scale.setScalar(Math.max(0, s)); this.emoteSprite.position.y = this.height + 0.75 + Math.sin(performance.now() / 160) * 0.05;
+        if (s <= 0) this.emoteSprite.visible = false;
+      }
+    },
+    lookAt(x, z) { this.group.rotation.y = Math.atan2(x - this.group.position.x, z - this.group.position.z); },
+    dispose() { live.delete(this); scene.remove(group); mixer.stopAllAction(); },
+  };
+  c._fade('idle', 0); live.add(c);
+  return c;
+}
+/* accessoires des champions (taille relative à un personnage de 2,9 unités) */
+function buildAccessory(kind, sc) {
+  const M = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.6, ...o }), out = [], s = sc;
+  const item = (obj, on, x, y, z) => { obj.scale.setScalar(s); obj.traverse(o => { if (o.isMesh) o.castShadow = true; }); out.push({ obj, on, off: new THREE.Vector3(x * s, y * s, z * s) }); };
+  if (kind === 'mineur') {
+    // casque de mineur avec lampe frontale + pioche dans le dos (Champion Roche)
+    const h = new THREE.Group(); h.add(new THREE.Mesh(new THREE.SphereGeometry(0.36, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), M('#e8b020', { roughness: 0.35 })));
+    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.46, 0.05, 20), M('#c99418')); h.add(brim);
+    const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.1, 12).rotateX(Math.PI / 2), M('#fff4c0', { emissive: '#ffe08a', emissiveIntensity: 1.6 })); lamp.position.set(0, 0.16, 0.33); h.add(lamp);
+    item(h, 'head', 0, 0.36, 0.02);
+    const p = new THREE.Group(), handle = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.2, 8), M('#6b4a2e')); p.add(handle);
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.1, 0.1), M('#8a8f99', { metalness: 0.6, roughness: 0.3 })); head.position.y = 0.56; p.add(head); p.rotation.z = 0.5;
+    item(p, 'chest', 0, -0.05, -0.3);
+  } else if (kind === 'casque') {
+    // casque audio autour du cou (Championne K6)
+    const hp = new THREE.Group(); const arc = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.045, 8, 24, Math.PI), M('#1a1a22')); arc.rotation.x = Math.PI / 2 + 0.3; hp.add(arc);
+    for (const sx of [-1, 1]) { const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.1, 14).rotateZ(Math.PI / 2), M('#ffd000', { roughness: 0.35 })); cup.position.set(sx * 0.3, 0, 0.02); hp.add(cup); }
+    item(hp, 'chest', 0, 0.42, 0.06);
+  } else if (kind === 'moustache') {
+    // fausse moustache (très mal collée) + petit chapeau de « citoyen ordinaire »
+    const m = new THREE.Group(); for (const sx of [-1, 1]) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), M('#1a120c')); b.scale.set(1.5, 0.55, 0.6); b.position.set(sx * 0.12, 0, 0); b.rotation.z = sx * 0.35; m.add(b); }
+    item(m, 'head', 0, 0.12, 0.3);
+    const hat = new THREE.Group(); const top = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.28, 0.3, 16), M('#3a2a1a')); top.position.y = 0.15; hat.add(top); hat.add(new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.04, 18), M('#3a2a1a')));
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.285, 0.285, 0.07, 16), M('#b6ff3a')); band.position.y = 0.05; hat.add(band); item(hat, 'head', 0, 0.42, 0.02);
+  } else if (kind === 'eau') {
+    // cape fluide bleue + ornement goutte d'eau dans les cheveux (Championne Eau)
+    const cape = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 1.3, 1, 6), M('#2a9bd6', { side: THREE.DoubleSide, roughness: 0.4 }));
+    const pa = cape.geometry.attributes.position; for (let i = 0; i < pa.count; i++) pa.setZ(i, -Math.pow((0.65 - pa.getY(i)) / 1.3, 2) * 0.35); pa.needsUpdate = true; cape.geometry.computeVertexNormals();
+    cape.position.y = -0.62; const cg = new THREE.Group(); cg.add(cape); item(cg, 'chest', 0, 0.05, -0.22);
+    const drop = new THREE.Mesh(new THREE.SphereGeometry(0.1, 12, 10), M('#9ff0ff', { emissive: '#2ab4ff', emissiveIntensity: 0.6, roughness: 0.15 })); drop.scale.y = 1.4; const dg = new THREE.Group(); dg.add(drop); item(dg, 'head', 0.22, 0.32, 0.05);
+  } else if (kind === 'elec') {
+    // lunettes de protection jaunes + batterie dorsale avec antenne (Champion Électrik)
+    const gg = new THREE.Group(); for (const sx of [-1, 1]) { const l = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.035, 8, 16), M('#1a1a22')); l.position.set(sx * 0.11, 0, 0); gg.add(l); const gl = new THREE.Mesh(new THREE.CircleGeometry(0.08, 16), M('#ffe14a', { emissive: '#ffd000', emissiveIntensity: 0.6 })); gl.position.set(sx * 0.11, 0, 0.01); gg.add(gl); }
+    const band = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.03, 6, 24, Math.PI * 1.2), M('#1a1a22')); band.rotation.set(Math.PI / 2, 0, -0.6 + Math.PI); gg.add(band);
+    item(gg, 'head', 0, 0.3, 0.27);
+    const pack = new THREE.Group(); const bx = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.6, 0.25), M('#ffd000', { roughness: 0.4 })); pack.add(bx);
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.12, 0.26), M('#1a1a22')); pack.add(stripe);
+    const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.6, 6), M('#8a8f99', { metalness: 0.7 })); ant.position.set(0.18, 0.6, 0); pack.add(ant);
+    const tip = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 8), M('#fff7a0', { emissive: '#ffd000', emissiveIntensity: 2 })); tip.position.set(0.18, 0.92, 0); pack.add(tip);
+    item(pack, 'chest', 0, -0.1, -0.28);
+  }
+  return out;
+}
+export function updateChars(dt) { for (const c of live) if (!c.sleep) c.update(dt); }
+/** Affiche / masque un personnage sans toucher à sa visibilité « d'histoire » (calque de rendu 5 = invisible) */
+export function setCharActive(c, on) {
+  if (c.active === on) return; c.active = on; c.sleep = !on;
+  c.group.traverse(o => o.layers.set(on ? 0 : 5));
+}

@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<link rel="icon" href="assets/balls/pokeball.png">
+<title>PokeWiwi</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@900&family=Luckiest+Guy&family=Bungee&family=Orbitron:wght@900&family=Shrikhand&family=Lilita+One&family=Black+Ops+One&family=Archivo:wdth,wght@125,900&family=Righteous&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/combat.css">
+<link rel="stylesheet" href="css/hud-types.css">
+<link rel="stylesheet" href="css/aventure.css">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<canvas id="c" tabindex="0"></canvas>
+
+<!-- ============ CHARGEMENT ============ -->
+<!-- ============ ÉCRAN TITRE (vidéo) ============ -->
+<div id="titleScreen">
+  <video id="titleVideo" src="video/video%20menu.mp4?v=3" autoplay muted loop playsinline preload="auto"></video>
+  <div class="ts-flash"></div>
+  <div class="ts-links"><button id="tsNew" class="hidden">✨ Nouvelle partie</button><button id="tsSlots">💾 Sauvegardes</button><button id="tsModes">⛵ Autres modes</button></div>
+  <div class="ts-load hidden"><img src="assets/balls/pokeball.png" alt=""><span>Chargement de la région…</span></div>
+</div>
+<div id="loading">
+  <img class="spin-ball" src="assets/balls/pokeball.png" alt="">
+  <h1 class="logo">PokeWiwi</h1>
+  <div class="bar"><div id="loadBar"></div></div>
+  <div class="muted" id="loadText">Préparation de l'océan…</div>
+</div>
+
+<!-- ============ ACCUEIL ============ -->
+<div id="home" class="hidden">
+  <div class="card glass">
+    <div class="badge">✨ Une aventure Pokémon en 3D</div>
+    <h1 class="logo">PokeWiwi</h1>
+    <p class="subtitle">Choisis ton premier Pokémon chez le <b>Professeur Fougère</b>, affronte ton rival, traverse la <b>Route 1</b> et décroche ton premier badge à l'<b>Arène de Galetville</b>. Huit badges t'attendent… et, plus tard, un bateau pour explorer l'archipel !</p>
+    <div id="advContinueBox" class="continue hidden">
+      <button class="btn btn-primary btn-big" id="advContinueBtn">▶ Continuer l'aventure</button>
+      <div class="muted" id="advContinueInfo"></div>
+    </div>
+    <button class="btn btn-primary btn-big adv-new" id="advNewBtn">✨ Nouvelle aventure</button>
+    <details class="old-mode"><summary>⛵ Mode « Archipel libre » (ancien mode bac à sable)</summary>
+    <div id="continueBox" class="continue hidden">
+      <button class="btn btn-primary btn-big" id="continueBtn">▶ Continuer la partie</button>
+      <div class="muted" id="continueInfo"></div>
+    </div>
+    <span class="lbl">Nombre de capitaines</span>
+    <div class="count-row" id="countRow">
+      <button class="count-btn sel" data-n="1">1<small>Solo</small></button>
+      <button class="count-btn" data-n="2">2<small>joueurs</small></button>
+      <button class="count-btn" data-n="3">3<small>joueurs</small></button>
+      <button class="count-btn" data-n="4">4<small>joueurs</small></button>
+    </div>
+    <span class="lbl">Importer le bateau d'un ami (optionnel)</span>
+    <textarea id="homeImport" placeholder="Colle ici un code de bateau (PKB…)"></textarea>
+    <div class="row"><button class="btn" id="homeImportBtn">➕ Faire apparaître ce bateau</button><span id="homeImportMsg" class="muted"></span></div>
+    <div id="importList" class="import-list"></div>
+    <button class="btn btn-primary btn-big" id="startBtn">Ouvrir l'atelier naval →</button>
+    </details>
+  </div>
+  <div id="homeLots"></div>
+</div>
+
+<!-- ============ ATELIER ============ -->
+<aside id="atelier" class="glass hidden">
+  <div class="at-top">
+    <div class="at-head">
+      <div><div class="eyebrow" id="atStep">Joueur 1 / 1</div><h2>🛠️ Atelier naval</h2></div>
+      <button class="btn" id="randBtn" title="Tout au hasard">🎲 Hasard</button>
+    </div>
+    <div class="tabs" id="atTabs">
+      <button class="tab on" data-tab="trainer">Dresseur</button><button class="tab" data-tab="id">Navire</button><button class="tab" data-tab="hull">Coque</button><button class="tab" data-tab="sail">Voiles</button><button class="tab" data-tab="fig">Proue</button><button class="tab" data-tab="deco">Déco</button>
+    </div>
+  </div>
+  <div class="at-body">
+    <section data-pane="trainer">
+      <span class="lbl">Pseudo du dresseur</span><input type="text" id="inPseudo" maxlength="18" autocomplete="off">
+      <span class="lbl">Choisis ton personnage</span>
+      <div class="tiles trainers" id="trainerTiles"></div>
+      <span class="lbl">Personnalise ton dresseur</span>
+      <div id="lookRows"></div>
+      <p class="muted" style="margin-top:12px">Ton dresseur se tient sur le pont pendant la navigation, puis débarque sur les îles.</p>
+    </section>
+    <section data-pane="id" class="hidden">
+      <span class="lbl">Nom du navire</span><input type="text" id="inShip" maxlength="24" autocomplete="off">
+      <span class="lbl">Type de navire</span><div class="chips" id="mastChips"></div>
+      <p class="muted" style="margin-top:18px">Passe d'un onglet à l'autre pour tout personnaliser : coque, voiles illustrées, figure de proue et décorations.</p>
+    </section>
+    <section data-pane="hull" class="hidden">
+      <span class="lbl">Couleur de la coque</span><div class="swatches" id="sw-hull"></div>
+      <span class="lbl">Couleur des liserés</span><div class="swatches" id="sw-trim"></div>
+      <span class="lbl">Couleur du pont</span><div class="swatches" id="sw-deck"></div>
+      <span class="lbl">Motif de la coque</span><div class="tiles" id="patternTiles"></div>
+      <span class="lbl">Finition</span><div class="chips" id="finishChips"></div>
+    </section>
+    <section data-pane="sail" class="hidden">
+      <span class="lbl">Couleur de la toile</span><div class="swatches" id="sw-sail"></div>
+      <span class="lbl">Illustration de la grande voile</span>
+      <div class="chips" id="artKinds"></div>
+      <div class="art-grid" id="artGrid" style="margin-top:10px"></div>
+    </section>
+    <section data-pane="fig" class="hidden">
+      <span class="lbl">Figure de proue</span><div class="tiles five" id="figTiles"></div>
+    </section>
+    <section data-pane="deco" class="hidden">
+      <span class="lbl">Accessoires</span><div class="chips" id="accToggles"></div>
+      <span class="lbl">Drapeau</span><div class="chips" id="flagKinds"></div>
+      <div class="art-grid" id="flagGrid" style="margin-top:10px"></div>
+    </section>
+  </div>
+  <div class="at-foot">
+    <p class="tip">🖱️ Fais glisser pour tourner autour du bateau · molette pour zoomer</p>
+    <button class="btn btn-primary btn-big" id="validateBtn">⛵ Valider et Mettre les Voiles</button>
+  </div>
+</aside>
+
+<!-- ============ HUD ============ -->
+<div id="hud" class="hidden">
+  <div id="infoCard" class="glass">
+    <div class="ic-top"><span id="hudDot" class="dot"></span><div><div id="hudShip" class="ic-ship"></div><div id="hudPseudo" class="ic-sub"></div></div></div>
+    <div class="ic-money" id="hudMoney">0 ₽</div>
+    <div class="ic-rank"><span id="hudRank"></span><small id="hudXpTxt"></small></div>
+    <div class="xpbar"><div id="hudXp"></div></div>
+    <div class="ic-stats"><span id="hudMons"></span><span><span id="hudMode"></span> · <span id="hudTime"></span></span></div>
+    <div class="ballbar" id="hudBalls"></div>
+  </div>
+  <div id="placeBanner" class="glass"></div>
+  <button id="turnBtn" class="glass pe hidden"></button>
+  <div id="mapWrap" class="glass pe"><canvas id="minimap" width="560" height="560" title="Cliquer pour ouvrir la grande carte"></canvas></div>
+  <div id="sideBtns">
+    <button class="btn gbtn pe" id="bagBtn">🎒 Sac à dos <kbd>I</kbd></button>
+    <button class="btn gbtn pe" id="teamBtn">⚔️ Équipe <kbd>P</kbd></button>
+    <button class="btn gbtn pe" id="dexBtn">📕 Pokédex <kbd>X</kbd></button>
+    <button class="btn gbtn pe" id="mapBtn">🗺️ Carte <kbd>C</kbd></button>
+    <button class="btn gbtn pe" id="lotsBtn">🏆 Lots <kbd>L</kbd></button>
+    <button class="btn gbtn pe" id="exportBtn">📤 Partager mon bateau</button>
+    <button class="btn gbtn pe" id="timeBtn">🌓 Heure <kbd>H</kbd></button>
+    <button class="btn gbtn pe" id="muteBtn">🔊 Son <kbd>M</kbd></button>
+    <button class="btn gbtn pe" id="qualBtn">💎 Qualité : Ultra</button>
+    <button class="btn gbtn pe" id="helpBtn">❓ Aide</button>
+  </div>
+  <div id="prompt" class="glass hidden"></div>
+  <div id="log"></div>
+  <div id="hint" class="glass"></div>
+</div>
+<div id="toast" class="hidden"></div>
+
+<!-- ============ POKEWIWI : AVENTURE ============ -->
+<div id="advZone"></div>
+<div id="advBar" class="hidden">
+  <!-- carte de dresseur (en haut à gauche) -->
+  <div class="pf" id="ahCard" data-t="eau">
+    <span class="tpill pf-pill" id="ahPill" data-t="eau">💧 EAU</span>
+    <div class="pf-frame">
+      <div class="pf-cover"></div>
+      <span class="pf-ava" id="ahAva"></span>
+      <div class="pf-l pf-l1">NOM&nbsp;: <b id="ahName"></b></div>
+      <div class="pf-l pf-l2">RANG&nbsp;: <b><span id="ahRankN"></span> · <span id="ahRank"></span></b></div>
+      <div class="pf-l pf-l3">BADGES&nbsp;: <b id="ahBadgeN"></b></div>
+      <div class="pf-bar"><i id="ahXp"></i></div>
+      <div class="pf-money"><small><i>₽</i>ARGENT&nbsp;:</small><b id="abMoney"></b></div>
+    </div>
+    <div class="pf-sub"><span id="ahXpTxt"></span><span id="ahDex"></span></div>
+    <div class="ah-badges pf-badges" id="abBadges"></div>
+  </div>
+  <!-- équipe (à gauche) -->
+  <div class="ah-team" id="abTeam"></div>
+  <!-- touches et menu (en bas à droite) -->
+  <div class="ah-keys"><span><kbd>E</kbd> Parler / Regarder</span><span><kbd>Maj</kbd> Courir</span><span><kbd>P</kbd> Équipe</span><span><kbd>C</kbd> Carte</span><button class="ab-menu" id="abMenuBtn">☰ Menu <kbd>Échap</kbd></button></div>
+</div>
+<div id="advIntro" class="hidden"></div>
+<div id="advCreate" class="hidden">
+  <div class="ac-card">
+    <h2>Crée ton dresseur</h2>
+    <label class="ac-lbl" for="acName">Ton prénom</label>
+    <input id="acName" maxlength="14" autocomplete="off" placeholder="Ton prénom">
+    <span class="ac-lbl">Ton personnage</span>
+    <div class="ac-models" id="acModels"></div>
+    <div id="acColors"></div>
+    <button class="btn btn-primary btn-big" id="acGo">C'est parti ! →</button>
+    <p class="muted ac-tip">Fais glisser la souris sur ton personnage pour le faire tourner.</p>
+  </div>
+</div>
+<div id="capModal" class="modal-bg hidden"><div class="modal glass cap-card"><div class="cap-head"><h2>🧭 Où veux-tu naviguer ?</h2><p>Choisis une île : un <b>courant lumineux</b> se dessine sur l'eau. Suis-le, il te porte et contourne les rochers tout seul.</p></div><div id="capList"></div><button class="btn" data-close="capModal">Fermer</button></div></div>
+<div id="advMenu" class="modal-bg hidden"><div class="modal glass am-card">
+  <h2 class="am-title">Menu</h2>
+  <div class="am-grid" id="amGrid"></div>
+</div></div>
+<div id="optModal" class="modal-bg hidden"><div class="modal glass opt-card">
+  <button class="close" data-close="optModal">✕</button>
+  <h2>⚙️ Options</h2>
+  <div class="opt-list" id="optList"></div>
+</div></div>
+<div id="slotModal" class="modal-bg hidden" style="z-index:400"><div class="modal glass opt-card">
+  <button class="close" data-close="slotModal">✕</button>
+  <h2>💾 Sauvegardes</h2>
+  <div class="slot-list" id="slotList"></div>
+</div></div>
+<div id="cardModal" class="modal-bg hidden"><div class="modal glass trainer-card" id="trainerCard"></div></div>
+
+<!-- ============ MODALES ============ -->
+<div id="bagModal" class="modal-bg hidden"><div class="modal glass wide">
+  <button class="close" data-close="bagModal">✕</button>
+  <div class="mhead">
+    <h2 id="bagTitle">Sac à dos</h2>
+    <div class="money-chip" id="bagMoney"></div>
+  </div>
+  <div class="btabs" id="bagTabs">
+    <button class="chip radio on" data-bt="mons">🔴 Pokémon <i></i></button><button class="chip radio" data-bt="items">💎 Objets <i></i></button><button class="chip radio" data-bt="balls">⚪ Balls <i></i></button><button class="chip radio" data-bt="gifts">🎁 Trésors <i></i></button><button class="chip radio" data-bt="lots">🏆 Lots <i></i></button>
+    <select id="bagSort" class="sel-sort"><option value="recent">Plus récents</option><option value="value">Plus chers</option></select>
+  </div>
+  <div class="worth" id="bagWorth"></div>
+  <div class="grid big" id="bagGrid"></div>
+</div></div>
+
+<div id="shopModal" class="modal-bg hidden"><div class="modal glass wide">
+  <button class="close" data-close="shopModal">✕</button>
+  <div class="mhead">
+    <div class="vendor"><span class="vicon" id="shopIcon"></span><div><h2 id="shopName"></h2><div class="vtitle" id="shopTitle"></div></div></div>
+    <div class="mright"><div class="money-chip" id="shopMoney"></div><div class="muted" id="shopRank"></div></div>
+  </div>
+  <p class="vline" id="shopLine"></p>
+  <div class="grid big" id="shopBody"></div>
+  <div class="shop-actions" id="shopActions"></div>
+</div></div>
+
+<div id="mapModal" class="modal-bg hidden"><div class="modal glass mapm">
+  <button class="close" data-close="mapModal">✕</button>
+  <h2>🗺️ Carte du monde</h2>
+  <p class="muted">Les 14 îles de l'archipel. 🎁 = cadeau unique trouvé · ⭐ = légendaire capturé.</p>
+  <canvas id="worldMap" width="1400" height="1400"></canvas>
+</div></div>
+
+<div id="lotsModal" class="modal-bg hidden"><div class="modal glass">
+  <button class="close" data-close="lotsModal">✕</button>
+  <h2>🏆 Lots spéciaux</h2>
+  <p class="muted" id="lotsInfo"></p>
+  <div id="lotsList"></div>
+  <div class="row" style="justify-content:flex-end"><button class="btn" id="lotsReset">♻️ Remettre les lots en jeu</button></div>
+</div></div>
+
+<div id="exportModal" class="modal-bg hidden"><div class="modal glass" style="width:min(580px,100%)">
+  <button class="close" data-close="exportModal">✕</button>
+  <h2>📤 Partager mon bateau</h2>
+  <p class="muted" id="exportTitle"></p>
+  <textarea id="exportCode" readonly rows="5"></textarea>
+  <div class="row"><button class="btn btn-primary" id="copyBtn">📋 Copier le code</button><span id="copyMsg" class="muted"></span></div>
+  <span class="lbl">Ajouter le bateau d'un ami</span>
+  <textarea id="importCode" placeholder="Colle ici le code de ton ami (PKB…)"></textarea>
+  <div class="row"><button class="btn" id="importBtn">➕ Faire apparaître ce bateau</button><span id="importMsg" class="muted"></span></div>
+</div></div>
+
+<div id="resultModal" class="modal-bg hidden"><div class="modal glass center-card" id="resultCard"></div></div>
+
+<div id="lotModal" class="modal-bg hidden"><div class="modal glass">
+  <div class="kicker">🎉 Incroyable ! 🎉</div>
+  <div class="lot-title">LOT SPÉCIAL GAGNÉ !</div>
+  <div class="lot-card"><img id="lotImg" alt=""></div>
+  <p class="desc" id="lotDesc"></p>
+  <button class="btn btn-primary btn-big" data-close="lotModal" style="max-width:360px">Trop fort ! <kbd>Entrée</kbd></button>
+</div></div>
+
+<div id="helpModal" class="modal-bg hidden"><div class="modal glass">
+  <button class="close" data-close="helpModal">✕</button>
+  <h2>❓ Commandes</h2>
+  <p class="muted">Le but : capturer des Pokémon et ramasser des trésors sur les îles, puis revenir au <b>Port de Départ</b> pour les vendre et acheter de meilleures balls.</p>
+  <div class="help-grid">
+    <div><h3>⛵ En mer</h3><kbd>Z</kbd> <kbd>S</kbd> ou <kbd>↑</kbd> <kbd>↓</kbd> avancer / reculer<br><kbd>Q</kbd> <kbd>D</kbd> ou <kbd>←</kbd> <kbd>→</kbd> tourner<br><kbd>Maj</kbd> vent arrière (turbo)<br><kbd>E</kbd> accoster · glisser : caméra · molette : zoom</div>
+    <div><h3>🥾 À pied</h3><kbd>Z</kbd><kbd>Q</kbd><kbd>S</kbd><kbd>D</kbd> marcher · <kbd>Maj</kbd> courir · <kbd>Espace</kbd> sauter<br>Clic : verrouiller la souris (<kbd>Échap</kbd> pour libérer)<br><kbd>E</kbd> près d'un Pokémon : le capturer<br><kbd>E</kbd> sur la plage : remonter à bord</div>
+    <div><h3>🔴 Capture</h3>Chaque lancer consomme une ball. Le pourcentage affiché est ta chance de réussite. Plus un Pokémon est rare, plus il vaut cher : ✨ Shiny ×8, α Alpha ×3, taille Géant ×2,2, ★★★ Rare, ⭐ Légendaire.</div><div><h3>⚓ Le port</h3>🔴 Gaston vend les balls (les plus rares se débloquent avec ton rang) · 🔬 Pr. Léandre achète tes Pokémon · 🐟 Marine achète tes objets et trésors · ⛴️ Anselme t'emmène vers les îles déjà visitées · 🔨 Bruno modifie ton navire et ton dresseur · 🏆 Joëlle gère les lots.</div><div><h3>💎 Objets</h3>Sur les îles, marche sur les Poké Balls qui brillent pour ramasser baies, perles, pépites, pierres d'évolution, fossiles… Ils réapparaissent avec le temps.</div>
+    <div><h3>🎒 Divers</h3><kbd>I</kbd> sac · <kbd>C</kbd> carte · <kbd>L</kbd> lots · <kbd>H</kbd> heure · <kbd>M</kbd> son<br><kbd>Tab</kbd> joueur suivant (multijoueur)<br>« Partager mon bateau » : code à envoyer à un ami</div>
+  </div>
+</div></div>
+
+<script>
+/* Diagnostic du démarrage : explique clairement pourquoi le jeu ne se lance pas */
+(function () {
+  function show(msg) { var e = document.getElementById('loadText'); if (e) { e.innerHTML = msg; e.style.color = '#ffd6c9'; e.style.textAlign = 'center'; e.style.lineHeight = '1.6'; e.style.maxWidth = '640px'; } }
+  if (location.protocol === 'file:') {
+    window.__fileMode = true;
+    show("⚠️ Le jeu ne peut pas démarrer quand on ouvre <b>index.html</b> directement :<br>le navigateur bloque le moteur 3D par sécurité.<br><br>👉 Ferme cet onglet et double-clique sur <b>« Lancer le jeu.bat »</b> dans le dossier du jeu.");
+    return;
+  }
+  window.addEventListener('error', function (e) {
+    if (window.__gameStarted) return;
+    var t = e.target;
+    if (t && t.tagName === 'SCRIPT') show('❌ Impossible de charger : ' + (t.src || 'un script') + '<br>Vérifie ta connexion internet puis recharge la page (F5).');
+    else if (e.message) show('❌ Erreur au démarrage : ' + e.message + '<br>Recharge la page (F5). Si ça recommence, envoie-moi ce message.');
+  }, true);
+  window.addEventListener('unhandledrejection', function (e) { if (!window.__gameStarted) show('❌ Erreur au démarrage : ' + ((e.reason && e.reason.message) || e.reason) + '<br>Recharge la page (F5).'); });
+  setTimeout(function () {
+    if (window.__gameStarted) return;
+    if (!window.__moduleLoaded) show("⏳ Le moteur 3D n'arrive pas à se télécharger.<br>Vérifie ta connexion internet (ou un bloqueur de publicités / pare-feu qui bloquerait <b>cdn.jsdelivr.net</b>), puis recharge (F5).");
+  }, 20000);
+})();
+</script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

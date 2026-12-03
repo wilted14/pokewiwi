@@ -1,0 +1,167 @@
+/* =====================================================================
+   CADRES « LIQUIDES » PAR TYPE — plaques de nom, menu de combat, attaques
+   (images découpées dans les planches de Wiwi : assets/hud)
+   ===================================================================== */
+.np,.mn,.atkf{position:relative;background:var(--np) center/100% 100% no-repeat;font-family:'Barlow Condensed','Fredoka',sans-serif;font-weight:800;color:#fff;
+  text-transform:uppercase;letter-spacing:.02em;text-shadow:0 2px 0 rgba(0,0,0,.5),0 0 3px rgba(0,0,0,.55);animation:liqBreath 4.5s ease-in-out infinite;user-select:none}
+.mn{background-image:var(--mn)}
+.atkf{background-image:var(--atk)}
+@keyframes liqBreath{0%,100%{transform:scale(1)}50%{transform:scale(1.012) translateY(-1px)}}
+
+/* ---------- plaque de nom (planche « nameplate ») ---------- */
+.np{--npw:430px;width:var(--npw);aspect-ratio:450/183;font-size:calc(var(--npw) / 19.5)}
+.np-cover{position:absolute;left:8.6%;top:25.5%;width:84.6%;height:49%;border-radius:1em;
+  background:linear-gradient(180deg,color-mix(in srgb,var(--c1) 80%,#fff 20%) 0%,var(--c1) 38%,var(--c2) 100%);box-shadow:0 0 .35em .25em var(--c1)}
+.np-cover::after{content:'';position:absolute;left:3%;right:3%;top:6%;height:28%;border-radius:1em;background:linear-gradient(180deg,rgba(255,255,255,.28),rgba(255,255,255,0))}
+.np-name{position:absolute;left:12.3%;top:27.5%;max-width:46%;font-size:1.15em;line-height:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.np-lv{position:absolute;left:58%;top:30%;font-size:.92em;line-height:1;text-transform:none}
+.np-g{position:absolute;left:82.5%;top:25.5%;font-size:1.2em;line-height:1}
+.np-g.m{color:#5ab4ff}.np-g.f{color:#ff7ab0}
+.np-hpnum{position:absolute;left:12.3%;top:53%;font-size:.88em;line-height:1;font-variant-numeric:tabular-nums}
+.np-bar{position:absolute;left:33.5%;top:54.5%;width:53%;height:7.5%;border-radius:999px;background:#1b2a1e;box-shadow:inset 0 1px 2px rgba(0,0,0,.7),0 0 0 1.5px rgba(255,255,255,.35);overflow:hidden}
+.np-bar i{display:block;height:100%;border-radius:999px;background:linear-gradient(180deg,#8dfa8a,#34c94a 55%,#1f9e36);transition:width .7s cubic-bezier(.3,.8,.3,1)}
+.np-bar i.mid{background:linear-gradient(180deg,#ffe97a,#e8b81a 55%,#c08a08)}
+.np-bar i.low{background:linear-gradient(180deg,#ff9a8a,#e8382c 55%,#b01a12)}
+.np-img{position:absolute;right:-2%;top:-30%;width:28%;filter:drop-shadow(0 3px 4px rgba(0,0,0,.5));pointer-events:none}
+.np-st{position:absolute;left:41%;top:52%;padding:.05em .35em;border-radius:.35em;font-size:.62em;background:#555;line-height:1.2}
+.np-st.st-PSN{background:#a040c0}.np-st.st-BRN{background:#e8682c}.np-st.st-PAR{background:#d4a010;color:#2a2000;text-shadow:none}.np-st.st-SLP{background:#7a8899}.np-st.st-GEL{background:#4ab8e0}.np-st.st-KO{background:#e3350d}
+.np.ko{filter:grayscale(.75) brightness(.8)}
+.np.lead{filter:drop-shadow(0 0 8px rgba(255,230,120,.85))}
+
+/* pastilles de type (icône + nom), comme au-dessus des plaques de la planche */
+.tpill{display:inline-flex;align-items:center;gap:.3em;padding:.12em .7em .12em .5em;border-radius:999px;font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:15px;letter-spacing:.03em;color:#fff;
+  background:linear-gradient(180deg,var(--b1),var(--b2));box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 2px 4px rgba(0,0,0,.4);text-shadow:0 1px 0 rgba(0,0,0,.45)}
+
+/* ---------- menu de combat (planche « menu ») : les boutons gravés de l'image restent visibles ---------- */
+.mn{width:340px;aspect-ratio:382/183}
+.mn > button{position:absolute;border:0;padding:0;margin:0;background:transparent;border-radius:.6em;cursor:pointer;color:transparent!important;font-size:0!important;transition:box-shadow .15s,background .15s,transform .1s}
+.mn > button .ic{display:none}
+.mn > button[data-t="fight"]{left:13%;top:25.5%;width:34.5%;height:20.5%}
+.mn > button[data-t="mons"]{left:52%;top:25.5%;width:35.5%;height:20.5%}
+.mn > button[data-t="bag"]{left:13%;top:53%;width:34.5%;height:20%}
+.mn > button[data-t="run"]{left:52%;top:53%;width:35.5%;height:20%}
+.mn > button:hover:not(:disabled){background:rgba(255,255,255,.16);box-shadow:0 0 0 2px rgba(255,255,255,.9),0 0 14px 3px rgba(255,255,255,.55)}
+.mn > button.on{background:rgba(255,255,255,.22);box-shadow:0 0 0 3px #fff,0 0 18px 5px rgba(255,255,255,.75);animation:btnPulse 1.4s ease-in-out infinite}
+.mn > button:disabled{background:rgba(12,16,26,.62);cursor:not-allowed}
+.mn > button:active:not(:disabled){transform:scale(.96)}
+@keyframes btnPulse{0%,100%{box-shadow:0 0 0 3px #fff,0 0 14px 4px rgba(255,255,255,.6)}50%{box-shadow:0 0 0 3px #fff,0 0 24px 8px rgba(255,255,255,.9)}}
+
+/* ---------- panneau des attaques (planche « attack boxes ») ---------- */
+.atkf{width:100%;max-width:560px;aspect-ratio:622/278;margin:0 auto}
+.atkf .b-move{position:absolute!important;margin:0!important;display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:0;padding:0 .4em!important;
+  border-radius:.55em!important;border:2px solid var(--b3)!important;background:linear-gradient(180deg,color-mix(in srgb,var(--b1) 75%,#fff 25%) 0%,var(--b1) 42%,var(--b2) 100%)!important;
+  box-shadow:inset 0 2px 0 rgba(255,255,255,.5),inset 0 -3px 6px rgba(0,0,0,.22),0 3px 6px rgba(0,0,0,.4)!important;font-family:'Barlow Condensed',sans-serif;color:#fff;text-transform:uppercase;cursor:pointer;transition:transform .1s,box-shadow .15s;min-height:0!important;height:auto}
+.atkf .b-move:nth-child(1){left:9.8%;top:26.5%;width:39.6%;height:20%}
+.atkf .b-move:nth-child(2){left:52.8%;top:26.5%;width:39.6%;height:20%}
+.atkf .b-move:nth-child(3){left:9.8%;top:51.5%;width:39.6%;height:20%}
+.atkf .b-move:nth-child(4){left:52.8%;top:51.5%;width:39.6%;height:20%}
+.atkf[style*="menu_"] .b-move:nth-child(n){top:auto}
+.atkf .b-move .mv-name{font-size:19px;font-weight:800;letter-spacing:.02em;line-height:1;text-shadow:0 2px 0 rgba(0,0,0,.45),0 0 3px rgba(0,0,0,.5);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.atkf .b-move .mv-pp{position:static!important;font-size:12px;font-weight:700;opacity:.92;line-height:1.1;text-shadow:0 1px 0 rgba(0,0,0,.5)}
+.atkf .b-move .mv-ic{position:absolute!important;left:.35em;top:50%;transform:translateY(-50%);font-size:15px;opacity:.95}
+.atkf .b-move .mv-ppbar,.atkf .b-move .mv-type{display:none!important}
+.atkf .b-move .mv-eff{position:absolute!important;right:-.4em;top:-.55em;padding:.05em .4em;border-radius:999px;font-size:12px;font-weight:900;border:2px solid #fff}
+.atkf .b-move .mv-eff.up{background:#2fbf62}.atkf .b-move .mv-eff.down{background:#c0392b}
+.atkf .b-move:hover,.atkf .b-move.sel{transform:scale(1.05);box-shadow:inset 0 2px 0 rgba(255,255,255,.55),0 0 0 3px #fff,0 0 18px 4px rgba(255,255,255,.65)!important;z-index:2}
+.atkf .b-move.empty{filter:grayscale(.8) brightness(.75)}
+.atkf .b-move.ghost{pointer-events:none;filter:brightness(.55) saturate(.4)}
+.atkf .b-move.ghost .mv-name{opacity:.55}
+/* Roche : la planche d'attaques n'en a pas, on utilise le cadre du menu Roche */
+.atkf[data-t="roche"]{aspect-ratio:382/183;max-width:470px}
+.atkf[data-t="roche"] .b-move:nth-child(1),.atkf[data-t="roche"] .b-move:nth-child(3){left:12%;width:36.5%}
+.atkf[data-t="roche"] .b-move:nth-child(2),.atkf[data-t="roche"] .b-move:nth-child(4){left:51%;width:37.5%}
+.atkf[data-t="roche"] .b-move:nth-child(1),.atkf[data-t="roche"] .b-move:nth-child(2){top:23.5%;height:24%}
+.atkf[data-t="roche"] .b-move:nth-child(3),.atkf[data-t="roche"] .b-move:nth-child(4){top:51%;height:24%}
+
+/* =====================================================================
+   PARTICULES ANIMÉES PAR TYPE
+   ===================================================================== */
+.fx{position:absolute;inset:-8% -4%;pointer-events:none;overflow:visible;z-index:3}
+.fx i{position:absolute;display:block;left:calc(6% + var(--r) * 88%);bottom:10%;width:7px;height:7px;border-radius:50%;opacity:0;
+  animation:fxRise 3.2s calc(var(--i) * -.47s) linear infinite}
+@keyframes fxRise{0%{opacity:0;transform:translate(0,0) scale(.6)}15%{opacity:.95}100%{opacity:0;transform:translate(calc((var(--r) - .5) * 30px),-70px) scale(1.1)}}
+@keyframes fxFall{0%{opacity:0;transform:translate(0,-60px) rotate(0)}15%{opacity:1}100%{opacity:0;transform:translate(calc((var(--r) - .5) * 26px),20px) rotate(220deg)}}
+@keyframes fxOrbit{0%{transform:rotate(0) translateX(var(--orb)) rotate(0);opacity:.95}100%{transform:rotate(360deg) translateX(var(--orb)) rotate(-720deg);opacity:.95}}
+@keyframes fxSpark{0%,100%{opacity:0;transform:scale(.4) rotate(0)}8%{opacity:1;transform:scale(1.2) rotate(20deg)}16%{opacity:0;transform:scale(.6) rotate(-10deg)}}
+@keyframes fxWind{0%{opacity:0;transform:translateX(-30px) scaleX(.6)}20%{opacity:.8}100%{opacity:0;transform:translateX(60px) scaleX(1.2)}}
+@keyframes fxTwinkle{0%,100%{opacity:0;transform:scale(.3) rotate(0)}50%{opacity:1;transform:scale(1.1) rotate(45deg)}}
+@keyframes fxFlicker{0%,100%{filter:brightness(1)}20%{filter:brightness(1.12)}40%{filter:brightness(.96)}60%{filter:brightness(1.08)}80%{filter:brightness(1)}}
+@keyframes fxZap{0%,90%,100%{filter:brightness(1)}92%{filter:brightness(1.45) drop-shadow(0 0 8px #fff27a)}95%{filter:brightness(1)}97%{filter:brightness(1.3)}}
+@keyframes fxFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+@keyframes fxShine{0%,70%{background-position:-150% 0}100%{background-position:250% 0}}
+
+/* eau, psy, poison : bulles qui montent */
+[data-t="eau"] .fx i,[data-t="psy"] .fx i,[data-t="poison"] .fx i{width:9px;height:9px;background:radial-gradient(circle at 35% 30%,#fff 0 25%,rgba(150,220,255,.6) 50%,rgba(80,170,240,.2) 100%);border:1px solid rgba(255,255,255,.7)}
+[data-t="psy"] .fx i{background:radial-gradient(circle at 35% 30%,#fff 0 25%,rgba(255,150,200,.7) 55%,rgba(240,90,150,.25) 100%)}
+[data-t="poison"] .fx i{background:radial-gradient(circle at 35% 30%,#f4d8ff 0 20%,rgba(190,90,240,.8) 55%,rgba(120,40,180,.3) 100%)}
+/* feu, combat : braises + flamme qui vacille */
+[data-t="feu"] .fx i,[data-t="combat"] .fx i{width:6px;height:6px;background:radial-gradient(circle,#fff6a0 0 30%,#ff8a1a 60%,rgba(255,60,0,0) 100%);animation-duration:2.2s}
+.np[data-t="feu"],.mn[data-t="feu"],.atkf[data-t="feu"],.np[data-t="combat"],.mn[data-t="combat"],.atkf[data-t="combat"]{animation:liqBreath 4.5s ease-in-out infinite,fxFlicker 1.1s steps(3) infinite}
+/* plante, insecte : feuilles qui tombent en tournoyant */
+[data-t="plante"] .fx i,[data-t="insecte"] .fx i{width:9px;height:6px;border-radius:0 80% 0 80%;background:linear-gradient(135deg,#a8f07a,#2e8a34);animation-name:fxFall;animation-duration:3.8s;bottom:auto;top:20%}
+[data-t="insecte"] .fx i{background:linear-gradient(135deg,#e0ff8a,#7ab01a);border-radius:50%}
+/* électrik : étincelles + flash */
+[data-t="electrik"] .fx i{width:12px;height:12px;border-radius:0;background:none;bottom:auto;top:calc(var(--r) * 80%);animation:fxSpark 1.6s calc(var(--i) * -.29s) steps(4) infinite}
+[data-t="electrik"] .fx i::before{content:'⚡';position:absolute;inset:0;font-size:12px;line-height:12px;filter:drop-shadow(0 0 4px #fff27a)}
+.np[data-t="electrik"],.mn[data-t="electrik"],.atkf[data-t="electrik"]{animation:liqBreath 4.5s ease-in-out infinite,fxZap 3.1s linear infinite}
+/* glace : flocons qui tombent, éclat */
+[data-t="glace"] .fx i{width:6px;height:6px;background:#fff;box-shadow:0 0 6px #bff4ff;animation-name:fxFall;animation-duration:4.2s;bottom:auto;top:15%}
+/* dragon, spectre : volutes qui flottent */
+[data-t="dragon"] .fx i,[data-t="spectre"] .fx i{width:14px;height:8px;border-radius:50%;background:radial-gradient(ellipse,rgba(170,140,255,.85),rgba(110,70,220,0) 70%);animation-duration:3.6s}
+[data-t="spectre"] .fx i{background:radial-gradient(ellipse,rgba(210,180,255,.8),rgba(120,80,190,0) 70%)}
+.np[data-t="spectre"],.mn[data-t="spectre"],.atkf[data-t="spectre"]{animation:liqBreath 4.5s ease-in-out infinite,fxFloat 3s ease-in-out infinite}
+/* ténèbres : gouttes sombres */
+[data-t="tenebres"] .fx i{width:8px;height:10px;border-radius:50% 50% 50% 50%/60% 60% 40% 40%;background:radial-gradient(circle at 35% 30%,#6a6a80,#14141c);animation-name:fxFall;animation-duration:3s;bottom:auto;top:60%}
+/* roche, sol : petits cailloux qui tournent autour du cadre */
+[data-t="roche"] .fx i,[data-t="sol"] .fx i{--orb:calc(40px + var(--r) * 30px);left:calc(10% + var(--r) * 80%);top:45%;bottom:auto;width:8px;height:7px;border-radius:30% 50% 40% 55%;
+  background:linear-gradient(135deg,#d8c0a0,#7a6448);box-shadow:0 1px 1px rgba(0,0,0,.4);opacity:.95;animation:fxOrbit calc(5s + var(--r) * 4s) calc(var(--i) * -.9s) linear infinite}
+[data-t="sol"] .fx i{background:linear-gradient(135deg,#c48a4a,#5a3a1a)}
+/* vol : traits de vent */
+[data-t="vol"] .fx i{width:26px;height:2px;border-radius:2px;background:linear-gradient(90deg,rgba(255,255,255,0),#fff,rgba(255,255,255,0));bottom:auto;top:calc(10% + var(--r) * 80%);animation:fxWind 2.4s calc(var(--i) * -.37s) linear infinite}
+/* fée : étoiles qui scintillent */
+[data-t="fee"] .fx i{width:10px;height:10px;border-radius:0;background:none;bottom:auto;top:calc(var(--r) * 85%);animation:fxTwinkle 2.2s calc(var(--i) * -.33s) ease-in-out infinite}
+[data-t="fee"] .fx i::before{content:'✦';position:absolute;inset:0;font-size:12px;line-height:10px;color:#fff;text-shadow:0 0 6px #ffb0e0}
+/* acier, normal : reflet métallique qui balaie */
+[data-t="acier"] .fx,[data-t="normal"] .fx{inset:10% 6%;border-radius:1em;background:linear-gradient(105deg,rgba(255,255,255,0) 40%,rgba(255,255,255,.45) 50%,rgba(255,255,255,0) 60%) no-repeat;background-size:60% 100%;animation:fxShine 3.6s ease-in-out infinite}
+[data-t="acier"] .fx i,[data-t="normal"] .fx i{display:none}
+
+/* --- réglages : texte des attaques proportionnel au cadre, menu qui laisse voir les mots gravés --- */
+.atkf{container-type:inline-size}
+.atkf .b-move .mv-name{font-size:clamp(11px,3.3cqw,21px)!important}
+.atkf .b-move .mv-pp{font-size:clamp(8px,1.9cqw,13px)!important}
+.atkf .b-move .mv-ic{font-size:clamp(9px,2.4cqw,15px)!important}
+.atkf .b-move,.atkf .b-move.sel,.atkf .b-move:hover{color:#fff!important;background:linear-gradient(180deg,color-mix(in srgb,var(--b1) 75%,#fff 25%) 0%,var(--b1) 42%,var(--b2) 100%)!important}
+.atkf .b-move .mv-name,.atkf .b-move .mv-pp{color:#fff!important;text-shadow:0 2px 0 rgba(0,0,0,.55),0 0 2px rgba(0,0,0,.8),0 0 4px rgba(0,0,0,.4)!important}
+.mn > button:disabled{background:rgba(10,14,24,.35)!important}
+.mn > button.on{background:rgba(255,255,255,.08)!important}
+.mn > button,.mn > button:hover,.mn > button.on,.mn > button:disabled{border:0!important;color:transparent!important}
+#battle .b-dock.busy .mn > button{background:transparent!important;box-shadow:none!important;animation:none!important}
+#battle .b-dock .mn > button{display:block;position:absolute;padding:0;margin:0;border:0;border-radius:.6em;background:transparent;width:auto;min-width:0;gap:0;font-size:0;color:transparent;letter-spacing:0}
+#battle .b-dock .mn > button[data-t="fight"]{width:34.5%}#battle .b-dock .mn > button[data-t="mons"]{width:35.5%}#battle .b-dock .mn > button[data-t="bag"]{width:34.5%}#battle .b-dock .mn > button[data-t="run"]{width:35.5%}
+#battle .b-dock .mn > button:hover:not(:disabled){background:rgba(255,255,255,.16);box-shadow:0 0 0 2px rgba(255,255,255,.9),0 0 14px 3px rgba(255,255,255,.55)}
+#battle .b-dock .mn > button.on{background:rgba(255,255,255,.08);box-shadow:0 0 0 3px #fff,0 0 18px 5px rgba(255,255,255,.75);animation:btnPulse 1.4s ease-in-out infinite}
+#battle .b-dock .mn > button:disabled{background:rgba(10,14,24,.35)}
+#battle .b-dock .atkf .b-move:hover,#battle .b-dock .atkf .b-move.sel{transform:scale(1.05)}
+.mn > button,#battle .b-dock .mn > button,.atkf .b-move,.np,.mn,.atkf{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+#battle .b-pills .b-status:empty,#battle .b-pills .b-tags:empty{display:none}
+
+/* --- plus lisible : texte plus gros, contour sombre épais, intérieur un peu plus foncé --- */
+.np,.atkf .b-move,.tpill{-webkit-font-smoothing:antialiased}
+.np{font-size:max(11px,calc(var(--npw) / 18))}
+.np-name,.np-lv,.np-hpnum,.np-g,.atkf .b-move .mv-name,.atkf .b-move .mv-pp{-webkit-text-stroke:.16em rgba(8,12,22,.92);paint-order:stroke fill;text-shadow:0 .09em 0 rgba(0,0,0,.6)!important;color:#fff}
+.np-name{font-size:1.24em;font-weight:800;letter-spacing:.03em}
+.np-lv{font-size:1em;font-weight:800}
+.np-hpnum{font-size:.98em;font-weight:800}
+.np-g{font-size:1.28em;-webkit-text-stroke:.12em rgba(8,12,22,.9)}
+.np-g.m{color:#6cc4ff}.np-g.f{color:#ff8cbc}
+.np-cover{background:linear-gradient(180deg,color-mix(in srgb,var(--c1) 85%,#fff 15%) 0%,color-mix(in srgb,var(--c1) 88%,#000 12%) 40%,color-mix(in srgb,var(--c2) 80%,#000 20%) 100%)}
+.np-bar{box-shadow:inset 0 1px 2px rgba(0,0,0,.8),0 0 0 2px rgba(10,14,24,.85),0 0 0 3px rgba(255,255,255,.45)}
+.atkf .b-move .mv-name{font-size:clamp(12px,3.7cqw,23px)!important;font-weight:800;letter-spacing:.03em}
+.atkf .b-move .mv-pp{font-size:clamp(9px,2.1cqw,14px)!important;font-weight:800;-webkit-text-stroke:.14em rgba(8,12,22,.85)}
+.atkf .b-move{border-width:2.5px!important}
+.tpill{font-size:16px;-webkit-text-stroke:.1em rgba(8,12,22,.7);paint-order:stroke fill;border:2px solid rgba(255,255,255,.55)}
+/* le texte gravé du menu reste net : pas de transformation floue sur le cadre */
+.mn{animation:none!important}
+.mn[data-t="feu"],.mn[data-t="combat"]{animation:fxFlicker 1.1s steps(3) infinite!important}
+.mn[data-t="electrik"]{animation:fxZap 3.1s linear infinite!important}
+.np,.atkf{image-rendering:-webkit-optimize-contrast}

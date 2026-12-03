@@ -1,0 +1,362 @@
+/* =====================================================================
+   MOTEUR : rendu, ciel réaliste, océan réfléchissant, post-traitement,
+   cycle jour/nuit, outils communs.
+   ===================================================================== */
+import * as THREE from 'three';
+import { Water } from 'three/addons/objects/Water.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { CFG } from './config.js';
+
+export { THREE };
+// Un fichier (texture, modèle) n'est téléchargé qu'une fois, même s'il sert à plusieurs modèles :
+// sans ce cache, chaque arbre et chaque rocher retéléchargeait ses propres textures (≈ 40 Mo de trop au démarrage).
+THREE.Cache.enabled = true;
+
+/* ---------- Outils mathématiques ---------- */
+export const TAU = Math.PI * 2;
+export const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+export const lerp = (a, b, t) => a + (b - a) * t;
+export const smooth = (e0, e1, x) => { const t = clamp((x - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t); };
+export const lerpAngle = (a, b, t) => { const d = ((b - a + Math.PI) % TAU + TAU) % TAU - Math.PI; return a + d * t; };
+export const easeOutBack = x => { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); };
+export function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+export function hash2(x, y) { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); }
+export function vnoise(x, y) {
+  const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
+  const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+  return lerp(lerp(hash2(xi, yi), hash2(xi + 1, yi), u), lerp(hash2(xi, yi + 1), hash2(xi + 1, yi + 1), u), v) * 2 - 1;
+}
+export function fbm(x, y, oct = 4) { let s = 0, a = 0.5, f = 1, n = 0; for (let i = 0; i < oct; i++) { s += a * vnoise(x * f + i * 17.1, y * f - i * 9.7); n += a; a *= 0.5; f *= 2.03; } return s / n; }
+const _e = new THREE.Euler(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3();
+export function compose(x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = sx, sz = sx) {
+  _e.set(rx, ry, rz); _q.setFromEuler(_e); _p.set(x, y, z); _s.set(sx, sy, sz);
+  return new THREE.Matrix4().compose(_p, _q, _s);
+}
+export function lum(hex) { const c = new THREE.Color(hex); return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b; }
+export function shade(hex, l) { const c = new THREE.Color(hex); c.offsetHSL(0, 0, l); return '#' + c.getHexString(); }
+export function roundRect(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+
+/* ---------- Rendu ---------- */
+export const canvas = document.getElementById('c');
+export const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 0.62;
+export const maxAniso = renderer.capabilities.getMaxAnisotropy();
+
+export const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(0x9ec3e6, 0.00016);
+export const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.3, 14000);
+
+/* État partagé entre modules */
+export const G = { time: 0, night: 0, hour: 10, quality: 'ultra', uTime: { value: 0 }, wind: { value: 0 } };
+
+/* ---------- Textures procédurales & images ---------- */
+export function canvasTex(w, h, draw, srgb = true) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  draw(c.getContext('2d'), w, h, c);
+  const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = Math.min(16, maxAniso); return t;
+}
+const radial = stops => canvasTex(128, 128, g => { const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64); stops.forEach(([o, c]) => gr.addColorStop(o, c)); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); });
+export const glowTex = radial([[0, 'rgba(255,255,255,1)'], [0.2, 'rgba(255,255,255,0.65)'], [0.5, 'rgba(255,255,255,0.18)'], [1, 'rgba(255,255,255,0)']]);
+export const sparkTex = radial([[0, 'rgba(255,255,255,1)'], [0.15, 'rgba(255,255,255,0.9)'], [0.4, 'rgba(255,255,255,0.2)'], [1, 'rgba(255,255,255,0)']]);
+export const softTex = radial([[0, 'rgba(255,255,255,0.6)'], [0.5, 'rgba(255,255,255,0.25)'], [1, 'rgba(255,255,255,0)']]);
+export const shadowTex = radial([[0, 'rgba(0,0,0,0.55)'], [0.55, 'rgba(0,0,0,0.25)'], [1, 'rgba(0,0,0,0)']]);
+
+const imgCache = new Map();
+/** Charge une image (Promise<HTMLImageElement>), avec cache. */
+export function loadImage(src, cross = false) {
+  if (imgCache.has(src)) return imgCache.get(src);
+  const p = new Promise((res, rej) => { const im = new Image(); if (cross) im.crossOrigin = 'anonymous'; im.onload = () => res(im); im.onerror = rej; im.src = src; });
+  imgCache.set(src, p); return p;
+}
+const texCache = new Map();
+const texLoader = new THREE.TextureLoader();
+/** Texture depuis une URL (avec image de secours si elle n'existe pas). */
+/** cadre de la silhouette dans l'image (fractions 0..1) : haut, bas, gauche, droite */
+function silhouette(img) {
+  try {
+    const N = 96, c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0, N, N);
+    const d = g.getImageData(0, 0, N, N).data; let t = N, b = -1, l = N, r = -1;
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (d[(y * N + x) * 4 + 3] > 40) { if (y < t) t = y; if (y > b) b = y; if (x < l) l = x; if (x > r) r = x; }
+    if (b < 0) return null;
+    return { top: t / N, bottom: (b + 1) / N, left: l / N, right: (r + 1) / N };
+  } catch (e) { return null; }
+}
+export function urlTexture(url, fallback) {
+  const key = url + '|' + (fallback || '');
+  if (texCache.has(key)) return texCache.get(key);
+  const t = new THREE.Texture(); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = Math.min(16, maxAniso);
+  const tryLoad = (u, next) => texLoader.load(u, tx => { t.image = tx.image; t.needsUpdate = true; t.userData.loaded = true; t.userData.box = silhouette(tx.image); t.dispatchEvent({ type: 'loaded' }); }, undefined, () => { if (next) tryLoad(next); });
+  tryLoad(url, fallback);
+  texCache.set(key, t); return t;
+}
+/* Sprites Pokémon (rendus 3D « HOME », normal & shiny) */
+const SPR = 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/';
+export const monImg = (dex, shiny) => `${SPR}other/home/${shiny ? 'shiny/' : ''}${dex}.png`;
+export const monArt = (dex, shiny) => `${SPR}other/official-artwork/${shiny ? 'shiny/' : ''}${dex}.png`;
+export const monTexture = (dex, shiny) => urlTexture(monImg(dex, shiny), monArt(dex, shiny));
+
+/* Carte de normales tuilable pour l'océan (générée, aucun fichier externe) */
+function makeWaterNormals(N = 512) {
+  const h = new Float32Array(N * N), per = [4, 8, 16, 32, 64];
+  const r = mulberry32(99), grads = per.map(p => Array.from({ length: p * p }, () => r() * TAU));
+  const noiseP = (x, y, p, gi) => { // bruit de gradient périodique
+    const x0 = Math.floor(x) % p, y0 = Math.floor(y) % p, fx = x - Math.floor(x), fy = y - Math.floor(y);
+    const g = (ix, iy, dx, dy) => { const a = grads[gi][((iy + p) % p) * p + ((ix + p) % p)]; return Math.cos(a) * dx + Math.sin(a) * dy; };
+    const u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
+    return lerp(lerp(g(x0, y0, fx, fy), g(x0 + 1, y0, fx - 1, fy), u), lerp(g(x0, y0 + 1, fx, fy - 1), g(x0 + 1, y0 + 1, fx - 1, fy - 1), u), v);
+  };
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    let s = 0, a = 1;
+    per.forEach((p, i) => { s += a * noiseP(x / N * p, y / N * p, p, i); a *= 0.5; });
+    h[y * N + x] = s;
+  }
+  const data = new Uint8Array(N * N * 4), k = 9;
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const hx = h[y * N + (x + 1) % N] - h[y * N + (x - 1 + N) % N], hy = h[((y + 1) % N) * N + x] - h[((y - 1 + N) % N) * N + x];
+    const nx = -hx * k, ny = -hy * k, nz = 1, l = Math.hypot(nx, ny, nz), i = (y * N + x) * 4;
+    data[i] = (nx / l * 0.5 + 0.5) * 255; data[i + 1] = (ny / l * 0.5 + 0.5) * 255; data[i + 2] = (nz / l * 0.5 + 0.5) * 255; data[i + 3] = 255;
+  }
+  const t = new THREE.DataTexture(data, N, N, THREE.RGBAFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.needsUpdate = true;
+  return t;
+}
+/* Texture de détail (grain du sol) */
+export const detailTex = canvasTex(512, 512, (g, w, h) => {
+  // texture « peinte à la main » : grandes taches douces + milliers de petits coups de pinceau
+  const img = g.createImageData(w, h), d = img.data;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const n = 0.5 + 0.5 * (vnoise(x / 64, y / 64) * 0.6 + vnoise(x / 21 + 9, y / 21) * 0.4);
+    const v = 196 + n * 44, i = (y * w + x) * 4; d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  let sd = 7; const r = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+  g.lineCap = 'round';
+  for (let k = 0; k < 9000; k++) {
+    const x = r() * w, y = r() * h, len = 5 + r() * 12, ang = -Math.PI / 2 + (r() - 0.5) * 1.1, v = Math.round(170 + r() * 85);
+    g.strokeStyle = 'rgba(' + v + ',' + v + ',' + v + ',' + (0.35 + r() * 0.4).toFixed(2) + ')'; g.lineWidth = 1.2 + r() * 2.2;
+    for (const ox of [0, -w, w]) for (const oy of [0, -h, h]) {
+      if ((ox && Math.abs(x + ox - w / 2) > w / 2 + len) || (oy && Math.abs(y + oy - h / 2) > h / 2 + len)) continue;
+      g.beginPath(); g.moveTo(x + ox, y + oy); g.quadraticCurveTo(x + ox + Math.cos(ang + 0.4) * len * 0.5, y + oy + Math.sin(ang + 0.4) * len * 0.5, x + ox + Math.cos(ang) * len, y + oy + Math.sin(ang) * len); g.stroke();
+    }
+  }
+}, false);
+detailTex.wrapS = detailTex.wrapT = THREE.RepeatWrapping;
+
+/* ---------- Lumières ---------- */
+export const hemi = new THREE.HemisphereLight(0xdceeff, 0x4a5a40, 0.35); scene.add(hemi);
+/* lumière d'ambiance douce : éclaircit les ombres du style « anime » */
+export const ambient = new THREE.AmbientLight(0xc8d8ff, 0.5); scene.add(ambient);
+export const sun = new THREE.DirectionalLight(0xffffff, 3);
+sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096);
+Object.assign(sun.shadow.camera, { left: -90, right: 90, top: 90, bottom: -90, near: 1, far: 700 });
+sun.shadow.camera.updateProjectionMatrix(); sun.shadow.bias = -0.00025; sun.shadow.normalBias = 0.05;
+scene.add(sun, sun.target);
+
+/* ---------- Ciel (dégradé atmosphérique + soleil) ---------- */
+const SU = { top: { value: new THREE.Color() }, hor: { value: new THREE.Color() }, sunDir: { value: new THREE.Vector3(0, 1, 0) }, sunCol: { value: new THREE.Color() }, sunVis: { value: 1 }, dusk: { value: 0 } };
+export const sky = new THREE.Mesh(new THREE.SphereGeometry(9000, 48, 24), new THREE.ShaderMaterial({
+  side: THREE.BackSide, depthWrite: false, fog: false, uniforms: SU,
+  vertexShader: `varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+  fragmentShader: `uniform vec3 top, hor, sunDir, sunCol; uniform float sunVis, dusk; varying vec3 vW;
+    void main(){ vec3 d = normalize(vW - cameraPosition); float h = d.y;
+      vec3 col = mix(hor, top, pow(clamp(h, 0.0, 1.0), 0.42));
+      col = mix(col, hor * 0.55, smoothstep(0.0, -0.25, h));
+      vec3 sd = normalize(sunDir); float s = max(dot(d, sd), 0.0);
+      float band = exp(-abs(h) * 9.0) * dusk;                          // lueur du couchant sur l'horizon
+      col += vec3(1.0, 0.45, 0.2) * band * (0.35 + 0.65 * pow(s, 3.0)) * 0.9;
+      col += sunCol * (pow(s, 2200.0) * 40.0 + pow(s, 90.0) * 0.6 + pow(s, 8.0) * 0.18) * sunVis;
+      gl_FragColor = vec4(col, 1.0); }`
+}));
+sky.frustumCulled = false; sky.renderOrder = -10; scene.add(sky);
+const SKY = { dayTop: new THREE.Color('#1d64c4'), dayHor: new THREE.Color('#9fcff2'), duskTop: new THREE.Color('#2b3a78'), duskHor: new THREE.Color('#f4a072'), nightTop: new THREE.Color('#01040c'), nightHor: new THREE.Color('#0b1530') };
+/* Éclairage d'ambiance (reflets) : un ciel simplifié aux couleurs maîtrisées */
+const envU = { top: { value: new THREE.Color() }, hor: { value: new THREE.Color() }, bot: { value: new THREE.Color() }, sunDir: { value: new THREE.Vector3(0, 1, 0) }, sunCol: { value: new THREE.Color() } };
+const skyScene = new THREE.Scene();
+skyScene.add(new THREE.Mesh(new THREE.SphereGeometry(100, 32, 16), new THREE.ShaderMaterial({
+  side: THREE.BackSide, uniforms: envU,
+  vertexShader: `varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+  fragmentShader: `uniform vec3 top, hor, bot, sunDir, sunCol; varying vec3 vD; void main(){ vec3 d = normalize(vD);
+    vec3 c = d.y > 0.0 ? mix(hor, top, pow(d.y, 0.5)) : mix(hor, bot, pow(-d.y, 0.4));
+    c += sunCol * pow(max(dot(d, normalize(sunDir)), 0.0), 64.0) * 3.0;
+    gl_FragColor = vec4(c, 1.0); }`
+})));
+const pmrem = new THREE.PMREMGenerator(renderer);
+let envRT = null, lastEnvSun = new THREE.Vector3(9, 9, 9), envTimer = 0;
+const ENV = { dayTop: new THREE.Color('#5b9ad6'), dayHor: new THREE.Color('#b9d3e6'), duskHor: new THREE.Color('#e39a6a'), nightTop: new THREE.Color('#05070f'), nightHor: new THREE.Color('#0f1830'), bot: new THREE.Color('#2a3a44') };
+function refreshEnvironment() {
+  if (envRT) envRT.dispose();
+  envRT = pmrem.fromScene(skyScene, 0, 0.1, 1000);
+  scene.environment = envRT.texture;
+}
+
+/* Étoiles & lune */
+export const stars = (() => {
+  const g = new THREE.BufferGeometry(), p = [], c = [], r = mulberry32(42);
+  for (let i = 0; i < 4000; i++) {
+    const u = r() * TAU, v = Math.acos(r() * 0.98), R = 9000;
+    p.push(Math.sin(v) * Math.cos(u) * R, Math.cos(v) * R, Math.sin(v) * Math.sin(u) * R);
+    const k = 0.6 + r() * 0.4, tint = r(); c.push(k * (tint > 0.8 ? 1 : 0.85), k * 0.9, k * (tint < 0.2 ? 0.75 : 1));
+  }
+  g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3));
+  const s = new THREE.Points(g, new THREE.PointsMaterial({ size: 2.4, sizeAttenuation: false, vertexColors: true, transparent: true, opacity: 0, depthWrite: false, fog: false }));
+  s.frustumCulled = false; s.renderOrder = -9; scene.add(s);
+  s.layers.set(1); camera.layers.enable(1);   // calque à part : pas de reflets d'étoiles parasites dans l'eau
+  return s;
+})();
+const moonTex = canvasTex(256, 256, (g) => {
+  const gr = g.createRadialGradient(110, 110, 10, 128, 128, 128); gr.addColorStop(0, '#fffef4'); gr.addColorStop(1, '#d9d6c4'); g.fillStyle = gr; g.beginPath(); g.arc(128, 128, 126, 0, TAU); g.fill();
+  const r = mulberry32(5); for (let i = 0; i < 26; i++) { g.fillStyle = `rgba(150,145,130,${0.15 + r() * 0.2})`; g.beginPath(); g.arc(30 + r() * 196, 30 + r() * 196, 6 + r() * 22, 0, TAU); g.fill(); }
+});
+export const moon = new THREE.Sprite(new THREE.SpriteMaterial({ map: moonTex, fog: false, depthWrite: false, transparent: true }));
+moon.scale.setScalar(380);
+const moonGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: '#a9b8ff', transparent: true, opacity: 0.5, depthWrite: false, fog: false, blending: THREE.AdditiveBlending }));
+moonGlow.scale.setScalar(2.8); moon.add(moonGlow); scene.add(moon);
+
+/* ---------- Océan réfléchissant ---------- */
+export const water = new Water(new THREE.PlaneGeometry(40000, 40000), {
+  textureWidth: 1024, textureHeight: 1024, waterNormals: makeWaterNormals(), sunDirection: new THREE.Vector3(0, 1, 0),
+  sunColor: 0xffffff, waterColor: 0x0a4f73, distortionScale: 3.2, fog: true,
+});
+water.rotation.x = -Math.PI / 2; water.material.uniforms.size.value = 1.6; water.receiveShadow = false; scene.add(water);
+/* le reflet de l'océan ne redessine pas les objets listés dans G.mirrorHide (la région de l'aventure : sinon tout est dessiné deux fois) */
+/* performance : le reflet est recalculé une image sur deux (le précédent reste affiché, avec sa propre projection),
+   et sans retraverser toute la scène (les positions viennent d'être calculées pour l'image principale) */
+{ const before = water.onBeforeRender; let tick = 0;
+  water.onBeforeRender = function (...a) {
+    if ((tick++ & 1) === 1) return;
+    const h = G.mirrorHide || [], st = h.map(o => o.visible); for (const o of h) o.visible = false;
+    scene.matrixWorldAutoUpdate = false;
+    try { before.apply(this, a); } finally { scene.matrixWorldAutoUpdate = true; h.forEach((o, i) => { o.visible = st[i]; }); }
+  }; }
+export const seabed = new THREE.Mesh(new THREE.PlaneGeometry(40000, 40000).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#0b3550', roughness: 1 }));
+seabed.position.y = -16; scene.add(seabed);
+
+/* Petites vagues pour faire tanguer les bateaux (l'eau elle-même est animée par le shader) */
+export function waveH(x, z, t) {
+  return 0.35 * Math.sin(0.05 * x + t * 0.9) + 0.3 * Math.sin(0.065 * z - t * 1.1 + 1.3) + 0.15 * Math.sin(0.11 * (x + z) + t * 1.7);
+}
+
+/* ---------- Post-traitement : MSAA + bloom ---------- */
+const rt = new THREE.WebGLRenderTarget(window.innerWidth, window.innerHeight, { type: THREE.HalfFloatType, samples: 4 });
+export const composer = new EffectComposer(renderer, rt);
+composer.addPass(new RenderPass(scene, camera));
+export const bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.5, 0.4, 3.2);
+composer.addPass(bloom);
+composer.addPass(new OutputPass());
+/* étalonnage « anime » (défini dans style.js, branché ici pour rester après la conversion des couleurs) */
+export const gradePass = { pass: null };
+export function addGradePass(shader) { gradePass.pass = new ShaderPass(shader); composer.addPass(gradePass.pass); }
+
+/** performance : three.js recalcule chaque image la position de TOUS les objets, même cachés (intérieurs, ancien village, îles lointaines…).
+ *  On fige la scène et les grands groupes (ils ne bougent jamais), et on saute les sous-arbres invisibles. Un objet qui réapparaît
+ *  est remis à jour à l'image suivante, avant d'être dessiné. */
+/** performance : au-delà de FAR_CULL le brouillard cache déjà tout (> 99 %) — on ne fait même plus parcourir ces objets au moteur.
+ *  On ne touche pas à « visible » tel que le jeu le voit : chaque objet garde ce que le jeu veut (want) et un drapeau « trop loin » (far) ;
+ *  le moteur ne dessine que si want && !far. Sphère englobante calculée une fois, recalculée si l'objet bouge (bateaux). */
+const FAR_CULL = 2000, _cb = new THREE.Box3(), _cs = new THREE.Sphere(), _cp = new THREE.Vector3();
+let farTick = 0; const _cp2 = new THREE.Vector3(), _lastCull = new THREE.Vector3(1e9, 0, 0);
+function farCull(skip) {
+  camera.getWorldPosition(_cp);
+  let budget = 40;   // sphères recalculées au plus 40 par passage (pas d'à-coup au chargement)
+  for (const c of scene.children) {
+    if (c.isLight || c.isCamera || c.isSprite || c.isPoints || skip.includes(c)) continue;
+    let u = c.userData.__cull;
+    if (!u) {
+      u = c.userData.__cull = { want: c.visible, far: false, ok: false, x: 0, y: 0, z: 0, r: 0, px: NaN, pz: NaN, at: -1e9 };
+      // réapparition (intérieur, île) : affichée tout de suite, sans attendre le prochain tri
+      Object.defineProperty(c, 'visible', { get() { return u.want && !u.far; }, set(v) { if (v && !u.want) u.far = false; u.want = v; }, configurable: true });
+    }
+    const moved = c.position.x !== u.px || c.position.z !== u.pz;
+    if ((!u.ok || (moved && farTick - u.at > 30)) && budget > 0) {
+      budget--; u.at = farTick; u.px = c.position.x; u.pz = c.position.z;
+      _cb.setFromObject(c);
+      if (_cb.isEmpty()) { u.ok = 'never'; continue; }
+      _cb.getBoundingSphere(_cs);
+      if (!isFinite(_cs.radius) || !isFinite(_cs.center.x)) { u.ok = 'never'; continue; }
+      u.ok = true; u.x = _cs.center.x; u.y = _cs.center.y; u.z = _cs.center.z; u.r = _cs.radius;
+    }
+    if (u.ok !== true) { u.far = false; continue; }
+    const dx = u.x - _cp.x, dy = u.y - _cp.y, dz = u.z - _cp.z, lim = FAR_CULL + u.r;
+    u.far = dx * dx + dy * dy + dz * dz > lim * lim;
+  }
+}
+export function skipHiddenMatrices(groups) {
+  camera.getWorldPosition(_cp2);
+  if ((farTick++ % 6) === 0 || _cp2.distanceToSquared(_lastCull) > 2500) { _lastCull.copy(_cp2); farCull(groups); }   // téléportation : on retrie aussitôt
+  if (scene.matrixAutoUpdate) { scene.updateMatrix(); scene.matrixAutoUpdate = false; scene.matrixWorldNeedsUpdate = true; }
+  for (const c of scene.children) c.matrixWorldAutoUpdate = c.visible;
+  for (const g of groups) {
+    if (!g) continue;
+    if (g.matrixAutoUpdate) { g.updateMatrix(); g.matrixAutoUpdate = false; g.matrixWorldNeedsUpdate = true; }
+    for (const c of g.children) c.matrixWorldAutoUpdate = c.visible;
+  }
+}
+export function setQuality(q) {
+  G.quality = q;
+  // Ultra : on calcule l'image plus grande que l'écran puis on la réduit (bords bien lisses)
+  const dpr = window.devicePixelRatio || 1, pr = q === 'ultra' ? Math.min(dpr * 1.5, 2.25) : Math.min(dpr, q === 'haute' ? 1.5 : 1);
+  renderer.setPixelRatio(pr); composer.setPixelRatio(pr);
+  const ns = q === 'normale' ? 2 : q === 'haute' ? 4 : 8; if (rt.samples !== ns) { rt.samples = ns; rt.dispose(); composer.renderTarget1.samples = composer.renderTarget2.samples = ns; composer.renderTarget1.dispose(); composer.renderTarget2.dispose(); }
+  sun.shadow.mapSize.set(q === 'normale' ? 2048 : 4096, q === 'normale' ? 2048 : 4096);
+  if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+  bloom.enabled = q !== 'normale';
+  onResize();
+}
+export function onResize() {
+  camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight); composer.setSize(window.innerWidth, window.innerHeight);
+}
+addEventListener('resize', onResize);
+
+/* ---------- Cycle jour / nuit ---------- */
+export const sunDir = new THREE.Vector3(), lightDir = new THREE.Vector3(0, 1, 0);
+const FOG = { day: new THREE.Color('#9ec3e6'), dusk: new THREE.Color('#e8a37a'), night: new THREE.Color('#0a1328') };
+const WC = { day: new THREE.Color('#06507e'), dusk: new THREE.Color('#2a4766'), night: new THREE.Color('#041628') };
+const glowUpdaters = [];
+export const onNight = f => glowUpdaters.push(f);
+const _c = new THREE.Color(), _c2 = new THREE.Color();
+export function updateSky(dt, focus) {
+  G.hour = (G.hour + dt * 24 / (CFG.dayMinutes * 60)) % 24;
+  const ang = (G.hour - 6) / 24 * TAU;
+  sunDir.set(Math.cos(ang), Math.sin(ang), -0.35).normalize();
+  const el = sunDir.y, day = smooth(-0.06, 0.25, el), dusk = Math.exp(-Math.pow((el - 0.02) / 0.13, 2));
+  G.night = 1 - smooth(-0.2, 0.03, el);
+  SU.sunDir.value.copy(sunDir); SU.dusk.value = dusk; SU.sunVis.value = smooth(-0.06, 0.03, el);
+  SU.top.value.copy(SKY.nightTop).lerp(SKY.dayTop, day).lerp(SKY.duskTop, dusk * 0.5);
+  SU.hor.value.copy(SKY.nightHor).lerp(SKY.dayHor, day).lerp(SKY.duskHor, dusk * 0.75);
+  SU.sunCol.value.setRGB(1, 0.85 - dusk * 0.3, 0.65 - dusk * 0.4);
+  _c.copy(SU.hor.value).multiplyScalar(0.92);
+  scene.fog.color.copy(_c);
+  if (el > -0.02) { lightDir.copy(sunDir); sun.color.setRGB(1, 0.93 - dusk * 0.28, 0.85 - dusk * 0.45); sun.intensity = 3.2 * smooth(-0.02, 0.2, el); }
+  else { lightDir.set(-sunDir.x, -sunDir.y, -sunDir.z); sun.color.set('#9fb4ff'); sun.intensity = 0.9 * smooth(0.02, 0.25, -el); }
+  hemi.intensity = (0.15 + 0.3 * day + 0.25 * G.night) * 1.8; hemi.color.copy(_c).lerp(new THREE.Color(1, 1, 1), 0.4);
+  ambient.intensity = 0.18 + 0.55 * day + 0.2 * G.night; ambient.color.copy(_c).lerp(new THREE.Color(1, 1, 1), 0.55);
+  if (G.cave) { sun.intensity *= 0.12; hemi.intensity *= 0.32; ambient.intensity *= 0.3; scene.fog.color.set('#0d0a08'); scene.fog.density = 0.0085; } else scene.fog.density = G.fogD || 0.00016;
+  water.material.uniforms.sunDirection.value.copy(lightDir);
+  water.material.uniforms.sunColor.value.copy(sun.color).multiplyScalar(el > 0 ? smooth(0, 0.15, el) : 0.04 * smooth(0.05, 0.3, -el));
+  _c2.copy(WC.night).lerp(WC.day, day).lerp(WC.dusk, dusk * 0.4); water.material.uniforms.waterColor.value.copy(_c2);
+  renderer.toneMappingExposure = lerp(1.1, 0.85, day);
+  stars.material.opacity = G.night; stars.position.copy(camera.position);
+  sky.position.copy(camera.position);
+  moon.visible = -el > -0.25; moon.position.copy(camera.position).addScaledVector(sunDir, -8000);
+  // éclairage d'ambiance (reflets) recalculé quand le soleil a bougé
+  envU.top.value.copy(ENV.nightTop).lerp(ENV.dayTop, day).multiplyScalar(0.8);
+  envU.hor.value.copy(ENV.nightHor).lerp(ENV.dayHor, day).lerp(ENV.duskHor, dusk * 0.6).multiplyScalar(0.8);
+  envU.bot.value.copy(ENV.bot).multiplyScalar(0.25 + 0.5 * day);
+  envU.sunDir.value.copy(lightDir); envU.sunCol.value.copy(sun.color).multiplyScalar(el > 0 ? 1 : 0.2);
+  envTimer -= dt;
+  if (envTimer <= 0 && lastEnvSun.distanceToSquared(sunDir) > 0.0004) { envTimer = 1.5; lastEnvSun.copy(sunDir); refreshEnvironment(); }
+  for (const f of glowUpdaters) f(G.night);
+  // ombres centrées sur le joueur
+  sun.position.copy(focus).addScaledVector(lightDir, 350); sun.target.position.copy(focus); sun.target.updateMatrixWorld();
+}
+refreshEnvironment();

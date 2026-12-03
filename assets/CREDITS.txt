@@ -1,0 +1,33 @@
+﻿CRÃ‰DITS DES RESSOURCES LIBRES DE DROITS (licence CC0 â€” domaine public)
+=====================================================================
+
+ModÃ¨les 3D de vÃ©gÃ©tation (assets/nature)
+  Stylized Nature MegaKit (version gratuite) â€” Quaternius â€” https://quaternius.com
+  https://quaternius.itch.io/stylized-nature-megakit
+
+Musiques (assets/audio/music) â€” OpenGameArt.org
+  port.ogg, ile.ogg, ile_tropicale.ogg, nuit.ogg, menu.ogg
+      Â« JRPG Music Pack #1 [Exploration] Â» et Â« #2 [Towns] Â» â€” Juhani Junkala (subspaceaudio)
+  mer.mp3       Â« Happy Ukelele Island Surfing Theme Â» â€” Tarush Singhal
+  combat.mp3    Â« Battle Theme A Â» â€” cynicmusic
+  piano.mp3     Â« JRPG Piano Â» â€” joth
+
+Bruitages et jingles (assets/audio/sfx, assets/audio/jingles)
+  Â« RPG Sounds Â», Â« Interface Sounds Â», Â« Music Jingles Â» â€” Kenney â€” https://www.kenney.nl
+
+Ces ressources sont dans le domaine public (CC0) : aucune obligation de citer les auteurs,
+mais c'est une belle faÃ§on de les remercier.
+
+BÃ¢timents et mobilier urbain : KayKit City Builder Bits â€” Kay Lousberg (kaylousberg.itch.io), licence CC0 (assets/ville/kay)
+Meubles des intÃ©rieurs : KayKit Furniture Bits â€” Kay Lousberg (kaylousberg.itch.io), licence CC0 (assets/meubles)
+Maison Ã  colombages : Quaternius (poly.pizza), licence CC0 (assets/ville/maison_q3.glb)
+BÃ¢timents mÃ©diÃ©vaux : Fantasy Town Kit et Castle Kit â€” Kenney (kenney.nl), licence CC0 (assets/kenney)
+Grotte du Mont-Ã‰clair : Modular Cave Kit â€” Kenney (kenney.nl), licence CC0 (assets/kenney/cave)
+Vie des villes et plage : Pirate Kit, Nature Kit et Food Kit â€” Kenney (kenney.nl), licence CC0 (assets/kenney/pirate, /nature, /food) ; banc : KayKit City Builder Bits (CC0)
+DÃ©coration (drapeaux, banniÃ¨res, affiches, Balls, Å“ufs) : illustrations reprises des projets de Wiwi (Â« site jeux train wiwi Â» et Â« site web jeux chasse au oeufs Â»), rÃ©duites dans assets/deco
+Cadres du HUD par type (plaques de nom, menu de combat, attaques, carte de profil) : dÃ©coupÃ©s dans les planches de Wiwi (assets/encadrer hud) par outils/decoupe-hud.html, rÃ©sultat dans assets/hud
+Polices : Google Fonts (Cinzel Decorative, Luckiest Guy, Bungee, Orbitron, Shrikhand, Lilita One, Black Ops One, Archivo, Righteous) â€” licence SIL OFL
+
+- Bruitages (assets/audio/sfx2) : « RPG Sound Pack » par artisticdude (CC0) et « 100 CC0 SFX » par rubberduck (CC0), opengameart.org
+- Bruits de pas (assets/audio/pas) : « Fantozzi's Footsteps (Grass/Sand & Stone) », Fantozzi / qubodup (CC0), opengameart.org
+- Musiques « Chiptune Adventures » : Juhani Junkala (CC0), opengameart.org

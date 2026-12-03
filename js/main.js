@@ -1,0 +1,1798 @@
+/* =====================================================================
+   L'ARCHIPEL DES CADEAUX — logique du jeu
+   Boucle : port → navigation → îles (captures + objets) → retour au port pour vendre et acheter
+   ===================================================================== */
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { renderer, skipHiddenMatrices } from './core.js';
+import { setVillageStyle } from './village.js';
+import { FEEL, shake, timeScale, unshakeCamera, shakeCamera, dust, squash, updateFeel } from './feel.js';
+import { THREE, scene, camera, composer, canvas, G, TAU, clamp, lerp, lerpAngle, updateSky, setQuality, onResize, waveH, softTex, monImg, monArt, roundRect , addGradePass, sky, water, seabed } from './core.js';
+import { buildWorld, updateWorld, islandHeight, terrainHeightAt, shoreDistance, boatColliders, chests, refreshChests, PORT_SLOTS, PORT } from './world.js';
+import { createShip, buildShipParts, poseShip, buildTrainer, seatTrainer, unseatTrainer, disposeTrainer, ART } from './ship.js';
+import { wilds, populateIsland, refreshAllLegends, resetWilds, updateWilds, nearestWild, catchChance, animateThrow, runAnims, fleeWild, captureDone, scheduleRespawn, sparkle } from './wild.js';
+import { buildPort, updatePort, nearestVendor, VENDORS } from './port.js';
+import { stockIsland, updatePickups, nearestPickup, takePickup, resetPickups } from './items.js';
+import { updateStyle, buildClouds, GradeShader } from './style.js';
+import { BRUME, brumeLanding, RZ, RZ_OLD } from './aventure.js';
+import { ADV, REGION, groundKind, buildRegion, spawnNPCs, updateAdventure, advPrompt, advInteract, startPosition, introScene, healPlaceName, healSpot, placeStart, placeHeal, restoreRoom } from './aventure.js';
+import { makeChar } from './persos.js';
+import { maxHp as calcMaxHp, TYPE_INFO, STATUS_NAME, expProgress } from './combat.js';
+import { DLG, dialogKey } from './dialogue.js';
+import { openWorldMap, preloadMap } from './carte.js';
+import { MER, destinations, setCourse, clearCourse, currentAt, updateMer, onCapButton } from './mer.js';
+import { loadFrames, withFx, plateHTML } from './hud-types.js';
+import { initCombat, startBattle, battleKey, battleCamera, updateBattle, renderHudTeam, openTeam, openDex, prepPlayer, healAll, teamOf, inTeam, toggleTeam, HEAL_SHOP } from './combat-ui.js';
+import { monValue, fmt, STARS, RARITY_NAME, SIZE, rankOf, ballById } from './economy.js';
+import { Sound } from './audio.js';
+import { CFG, ECO, ITEMS, LOTS, BALLS, ISLANDS, FIGUREHEADS, ACCESSORIES, HULL_PATTERNS, HULL_FINISHES, TRAINERS, LOOK_PARTS } from './config.js';
+
+window.__moduleLoaded = true;
+const $ = id => document.getElementById(id);
+const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+
+/* =====================================================================
+   ÉTAT
+   ===================================================================== */
+window.playerShipConfig = null;
+let dayNum = 1, prevHour = null;   // numéro du jour en cours · heure à l'image précédente (détection du lever du soleil)
+let state = 'loading';            // loading | home | atelier | play
+let playerCount = 1, curIdx = 0, editIdx = 0, editCfg = null, previewShip = null, pendingRebuild = false, atelierMode = 'new';
+const players = [], visitors = [];
+const cur = () => players[curIdx];
+const ATELIER_POS = new THREE.Vector3(0, 0, -30);
+const PIER_Y = 2.05;
+camera.position.set(-6, 15, 4);
+const controls = new OrbitControls(camera, canvas);
+controls.target.set(ATELIER_POS.x, 6, ATELIER_POS.z); controls.enableDamping = true; controls.dampingFactor = 0.08;
+controls.minDistance = 12; controls.maxDistance = 70; controls.maxPolarAngle = 1.47; controls.enablePan = false; controls.autoRotate = true; controls.autoRotateSpeed = 0.7;
+
+const DEFAULT_NAMES = ['Sacha', 'Ondine', 'Pierre', 'Flora'];
+const DEFAULT_SHIPS = ['Le Fulgurant', "L'Écume Bleue", 'Le Roc Vaillant', 'La Fleur des Mers'];
+const LOOKS = [
+  { hull: '#c0392b', trim: '#ffcb05', deck: '#c8a06a', sail: '#ffffff', ball: 'pokeball', fig: 'pikachu', pat: 'eclairs' },
+  { hull: '#2a75bb', trim: '#ffffff', deck: '#e8d3a9', sail: '#eaf6ff', ball: 'scubaball', fig: 'lokhlass', pat: 'vagues' },
+  { hull: '#1f2937', trim: '#ffcb05', deck: '#8b5a2b', sail: '#fff3d6', ball: 'hyperball', fig: 'dracaufeu', pat: 'flammes' },
+  { hull: '#27ae60', trim: '#ffffff', deck: '#f5e6c8', sail: '#fff0f6', ball: 'loveball', fig: 'evoli', pat: 'etoiles' },
+];
+const PRESETS = {
+  hull: ['#c0392b', '#2a75bb', '#27ae60', '#f39c12', '#8e44ad', '#1f2937', '#ffffff', '#e84393', '#0f766e', '#7c2d12'],
+  trim: ['#ffcb05', '#ffffff', '#1f2a44', '#e3350d', '#3ecf8e', '#c9a24a', '#ff8af0', '#5ad1ff'],
+  deck: ['#c8a06a', '#8b5a2b', '#e8d3a9', '#5d4037', '#9aa5b1', '#2d3436', '#f5e6c8', '#a0522d'],
+  sail: ['#ffffff', '#fff3d6', '#ffcb05', '#e3350d', '#2a75bb', '#1f2937', '#a3e4d7', '#f8c8dc', '#c39bd3', '#eaf6ff'],
+};
+const DEFAULT_TRAINERS = ['pokeball', 'urban', 'explorer', 'scout'];
+const OLD_TRAINER = { dresseur3d: 'pokeball', dresseuse3d: 'urban', modele3d: 'pokeball' };
+const ACC_DEFAULT = { cannons: true, buoys: true, lights: true, bunting: false, barrels: true, wheel: true, plants: false, statue: false, wings: false, spyglass: false };
+function defaultCfg(i) {
+  const L = LOOKS[i % 4];
+  return {
+    pseudo: DEFAULT_NAMES[i % 4], shipName: DEFAULT_SHIPS[i % 4], trainer: DEFAULT_TRAINERS[i % 4], hullColor: L.hull, trimColor: L.trim, deckColor: L.deck, sailColor: L.sail,
+    hullPattern: L.pat, hullFinish: 'laque', masts: 1, sailArt: { kind: 'ball', id: L.ball }, flag: { kind: 'couleur' }, figurehead: L.fig, accessories: { ...ACC_DEFAULT }, look: {},
+  };
+}
+const HEX = /^#[0-9a-fA-F]{6}$/;
+function validArt(a, allowColor) {
+  if (!a || typeof a !== 'object') return null;
+  if (a.kind === 'uni' || (allowColor && a.kind === 'couleur')) return { kind: a.kind };
+  if (ART[a.kind] && ART[a.kind].some(x => x.id === a.id)) return { kind: a.kind, id: a.id };
+  return null;
+}
+function validLook(l) { const out = {}; if (!l || typeof l !== 'object') return out; for (const [k] of LOOK_PARTS) if (HEX.test(l[k])) out[k] = l[k]; if (l.noHat) out.noHat = true; return out; }
+function normalizeCfg(o, i = 0) {
+  const d = defaultCfg(i), s = (v, n, def) => (typeof v === 'string' && v.trim()) ? v.trim().slice(0, n) : def;
+  const c = {
+    pseudo: s(o.pseudo, 18, d.pseudo), shipName: s(o.shipName, 24, d.shipName),
+    trainer: TRAINERS.some(t => t.id === (OLD_TRAINER[o.trainer] || o.trainer)) ? (OLD_TRAINER[o.trainer] || o.trainer) : d.trainer,
+    look: validLook(o.look),
+    hullColor: HEX.test(o.hullColor) ? o.hullColor : d.hullColor, trimColor: HEX.test(o.trimColor) ? o.trimColor : d.trimColor,
+    deckColor: HEX.test(o.deckColor) ? o.deckColor : d.deckColor, sailColor: HEX.test(o.sailColor) ? o.sailColor : d.sailColor,
+    hullPattern: HULL_PATTERNS.some(p => p[0] === o.hullPattern) ? o.hullPattern : d.hullPattern,
+    hullFinish: HULL_FINISHES.some(p => p[0] === o.hullFinish) ? o.hullFinish : d.hullFinish,
+    masts: o.masts === 2 ? 2 : 1,
+    sailArt: validArt(o.sailArt) || (['pokeball', 'superball', 'hyperball'].includes(o.motif) ? { kind: 'ball', id: o.motif } : o.motif === 'uni' ? { kind: 'uni' } : d.sailArt),
+    flag: validArt(o.flag, true) || d.flag,
+    figurehead: FIGUREHEADS.some(f => f[0] === o.figurehead) ? o.figurehead : d.figurehead,
+    accessories: { ...ACC_DEFAULT },
+  };
+  for (const [k] of ACCESSORIES) if (o.accessories && k in o.accessories) c.accessories[k] = !!o.accessories[k];
+  c.sailArt2 = c.sailArt;
+  return c;
+}
+
+/* ---------- Codes de partage ---------- */
+const b64e = s => { const bytes = new TextEncoder().encode(s); let bin = ''; bytes.forEach(b => bin += String.fromCharCode(b)); return btoa(bin); };
+const b64d = s => new TextDecoder().decode(Uint8Array.from(atob(s), c => c.charCodeAt(0)));
+function encodeCfg(c) { const { sailArt2, ...rest } = c; return 'PKB2-' + b64e(JSON.stringify(rest)); }
+function decodeCfg(code) {
+  let s = (code || '').trim().replace(/\s+/g, '');
+  if (s.startsWith('PKB2-')) return normalizeCfg(JSON.parse(b64d(s.slice(5))));
+  if (s.startsWith('PKB1-')) s = s.slice(5);
+  const o = JSON.parse(b64d(s));
+  if (!HEX.test(o.h)) throw new Error('code invalide');
+  return normalizeCfg({ pseudo: o.p, shipName: o.n, hullColor: o.h, deckColor: o.d, sailColor: o.s, motif: o.m, figurehead: o.f, accessories: { cannons: o.a?.[0], buoys: o.a?.[1] } });
+}
+
+/* ---------- Lots (mémorisés dans le navigateur) ---------- */
+const LOT_KEY = 'archipel-lots-v1';
+function lotWins() { try { return JSON.parse(localStorage.getItem(LOT_KEY) || '[]'); } catch { return []; } }
+function saveWins(w) { try { localStorage.setItem(LOT_KEY, JSON.stringify(w)); } catch { } }
+const winsOf = id => lotWins().filter(w => w.lot === id).length;
+const lotLeft = l => l.stock === Infinity ? Infinity : Math.max(0, l.stock - winsOf(l.id));
+
+/* ---------- Sauvegarde ---------- */
+const SAVE_KEY = 'archipel-save-v1';
+function serializePlayer(p) {
+  return { cfg: p.cfg, money: p.money, xp: p.xp, balls: p.balls, mons: p.mons, items: p.items, found: [...p.inventory], owned: [...p.giftsOwned], team: p.team, seen: [...p.dexSeen], caught: [...p.dexCaught], teamInit: p.teamInit, today: [...p.giftsToday], legToday: [...p.legendsToday], lots: p.lots, visited: [...p.visited], uid: p.uid };
+}
+let saveTimer = 0;
+/* ---------- sauvegardes de l'aventure : 3 emplacements, copie de secours, version ----------
+   · l'emplacement 1 garde l'ancienne clé : les parties déjà commencées sont retrouvées telles quelles ;
+   · chaque sauvegarde porte un numéro de version ; les anciennes sont mises à niveau, les plus récentes refusées ;
+   · on n'écrit jamais un état incomplet, et une copie de secours (.bak) est gardée (au plus toutes les 10 min) ;
+   · si la sauvegarde est illisible, la copie de secours est chargée. */
+const ADV_KEY = 'pokewiwi-aventure-v1', SLOT_KEYS = [ADV_KEY, 'pokewiwi-aventure-s2', 'pokewiwi-aventure-s3'], SLOT_SEL = 'pokewiwi-slot', ADV_SAVE_V = 2;
+let slot = (() => { try { const n = parseInt(localStorage.getItem(SLOT_SEL), 10); return n >= 0 && n < SLOT_KEYS.length ? n : 0; } catch { return 0; } })();
+const ADV_MIGRATIONS = {
+  1: s => { s.adv = s.adv || {}; s.look = s.look || {}; s.player.balls = s.player.balls || {}; return s; },   // v1 → v2 : champs garantis
+};
+function validAdv(s) { const pl = s && s.player; return !!(pl && pl.cfg && Array.isArray(pl.mons) && s.look && typeof s.look === 'object'); }
+/** Lit une sauvegarde : un objet prêt à charger, ou 'newer' / 'bad' / null (vide). */
+function parseAdv(raw) {
+  if (!raw) return null;
+  let s; try { s = JSON.parse(raw); } catch { return 'bad'; }
+  if (!s || typeof s !== 'object' || !s.player) return 'bad';
+  let v = Number(s.v) || 1;
+  if (v > ADV_SAVE_V) return 'newer';
+  try { while (v < ADV_SAVE_V) { s = ADV_MIGRATIONS[v](s); v++; s.v = v; } } catch { return 'bad'; }
+  if (!validAdv(s)) return 'bad';
+  if (!Array.isArray(s.tpos) || s.tpos.length !== 3 || !s.tpos.every(Number.isFinite)) { s.tpos = [0, 0, 0]; s.badPos = true; }   // position perdue : retour à la maison
+  return s;
+}
+function readAdvSave(i = slot, loud = false) {
+  let raw = null, bak = null; try { raw = localStorage.getItem(SLOT_KEYS[i]); bak = localStorage.getItem(SLOT_KEYS[i] + '.bak'); } catch { }
+  const s = parseAdv(raw); if (s && typeof s === 'object') return s;
+  if (s === 'newer') { if (loud) toast('⚠️ Cette sauvegarde vient d’une version plus récente du jeu : elle n’est pas chargée.', 5000); return null; }
+  const b = parseAdv(bak); if (b && typeof b === 'object') { if (loud && s === 'bad') setTimeout(() => toast('🛟 La sauvegarde était abîmée : la copie de secours a été chargée.', 5000), 3200); return b; }
+  return null;
+}
+let bakAt = 0, saveWarned = false;
+function writeAdv(data) {
+  const k = SLOT_KEYS[slot];
+  try {
+    const json = JSON.stringify(data);
+    if (!validAdv(JSON.parse(json)) || !data.tpos.every(Number.isFinite)) { console.warn('Sauvegarde ignorée : état incomplet'); return; }   // ne jamais remplacer une bonne sauvegarde par un état cassé
+    const now = Date.now();
+    if (now - bakAt > 10 * 60e3) { const old = localStorage.getItem(k); if (old && typeof parseAdv(old) === 'object') localStorage.setItem(k + '.bak', old); bakAt = now; }
+    localStorage.setItem(k, json); localStorage.setItem(SLOT_SEL, String(slot));
+  } catch (e) {
+    console.warn('Sauvegarde impossible', e);
+    if (!saveWarned) { saveWarned = true; toast('⚠️ Sauvegarde impossible : l’espace de stockage du navigateur est plein.', 5000); }
+  }
+}
+/** Nouvelle partie : un emplacement libre si l'actuel est pris ; sinon on demande avant de remplacer. */
+/** Emplacement vraiment libre : rien d'écrit (une sauvegarde illisible ou plus récente n'est jamais écrasée sans le demander). */
+function slotFree(i) { try { return !localStorage.getItem(SLOT_KEYS[i]) && !readAdvSave(i); } catch { return false; } }
+function pickNewSlot() {
+  if (slotFree(slot)) return true;
+  const free = SLOT_KEYS.findIndex((_, i) => slotFree(i));
+  if (free >= 0) { slot = free; bakAt = 0; setTimeout(() => toast(`💾 Nouvelle aventure dans l’emplacement ${free + 1} : ta partie précédente reste sauvegardée.`, 4500), 900); return true; }
+  return confirm(`Les ${SLOT_KEYS.length} emplacements sont pleins. Remplacer l’aventure de l’emplacement ${slot + 1} ?`);
+}
+function slotSummary(s) { return `${s.player.cfg.pseudo} · ${(s.adv.badges || []).length} badge(s) · ${s.player.mons.length} Pokémon · ${new Date(s.date).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}`; }
+function openSlots() {
+  const box = $('slotList'); box.innerHTML = '';
+  SLOT_KEYS.forEach((_, i) => {
+    const s = readAdvSave(i), odd = !s && !slotFree(i), row = el('div', 'slot-row' + (i === slot ? ' on' : ''));
+    let raw = null; try { raw = localStorage.getItem(SLOT_KEYS[i]); } catch { }
+    const oddTxt = parseAdv(raw) === 'newer' ? '⚠️ Sauvegarde d’une version plus récente du jeu' : '⚠️ Sauvegarde illisible';
+    row.append(el('b', 'slot-num', String(i + 1)), el('span', 'slot-info', s ? slotSummary(s) : odd ? oddTxt : 'Emplacement vide'));
+    const btns = el('div', 'slot-btns');
+    const play = el('button', 'chip', s ? '▶ Jouer' : odd ? '✨ Remplacer' : '✨ Commencer');
+    play.addEventListener('click', () => { if (odd && !confirm(`Remplacer la sauvegarde de l’emplacement ${i + 1} ?`)) return; slot = i; bakAt = 0; closeModal('slotModal'); if (s) titleGo('start', true); else titleGo('new', true); });
+    btns.appendChild(play);
+    if (s) {
+      const nw = el('button', 'chip', '✨ Nouvelle'); nw.addEventListener('click', () => { if (!confirm(`Remplacer l’aventure de l’emplacement ${i + 1} (${s.player.cfg.pseudo}) ?`)) return; slot = i; bakAt = 0; closeModal('slotModal'); titleGo('new', true); });
+      const del = el('button', 'chip', '🗑️'); del.title = 'Effacer';
+      del.addEventListener('click', () => { if (!confirm(`Effacer l’aventure de l’emplacement ${i + 1} (${s.player.cfg.pseudo}) ? Une copie de secours est gardée jusqu’à la prochaine partie dans cet emplacement.`)) return; try { localStorage.setItem(SLOT_KEYS[i] + '.bak', localStorage.getItem(SLOT_KEYS[i])); localStorage.removeItem(SLOT_KEYS[i]); } catch { } openSlots(); renderHomeSave(); });
+      btns.append(nw, del);
+    }
+    row.appendChild(btns); box.appendChild(row);
+  });
+  openModal('slotModal');
+}
+function saveGame() {
+  if (ADV.active) {
+    const p = cur(); if (!p || !p.adv) return;
+    writeAdv(({ v: ADV_SAVE_V, slot, date: Date.now(), hour: G.hour, day: dayNum, player: serializePlayer(p), adv: p.adv, look: p.look, tpos: [p.tpos.x, p.tpos.y, p.tpos.z], tyaw: p.tyaw, rz: RZ, sea: (p.mode === 'boat' || isArchi(p.island)) ? { mode: p.mode, x: p.pos.x, z: p.pos.z, h: p.heading, isl: isArchi(p.island) ? p.island.id : null, anchor: p.anchor } : null, room: p.island && p.island.interior ? p.island.id : null }));
+    return;
+  }
+  if (state !== 'play' && state !== 'atelier') return;
+  if (!players.length) return;
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, date: Date.now(), hour: G.hour, day: dayNum, players: players.map(serializePlayer), visitors: visitors.map(v => v.cfg) })); } catch (e) { console.warn('Sauvegarde impossible', e); }
+}
+function readSave() { try { const s = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); return s && s.players && s.players.length ? s : null; } catch { return null; } }
+
+/* =====================================================================
+   OUTILS D'INTERFACE
+   ===================================================================== */
+let toastTimer = 0;
+function toast(msg, ms = 2800) { const t = $('toast'); t.textContent = msg; t.classList.remove('hidden'); t.style.animation = 'none'; void t.offsetWidth; t.style.animation = ''; clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.add('hidden'), ms); }
+function addLog(msg, kind = '') {
+  const e = el('div', 'logItem ' + kind, msg), log = $('log'); log.appendChild(e); while (log.children.length > 5) log.firstChild.remove();
+  setTimeout(() => { e.style.transition = 'opacity 1s'; e.style.opacity = '0'; setTimeout(() => e.remove(), 1000); }, 20000);
+}
+const openModals = new Set();
+const uiBlocked = () => openModals.size > 0 || !!enc || DLG.open || ADV.lock || state === 'create';
+function openModal(id) { $(id).classList.remove('hidden'); openModals.add(id); if (document.pointerLockElement) document.exitPointerLock(); for (const k in keys) keys[k] = false; }
+function closeModal(id) { $(id).classList.add('hidden'); openModals.delete(id); if (id === 'resultModal' && pendingLot) { const l = pendingLot; pendingLot = null; showLot(l); } }
+document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => closeModal(b.dataset.close)));
+document.querySelectorAll('.modal-bg').forEach(bg => bg.addEventListener('pointerdown', e => { if (e.target === bg && bg.id !== 'lotModal') closeModal(bg.id); }));
+function confetti(colors = ['#ffcb05', '#ff5fa2', '#7fd6ff', '#3ecf8e', '#d36bff', '#ffffff']) {
+  const box = el('div', 'confetti'); document.body.appendChild(box);
+  for (let i = 0; i < 160; i++) { const c = el('i'); c.style.left = Math.random() * 100 + 'vw'; c.style.background = colors[i % colors.length]; c.style.animationDuration = 2.2 + Math.random() * 2.5 + 's'; c.style.animationDelay = Math.random() * 0.8 + 's'; c.style.transform = `rotate(${Math.random() * 360}deg)`; box.appendChild(c); }
+  setTimeout(() => box.remove(), 6000);
+}
+/* Étiquettes d'un Pokémon (shiny, alpha, taille, rareté) */
+function monTags(m, box) {
+  if (m.shiny) box.appendChild(el('span', 'tag shiny', '✨ Shiny'));
+  if (m.alpha) box.appendChild(el('span', 'tag alpha', 'α Alpha'));
+  if (m.legend) box.appendChild(el('span', 'tag legend', '⭐ Légendaire'));
+  if (m.sizeClass && m.sizeClass !== 'normal') box.appendChild(el('span', 'tag size', SIZE[m.sizeClass].label));
+  box.appendChild(el('span', 'tag rar r-' + (m.legend ? 'legend' : m.rarity), `${STARS[m.legend ? 'legend' : m.rarity]} ${RARITY_NAME[m.legend ? 'legend' : m.rarity]}`));
+}
+function monImgEl(m, cls = 'mon') { const im = el('img', cls); im.src = monImg(m.dex, m.shiny); im.onerror = () => { im.onerror = null; im.src = monArt(m.dex, m.shiny); }; im.alt = m.name; im.loading = 'lazy'; return im; }
+
+/* =====================================================================
+   ACCUEIL
+   ===================================================================== */
+function renderHomeLots() {
+  const box = $('homeLots'); box.innerHTML = ''; box.appendChild(el('h3', '', '🏆 Lots à gagner'));
+  for (const l of LOTS) {
+    const left = lotLeft(l), d = el('div', 'lot-mini' + (left === 0 ? ' out' : '')), im = el('img'); im.src = l.img; im.alt = l.name;
+    d.append(im, el('span', 'stock', left === 0 ? 'Déjà gagné !' : left === Infinity ? 'Illimité' : `${left} à gagner`)); box.appendChild(d);
+  }
+}
+function renderHomeSave() {
+  const a = readAdvSave(); $('advContinueBox').classList.toggle('hidden', !a);
+  if (a) $('advContinueInfo').textContent = `Emplacement ${slot + 1} · ${slotSummary(a)}`;
+  renderHomeSaveOld();
+}
+function renderHomeSaveOld() {
+  const s = readSave(), box = $('continueBox');
+  box.classList.toggle('hidden', !s);
+  if (!s) { $('startBtn').textContent = "Ouvrir l'atelier naval →"; return; }
+  const p = s.players[0];
+  $('continueInfo').textContent = `${s.players.map(x => x.cfg.pseudo).join(', ')} · ${fmt(p.money)} · ${p.mons.length} Pokémon · sauvegardé le ${new Date(s.date).toLocaleString('fr-FR')}`;
+  $('startBtn').textContent = '✨ Nouvelle partie';
+}
+document.querySelectorAll('.count-btn').forEach(b => b.addEventListener('click', () => { playerCount = +b.dataset.n; document.querySelectorAll('.count-btn').forEach(x => x.classList.toggle('sel', x === b)); Sound.blip(); }));
+function renderImportList() { const l = $('importList'); l.innerHTML = ''; visitors.forEach(v => l.appendChild(el('span', '', `🌐 ${v.cfg.pseudo} · ${v.cfg.shipName}`))); }
+function addVisitor(cfg) {
+  const k = visitors.length, ship = createShip(cfg, true);
+  visitors.push({ cfg, ship, pos: new THREE.Vector3(-125 - (k % 4) * 26, 0, 4 + Math.floor(k / 4) * 30), heading: Math.PI + (Math.random() - 0.5) * 0.6 });
+}
+function tryImport(textId, msgId) {
+  try {
+    const cfg = decodeCfg($(textId).value); addVisitor(cfg); $(textId).value = '';
+    $(msgId).textContent = `✅ Le navire de ${cfg.pseudo} a rejoint l'archipel !`; Sound.blip(); renderImportList();
+    if (state === 'play') { addLog(`🌐 Le navire « ${cfg.shipName} » de ${cfg.pseudo} a jeté l'ancre près du port !`); saveGame(); }
+  } catch (e) { $(msgId).textContent = "❌ Code invalide. Vérifie qu'il est complet."; }
+}
+$('homeImportBtn').addEventListener('click', () => tryImport('homeImport', 'homeImportMsg'));
+$('startBtn').addEventListener('click', () => {
+  if (readSave() && !confirm('Commencer une nouvelle partie ? La partie sauvegardée sera remplacée dès que tu joueras.')) return;
+  Sound.init(); Sound.blip(); $('home').classList.add('hidden'); startAtelier(0);
+});
+$('continueBtn').addEventListener('click', () => { Sound.init(); Sound.blip(); $('home').classList.add('hidden'); loadGame(readSave()); });
+
+/* =====================================================================
+   ATELIER (création et chantier naval)
+   ===================================================================== */
+let artKind = 'ball', flagKind = 'couleur';
+function swatchRow(key, field) {
+  const row = $('sw-' + key);
+  PRESETS[key].forEach(c => { const b = el('button', 'sw'); b.style.background = c; b.dataset.c = c; b.title = c; b.addEventListener('click', () => { editCfg[field] = c; changed(); }); row.appendChild(b); });
+  const inp = el('input'); inp.type = 'color'; inp.title = 'Couleur personnalisée'; inp.addEventListener('input', () => { editCfg[field] = inp.value; refreshAtelierUI(); pendingRebuild = true; }); row.appendChild(inp);
+}
+function patternPreview(cv, id) {
+  const g = cv.getContext('2d'), W = cv.width, H = cv.height; g.clearRect(0, 0, W, H);
+  g.fillStyle = editCfg.hullColor; roundRect(g, 0, 0, W, H, 12); g.fill(); g.fillStyle = editCfg.trimColor; g.strokeStyle = editCfg.trimColor;
+  if (id === 'bandes') { g.fillRect(0, H * 0.35, W, 8); g.fillRect(0, H * 0.55, W, 4); }
+  if (id === 'vagues') { g.lineWidth = 6; g.beginPath(); for (let x = 0; x <= W; x += 3) g.lineTo(x, H * 0.45 + Math.sin(x / 8) * 5); g.stroke(); }
+  if (id === 'flammes') { for (let i = 0; i < 3; i++) { g.beginPath(); g.moveTo(W, H * 0.4 + i * 6); g.quadraticCurveTo(W * 0.4, H * 0.3 + i * 8, W * 0.1, H * 0.45 + i * 5); g.quadraticCurveTo(W * 0.5, H * 0.52, W, H * 0.6); g.fill(); } }
+  if (id === 'eclairs') { g.lineWidth = 6; g.beginPath(); for (let x = 0, k = 0; x <= W; x += 14, k++) g.lineTo(x, H * (k % 2 ? 0.35 : 0.6)); g.stroke(); }
+  if (id === 'etoiles') for (let i = 0; i < 6; i++) { const x = 10 + i * 15, y = H * (0.35 + (i % 2) * 0.25); g.beginPath(); for (let k = 0; k < 10; k++) { const a = k / 10 * TAU - Math.PI / 2, r = k % 2 ? 2.5 : 6; g.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); } g.fill(); }
+  if (id === 'pokeball') for (let x = 14; x < W; x += 28) { g.fillStyle = '#e3350d'; g.beginPath(); g.arc(x, H / 2, 9, Math.PI, 0); g.fill(); g.fillStyle = '#fff'; g.beginPath(); g.arc(x, H / 2, 9, 0, Math.PI); g.fill(); g.fillStyle = '#1d1d22'; g.fillRect(x - 9, H / 2 - 1, 18, 2); }
+  if (id === 'ecailles') { g.strokeStyle = 'rgba(0,0,0,.3)'; g.lineWidth = 2; for (let r = 0; r < 4; r++) for (let x = (r % 2) * 7; x < W; x += 14) { g.beginPath(); g.arc(x, 14 + r * 10, 7, 0.1, Math.PI - 0.1); g.stroke(); } }
+  g.fillStyle = '#5a1712'; g.fillRect(0, H * 0.8, W, H * 0.2);
+}
+function artGrid(gridId, kind, sel, onPick) {
+  const grid = $(gridId); grid.innerHTML = ''; grid.classList.toggle('poster', kind === 'poster');
+  if (kind === 'uni' || kind === 'couleur') { grid.appendChild(el('p', 'muted', kind === 'uni' ? 'Voile unie, de la couleur de la toile.' : "Drapeau aux couleurs de la coque, avec l'emblème Pokéball.")); return; }
+  for (const a of ART[kind]) {
+    const b = el('button', `art ${kind}` + (sel && sel.kind === kind && sel.id === a.id ? ' sel' : '')), im = el('img'); im.loading = 'lazy'; im.src = a.img; im.alt = a.name;
+    b.append(im, el('span', '', a.name)); b.title = a.name; b.addEventListener('click', () => onPick(a.id)); grid.appendChild(b);
+  }
+}
+let previewTrainer = null;
+function rebuildPreviewTrainer() { if (previewTrainer) disposeTrainer(previewTrainer); previewTrainer = buildTrainer(editCfg); seatTrainer(previewTrainer, previewShip); }
+const _tp = new THREE.Vector3();
+function focusTrainer() {
+  if (!previewTrainer) return;
+  previewShip.root.position.set(ATELIER_POS.x, previewShip.root.position.y || -0.4, ATELIER_POS.z); previewShip.root.rotation.y = 0.55;
+  previewTrainer.group.getWorldPosition(_tp); _tp.y += 1.6;
+  controls.target.copy(_tp); controls.minDistance = 3.5; controls.autoRotate = false;
+  const a = 0.55 + 0.85; camera.position.set(_tp.x + Math.sin(a) * 6.5, _tp.y + 0.5, _tp.z + Math.cos(a) * 6.5);
+}
+function focusShip() { controls.target.set(ATELIER_POS.x, 6, ATELIER_POS.z); controls.minDistance = 12; if (camera.position.distanceTo(controls.target) < 14) camera.position.set(ATELIER_POS.x - 6, 15, ATELIER_POS.z + 32); }
+function buildAtelierUI() {
+  document.querySelectorAll('#atTabs .tab').forEach(t => t.addEventListener('click', () => {
+    document.querySelectorAll('#atTabs .tab').forEach(x => x.classList.toggle('on', x === t));
+    document.querySelectorAll('[data-pane]').forEach(p => p.classList.toggle('hidden', p.dataset.pane !== t.dataset.tab)); Sound.blip();
+    if (t.dataset.tab === 'trainer') focusTrainer(); else focusShip();
+  }));
+  TRAINERS.forEach(t => {
+    const b = el('button', 'tile trainer'); b.dataset.v = t.id;
+    const H = 116, W = 84, s = H / t.crop[3], th = el('div', 'thumb');
+    const [SW, SH] = t.sheetSize || [2730, 1536];
+    th.style.cssText = `width:${W}px;height:${H}px;background-image:url("${t.sheet}");background-size:${SW * s}px ${SH * s}px;background-position:${-t.crop[0] * s + (W - t.crop[2] * s) / 2}px ${-t.crop[1] * s}px`;
+    b.append(th, el('b', '', t.name), el('small', '', t.style));
+    b.addEventListener('click', () => { editCfg.trainer = t.id; Sound.blip(); refreshAtelierUI(); rebuildPreviewTrainer(); focusTrainer(); });
+    $('trainerTiles').appendChild(b);
+  });
+  // personnalisation des couleurs du dresseur
+  const lr = $('lookRows');
+  for (const [key, label, colors] of LOOK_PARTS) {
+    const row = el('div', 'look-row'); row.dataset.k = key; row.appendChild(el('span', 'look-lbl', label));
+    const sw = el('div', 'look-sw');
+    const orig = el('button', 'sw orig', '↺'); orig.title = "Couleur d'origine du personnage"; orig.addEventListener('click', () => { delete editCfg.look[key]; lookChanged(); }); sw.appendChild(orig);
+    for (const c of colors) { const b = el('button', 'sw'); b.style.background = c; b.dataset.c = c; b.title = c; b.addEventListener('click', () => { editCfg.look[key] = c; lookChanged(); }); sw.appendChild(b); }
+    const inp = el('input'); inp.type = 'color'; inp.title = 'Couleur libre'; inp.addEventListener('input', () => { editCfg.look[key] = inp.value; lookChanged(); }); sw.appendChild(inp);
+    row.appendChild(sw); lr.appendChild(row);
+  }
+  const hatBtn = el('button', 'chip', '🧢 Sans couvre-chef'); hatBtn.id = 'noHatBtn'; hatBtn.addEventListener('click', () => { editCfg.look.noHat = !editCfg.look.noHat; lookChanged(); });
+  const resetBtn = el('button', 'chip', '↺ Tout remettre d\'origine'); resetBtn.addEventListener('click', () => { editCfg.look = {}; lookChanged(); });
+  const rnd = el('button', 'chip', '🎲 Couleurs au hasard'); rnd.addEventListener('click', () => { editCfg.look = {}; for (const [k, , cs] of LOOK_PARTS) if (Math.random() < 0.75) editCfg.look[k] = cs[Math.floor(Math.random() * cs.length)]; lookChanged(); });
+  const lb = el('div', 'chips look-btns'); lb.append(hatBtn, rnd, resetBtn); lr.appendChild(lb);
+  swatchRow('hull', 'hullColor'); swatchRow('trim', 'trimColor'); swatchRow('deck', 'deckColor'); swatchRow('sail', 'sailColor');
+  [[1, '⛵ Voilier (1 mât)'], [2, '🚢 Brick (2 mâts)']].forEach(([n, label]) => { const b = el('button', 'chip radio', label); b.dataset.v = n; b.addEventListener('click', () => { editCfg.masts = n; changed(); }); $('mastChips').appendChild(b); });
+  HULL_PATTERNS.forEach(([id, label]) => { const b = el('button', 'tile'); b.dataset.v = id; const cv = el('canvas'); cv.width = 104; cv.height = 104; b.append(cv, label); b.addEventListener('click', () => { editCfg.hullPattern = id; changed(); }); $('patternTiles').appendChild(b); });
+  HULL_FINISHES.forEach(([id, label]) => { const b = el('button', 'chip radio', label); b.dataset.v = id; b.addEventListener('click', () => { editCfg.hullFinish = id; changed(); }); $('finishChips').appendChild(b); });
+  [['uni', 'Uni'], ['ball', '🔴 Balls'], ['icon', '🏅 Médaillons'], ['poster', '🖼️ Fresques']].forEach(([k, label]) => { const b = el('button', 'chip radio', label); b.dataset.v = k; b.addEventListener('click', () => { artKind = k; if (k === 'uni') { editCfg.sailArt = { kind: 'uni' }; changed(); } else refreshAtelierUI(); }); $('artKinds').appendChild(b); });
+  [['couleur', '🎨 Couleurs'], ['ball', '🔴 Balls'], ['icon', '🏅 Médaillons']].forEach(([k, label]) => { const b = el('button', 'chip radio', label); b.dataset.v = k; b.addEventListener('click', () => { flagKind = k; if (k === 'couleur') { editCfg.flag = { kind: 'couleur' }; changed(); } else refreshAtelierUI(); }); $('flagKinds').appendChild(b); });
+  FIGUREHEADS.forEach(([id, emo, label]) => { const b = el('button', 'tile'); b.dataset.v = id; b.append(el('span', 'emo', emo), label); b.addEventListener('click', () => { editCfg.figurehead = id; changed(); }); $('figTiles').appendChild(b); });
+  ACCESSORIES.forEach(([id, emo, label]) => { const b = el('button', 'chip'); b.dataset.v = id; b.dataset.label = `${emo} ${label}`; b.addEventListener('click', () => { editCfg.accessories[id] = !editCfg.accessories[id]; changed(); }); $('accToggles').appendChild(b); });
+  $('inPseudo').addEventListener('input', () => { editCfg.pseudo = $('inPseudo').value.slice(0, 18); pendingRebuild = true; });
+  $('inShip').addEventListener('input', () => { editCfg.shipName = $('inShip').value.slice(0, 24); pendingRebuild = true; });
+  $('randBtn').addEventListener('click', () => {
+    const pick = a => a[Math.floor(Math.random() * a.length)], kind = pick(['ball', 'icon', 'poster', 'ball']);
+    Object.assign(editCfg, {
+      hullColor: pick(PRESETS.hull), trimColor: pick(PRESETS.trim), deckColor: pick(PRESETS.deck), sailColor: pick(PRESETS.sail), hullPattern: pick(HULL_PATTERNS)[0], hullFinish: pick(HULL_FINISHES)[0],
+      masts: Math.random() < 0.4 ? 2 : 1, sailArt: { kind, id: pick(ART[kind]).id }, figurehead: pick(FIGUREHEADS)[0], flag: Math.random() < 0.5 ? { kind: 'couleur' } : { kind: 'icon', id: pick(ART.icon).id },
+      accessories: Object.fromEntries(ACCESSORIES.map(([k]) => [k, Math.random() < 0.5])),
+    });
+    artKind = kind; changed();
+  });
+  $('validateBtn').addEventListener('click', validateShip);
+}
+function changed() { Sound.blip(); refreshAtelierUI(); pendingRebuild = true; }
+let lookTimer = 0;
+function lookChanged() { Sound.blip(); refreshAtelierUI(); clearTimeout(lookTimer); lookTimer = setTimeout(() => { rebuildPreviewTrainer(); }, 60); }
+function refreshAtelierUI() {
+  editCfg.sailArt2 = editCfg.sailArt;
+  for (const [key, field] of [['hull', 'hullColor'], ['trim', 'trimColor'], ['deck', 'deckColor'], ['sail', 'sailColor']]) {
+    const v = editCfg[field].toLowerCase();
+    $('sw-' + key).querySelectorAll('.sw').forEach(b => b.classList.toggle('sel', b.dataset.c.toLowerCase() === v));
+    $('sw-' + key).querySelector('input').value = v;
+  }
+  $('trainerTiles').querySelectorAll('.tile').forEach(b => b.classList.toggle('sel', b.dataset.v === editCfg.trainer));
+  if (!editCfg.look) editCfg.look = {};
+  document.querySelectorAll('#lookRows .look-row').forEach(r => { const v = (editCfg.look[r.dataset.k] || '').toLowerCase(); r.querySelectorAll('.sw').forEach(b => b.classList.toggle('sel', b.classList.contains('orig') ? !v : (b.dataset.c || '').toLowerCase() === v)); if (v) r.querySelector('input').value = v; });
+  $('noHatBtn').classList.toggle('on', !!editCfg.look.noHat);
+  $('mastChips').querySelectorAll('.chip').forEach(b => b.classList.toggle('on', +b.dataset.v === editCfg.masts));
+  $('patternTiles').querySelectorAll('.tile').forEach(b => { b.classList.toggle('sel', b.dataset.v === editCfg.hullPattern); patternPreview(b.querySelector('canvas'), b.dataset.v); });
+  $('finishChips').querySelectorAll('.chip').forEach(b => b.classList.toggle('on', b.dataset.v === editCfg.hullFinish));
+  $('artKinds').querySelectorAll('.chip').forEach(b => b.classList.toggle('on', b.dataset.v === artKind));
+  artGrid('artGrid', artKind, editCfg.sailArt, id => { editCfg.sailArt = { kind: artKind, id }; changed(); });
+  $('flagKinds').querySelectorAll('.chip').forEach(b => b.classList.toggle('on', b.dataset.v === flagKind));
+  artGrid('flagGrid', flagKind, editCfg.flag, id => { editCfg.flag = { kind: flagKind, id }; changed(); });
+  $('figTiles').querySelectorAll('.tile').forEach(b => b.classList.toggle('sel', b.dataset.v === editCfg.figurehead));
+  $('accToggles').querySelectorAll('.chip').forEach(b => { const on = editCfg.accessories[b.dataset.v]; b.classList.toggle('on', on); b.textContent = b.dataset.label + (on ? ' ✓' : ''); });
+}
+function openAtelier(cfg, step, btn) {
+  state = 'atelier'; editCfg = cfg; artKind = cfg.sailArt.kind; flagKind = cfg.flag.kind; editCfg.sailArt2 = editCfg.sailArt;
+  if (!previewShip) previewShip = createShip(editCfg); else { previewShip.cfg = editCfg; buildShipParts(previewShip); }
+  previewShip.root.visible = true;
+  rebuildPreviewTrainer();
+  controls.enabled = true;
+  $('hud').classList.add('hidden'); $('atelier').classList.remove('hidden');
+  $('atStep').textContent = step; $('validateBtn').textContent = btn;
+  $('inPseudo').value = editCfg.pseudo; $('inShip').value = editCfg.shipName;
+  document.querySelector('#atTabs [data-tab="trainer"]').click();
+  refreshAtelierUI();
+}
+function startAtelier(i) { atelierMode = 'new'; editIdx = i; openAtelier(defaultCfg(i), playerCount > 1 ? `Joueur ${i + 1} / ${playerCount} — à toi de jouer !` : 'Capitaine solo', '⛵ Valider et partir au port'); }
+function startShipyard(p) { atelierMode = 'edit'; editIdx = p.idx; for (const k in keys) keys[k] = false; openAtelier(structuredClone(p.cfg), `🔨 Chantier naval de Bruno — ${p.cfg.pseudo}`, '✅ Appliquer les changements'); }
+function validateShip() {
+  editCfg.pseudo = ($('inPseudo').value.trim() || DEFAULT_NAMES[editIdx % 4]).slice(0, 18);
+  editCfg.shipName = ($('inShip').value.trim() || DEFAULT_SHIPS[editIdx % 4]).slice(0, 24);
+  const cfg = structuredClone(editCfg);
+  disposeTrainer(previewTrainer); previewTrainer = null;
+  Sound.splash();
+  if (atelierMode === 'adv') {
+    const p = players[0]; cfg.pseudo = p.cfg.pseudo; p.cfg = cfg; p.ship.cfg = cfg; buildShipParts(p.ship);
+    if (p.mode === 'boat') seatTrainer(p.trainer, p.ship);
+    previewShip.root.visible = false; closeAdvShipyard(); backToPlay(); Sound.jingle('item', 0.5);
+    toast(`🔨 Le « ${cfg.shipName} » est prêt ! Il t'attend au bout du ponton.`, 3600); saveGame(); return;
+  }
+  if (atelierMode === 'edit') {
+    const p = players[editIdx]; p.cfg = cfg; p.ship.cfg = cfg; buildShipParts(p.ship);
+    disposeTrainer(p.trainer); p.trainer = buildTrainer(cfg);
+    if (p.mode === 'boat') seatTrainer(p.trainer, p.ship); else { unseatTrainer(p.trainer); p.trainer.group.position.copy(p.tpos); }
+    previewShip.root.visible = false; window.playerShipConfig = cfg;
+    backToPlay(); toast('🔨 Ton navire et ton dresseur ont été modifiés !'); saveGame(); return;
+  }
+  window.playerShipConfig = cfg;
+  previewShip.cfg = cfg; buildShipParts(previewShip);
+  players.push(createPlayer(editIdx, cfg, previewShip));
+  previewShip = null; focusShip();
+  if (editIdx + 1 < playerCount) { toast(`⚓ « ${cfg.shipName} » est amarré au port ! Au tour du joueur ${editIdx + 2}.`); startAtelier(editIdx + 1); }
+  else startGame();
+}
+function backToPlay() { state = 'play'; $('atelier').classList.add('hidden'); $('hud').classList.remove('hidden'); controls.enabled = false; controls.autoRotate = false; updateHUD(true); updateHint(); }
+
+/* =====================================================================
+   JOUEURS
+   ===================================================================== */
+function createPlayer(idx, cfg, ship, data = null) {
+  const slot = PORT_SLOTS[idx % 4], trainer = buildTrainer(cfg);
+  const p = {
+    idx, cfg, ship, trainer,
+    pos: new THREE.Vector3(slot.x, 0, slot.z), heading: Math.PI, speed: 0, angVel: 0,
+    mode: 'foot', island: PORT, anchor: { x: slot.x, z: 26 },
+    tpos: new THREE.Vector3(slot.x, PIER_Y, 26), tvy: 0, tGround: true, tyaw: Math.PI, walkPhase: 0, lastStep: 0, throwT: 0,
+    money: ECO.startMoney, xp: 0, balls: { ...ECO.startBalls }, mons: [], items: {}, inventory: new Set(), giftsOwned: new Set(), giftsToday: new Set(), legendsToday: new Set(), team: [], dexSeen: new Set(), dexCaught: new Set(), teamInit: false, lots: [], visited: new Set(), uid: 1,
+    lastBall: 'pokeball', camYaw: 0, camPitch: 0.3, camDist: 10, boatCamDist: 36, boatYawOff: 0,
+  };
+  if (data) {
+    Object.assign(p, { money: data.money ?? p.money, xp: data.xp ?? 0, balls: data.balls || p.balls, mons: data.mons || [], items: data.items || {}, lots: data.lots || [], uid: data.uid || 1 });
+    p.inventory = new Set(data.found || []); p.giftsOwned = new Set(data.owned || []); p.visited = new Set(data.visited || []);
+    p.giftsToday = new Set(data.today || []); p.legendsToday = new Set(data.legToday || []);
+    p.team = data.team || []; p.dexSeen = new Set(data.seen || []); p.dexCaught = new Set(data.caught || []); p.teamInit = !!data.teamInit;
+  }
+  unseatTrainer(trainer); trainer.group.position.copy(p.tpos); trainer.group.rotation.y = p.tyaw;
+  return p;
+}
+function startGame() {
+  state = 'play';
+  $('atelier').classList.add('hidden'); $('hud').classList.remove('hidden');
+  controls.enabled = false; controls.autoRotate = false; camLook.copy(cur().tpos);
+  camera.position.set(cur().tpos.x, cur().tpos.y + 5, cur().tpos.z + 10);
+  $('turnBtn').classList.toggle('hidden', players.length < 2);
+  setCurrentPlayer(0, true);
+  addLog('⚓ Bienvenue au Port de Départ ! Achète des balls chez Gaston, puis embarque pour capturer des Pokémon.');
+  addLog('💡 Reviens au port pour vendre tes Pokémon et tes trouvailles : plus ils sont rares, plus ils rapportent !');
+  saveGame();
+}
+function loadGame(s) {
+  playerCount = s.players.length;
+  s.players.forEach((d, i) => { const cfg = normalizeCfg(d.cfg, i); const ship = i === 0 && previewShip ? previewShip : createShip(cfg); ship.cfg = cfg; buildShipParts(ship); if (i === 0) previewShip = null; players.push(createPlayer(i, cfg, ship, d)); });
+  (s.visitors || []).forEach(c => addVisitor(normalizeCfg(c)));
+  if (typeof s.hour === 'number') G.hour = s.hour; dayNum = s.day || 1; G.day = dayNum; prevHour = G.hour;
+  startGame(); toast(`▶ Partie reprise — bon retour, ${cur().cfg.pseudo} !`);
+}
+function setCurrentPlayer(i, first = false) {
+  if (enc) endEncounter();
+  curIdx = i; const p = cur(); window.playerShipConfig = p.cfg;
+  refreshChests(p.giftsToday); refreshAllLegends(p);
+  if (document.pointerLockElement) document.exitPointerLock();
+  $('turnBtn').innerHTML = ''; $('turnBtn').append(el('span', '', `🎮 Tour du Joueur ${i + 1} : ${p.cfg.pseudo}`), el('span', 'sub', 'Joueur suivant ⇄ Tab'));
+  lastRank = rankOf(p.xp).level; updateHUD(true); updateHint();
+  if (!first) { toast(`🎮 Tour du Joueur ${i + 1} : ${p.cfg.pseudo}`); Sound.blip(); }
+}
+function nextPlayer() { if (players.length > 1) setCurrentPlayer((curIdx + 1) % players.length); }
+$('turnBtn').addEventListener('click', nextPlayer);
+
+/* ---------- Argent, expérience, balls ---------- */
+let lastRank = 1;
+function gainXp(p, n) {
+  p.xp += Math.round(n); const r = rankOf(p.xp);
+  if (p === cur() && r.level > lastRank) {
+    lastRank = r.level; Sound.victory(); confetti(['#ffcb05', '#ffffff', '#2a75bb']);
+    toast(ADV.active ? `🎖️ Rang ${r.level} : ${ADV_RANKS[r.level - 1]} ! De nouvelles Balls sont en vente dans les Boutiques.` : `🎖️ Rang ${r.level} : ${r.name} ! De nouvelles balls sont en vente au port.`, 5000);
+    addLog(`🎖️ ${p.cfg.pseudo} passe au rang ${r.level} : ${r.name} !`, 'gold');
+  }
+}
+const totalBalls = p => Object.values(p.balls).reduce((s, n) => s + n, 0);
+
+/* =====================================================================
+   HUD
+   ===================================================================== */
+let lastHint = '', lastPrompt = null, hudCache = '';
+function fmtHour() { const h = Math.floor(G.hour), m = Math.floor((G.hour - h) * 60); const ic = G.hour < 5.5 || G.hour > 20.5 ? '🌙' : G.hour < 8 ? '🌅' : G.hour < 17.5 ? '☀️' : '🌇'; return `${ic} Jour ${dayNum} · ${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`; }
+function placeName(p) {
+  if (p.mode === 'foot') return `📍 ${p.island.name}`;
+  let best = null, bd = 1e9; for (const isl of [PORT, ...ISLANDS]) { const d = Math.hypot(p.pos.x - isl.x, p.pos.z - isl.z) - isl.R; if (d < bd) { bd = d; best = isl; } }
+  return bd < 250 ? `🧭 Près de : ${best.name}` : '🌊 En pleine mer';
+}
+function updateHUD(force = false) {
+  const p = cur(); if (!p) return;
+  if (ADV.active) { renderAdvBar(p); return; }
+  const r = rankOf(p.xp), sh = p.mons.filter(m => m.shiny).length, itemsN = Object.values(p.items).reduce((s, n) => s + n, 0);
+  const key = [p.money, p.xp, p.mons.length, itemsN, JSON.stringify(p.balls), p.mode, Math.round(Math.abs(p.speed)), Math.floor(G.hour * 6), dayNum, placeName(p)].join('|');
+  if (!force && key === hudCache) { renderHudTeam(p); return; } hudCache = key;
+  $('hudDot').style.background = p.cfg.hullColor; $('hudShip').textContent = p.cfg.shipName; $('hudPseudo').textContent = 'Capitaine ' + p.cfg.pseudo;
+  $('hudMoney').textContent = fmt(p.money);
+  $('hudRank').textContent = `Rang ${r.level} · ${r.name}`; $('hudXpTxt').textContent = r.next ? `${r.xp} / ${r.next} XP` : `${r.xp} XP · max`; $('hudXp').style.width = (r.progress * 100) + '%';
+  $('hudMode').textContent = p.mode === 'boat' ? `⛵ ${Math.round(Math.abs(p.speed) * 1.3)} nœuds${(keys.ShiftLeft || keys.ShiftRight) && p.speed > 5 ? ' 💨' : ''}` : '🥾 À pied';
+  $('hudMons').textContent = `🔴 ${p.mons.length} Pokémon${sh ? ` · ✨ ${sh}` : ''} · 🎒 ${itemsN} objet${itemsN > 1 ? 's' : ''}`;
+  $('hudTime').textContent = fmtHour();
+  renderHudTeam(p);
+  $('placeBanner').textContent = placeName(p);
+  const bb = $('hudBalls'); bb.innerHTML = '';
+  const shown = BALLS.filter(b => (p.balls[b.id] || 0) > 0).slice(0, 7);
+  if (!shown.length) bb.appendChild(el('span', 'noballs', '⚠️ Plus de balls ! Achète-en au port.'));
+  for (const b of shown) { const d = el('span', 'hb'); const im = el('img'); im.src = b.img; im.title = b.name; d.append(im, el('b', '', '×' + p.balls[b.id])); bb.appendChild(d); }
+}
+function updateHint() {
+  const p = cur(); if (!p) return;
+  const h = p.mode === 'boat'
+    ? '<kbd>Z</kbd><kbd>Q</kbd><kbd>S</kbd><kbd>D</kbd> naviguer · <kbd>Maj</kbd> turbo · <kbd>E</kbd> accoster'
+    : '<kbd>Z</kbd><kbd>Q</kbd><kbd>S</kbd><kbd>D</kbd> marcher · <kbd>Maj</kbd> courir · <kbd>Espace</kbd> sauter · <kbd>E</kbd> interagir';
+  if (h !== lastHint) { $('hint').innerHTML = h + (players.length > 1 ? ' · <kbd>Tab</kbd> joueur suivant' : ''); lastHint = h; }
+}
+function setPrompt(html) { if (html === lastPrompt) return; lastPrompt = html; const e = $('prompt'); if (!html) e.classList.add('hidden'); else { e.innerHTML = html; e.classList.remove('hidden'); } }
+
+/* =====================================================================
+   SAC À DOS
+   ===================================================================== */
+let bagTab = 'mons', bagSort = 'recent';
+document.querySelectorAll('#bagTabs .chip').forEach(b => b.addEventListener('click', () => { bagTab = b.dataset.bt; renderBag(); Sound.blip(); }));
+$('bagSort').addEventListener('change', e => { bagSort = e.target.value; renderBag(); });
+function toggleBag() { Sound.sfx('cloth', 0.5); if (openModals.has('bagModal')) closeModal('bagModal'); else { renderBag(); openModal('bagModal'); } }
+function card(cls) { return el('div', 'slot ' + (cls || '')); }
+function priceBar(v, label = 'Prix de vente') { const d = el('div', 'price'); d.append(el('span', '', label), el('b', '', fmt(v))); return d; }
+function itemsList(p) { return Object.entries(p.items).filter(([, n]) => n > 0).map(([id, n]) => ({ id, n, ...ITEMS[id] })).sort((a, b) => b.price - a.price); }
+function renderBag() {
+  const p = cur(), grid = $('bagGrid'); grid.innerHTML = ''; prepPlayer(p);
+  $('bagTitle').textContent = `🎒 Sac à dos de ${p.cfg.pseudo}`;
+  const monsVal = p.mons.reduce((s, m) => s + monValue(m), 0), itemsVal = itemsList(p).reduce((s, i) => s + i.price * i.n, 0), giftsVal = p.giftsOwned.size * ECO.giftValue;
+  $('bagMoney').textContent = fmt(p.money);
+  $('bagWorth').textContent = `Valeur de revente du sac : ${fmt(monsVal + itemsVal + giftsVal)} — à vendre aux marchands du port`;
+  const counts = { mons: p.mons.length, items: itemsList(p).length, balls: totalBalls(p), gifts: p.giftsOwned.size, lots: p.lots.length };
+  document.querySelectorAll('#bagTabs .chip').forEach(b => { b.classList.toggle('on', b.dataset.bt === bagTab); b.querySelector('i').textContent = counts[b.dataset.bt]; });
+  $('bagSort').classList.toggle('hidden', bagTab !== 'mons');
+  const mk = (d, cls, txt) => { const e = el('div', cls, txt); d.appendChild(e); return e; };
+  if (bagTab === 'mons') {
+    if (!p.mons.length) grid.appendChild(el('p', 'empty', "Aucun Pokémon pour l'instant. Accoste sur une île, approche-toi d'un Pokémon sauvage et appuie sur E !"));
+    const list = [...p.mons]; if (bagSort === 'value') list.sort((a, b) => monValue(b) - monValue(a)); else list.reverse();
+    for (const m of list) {
+      const d = card((m.shiny ? 'shiny ' : '') + (m.alpha ? 'alpha ' : '') + (m.legend ? 'legend' : ''));
+      d.appendChild(monImgEl(m)); const bi = el('img', 'ballico'); bi.src = ballById(m.ball).img; d.appendChild(bi);
+      mk(d, 'nm', m.name); mk(d, 'sub', `Niv. ${m.level} · ${m.hp != null ? (m.hp > 0 ? `${m.hp} PV` : 'K.O.') : ''} · ${m.island}`); const tg = mk(d, 'tags'); monTags(m, tg);
+      const tb = el('button', 'btn small team-tog' + (inTeam(p, m) ? ' on' : ''), inTeam(p, m) ? "⚔️ Dans l'équipe" : '＋ Équipe'); tb.addEventListener('click', ev => { ev.stopPropagation(); toast(toggleTeam(p, m)); renderBag(); updateHUD(true); saveGame(); }); d.appendChild(tb);
+      d.appendChild(priceBar(monValue(m))); grid.appendChild(d);
+    }
+  } else if (bagTab === 'items') {
+    const list = itemsList(p);
+    if (!list.length) grid.appendChild(el('p', 'empty', 'Aucun objet. Sur les îles, marche sur les Poké Balls qui brillent pour ramasser des trésors !'));
+    for (const it of list) { const d = card('item'); mk(d, 'em', it.emoji); mk(d, 'nm', it.name); mk(d, 'qty', '×' + it.n); mk(d, 'ds', it.desc); d.appendChild(priceBar(it.price * it.n, it.n > 1 ? `${it.n} × ${fmt(it.price)}` : 'Prix de vente')); grid.appendChild(d); }
+  } else if (bagTab === 'balls') {
+    for (const b of BALLS) { const n = p.balls[b.id] || 0; if (!n) continue; const d = card('ball'); const im = el('img', 'bimg'); im.src = b.img; d.appendChild(im); mk(d, 'nm', b.name); mk(d, 'qty', '×' + n); mk(d, 'ds', b.desc); d.appendChild(priceBar(b.price, 'Prix en boutique')); grid.appendChild(d); }
+    if (!totalBalls(p)) grid.appendChild(el('p', 'empty', 'Ton sac est vide ! Achète des balls chez Gaston, au Port de Départ.'));
+  } else if (bagTab === 'gifts') {
+    for (const isl of ISLANDS) {
+      const it = isl.gift, found = p.inventory.has(it.id), owned = p.giftsOwned.has(it.id), d = card(found ? 'found' : 'locked');
+      mk(d, 'em', found ? it.emoji : '❔'); mk(d, 'isl', isl.name); mk(d, 'nm', found ? it.name : '???'); mk(d, 'ds', found ? (owned ? it.desc : 'Vendu au marché.') : `Une Pokéball dorée brille quelque part ${isl.onName}…`);
+      if (owned) d.appendChild(priceBar(ECO.giftValue)); grid.appendChild(d);
+    }
+  } else {
+    if (!p.lots.length) grid.appendChild(el('p', 'empty', 'Capture des Pokémon (surtout shiny, alpha ou légendaires) pour tenter de gagner un lot !'));
+    for (const w of p.lots) { const l = LOTS.find(x => x.id === w.lot), d = card('found'), im = el('img', 'lotimg'); im.src = l.img; d.appendChild(im); mk(d, 'nm', l.name); mk(d, 'ds', `${l.sub} — gagné grâce à ${w.mon}${w.shiny ? ' ✨' : ''} ${w.island}`); grid.appendChild(d); }
+  }
+}
+$('bagBtn').addEventListener('click', toggleBag);
+$('teamBtn').addEventListener('click', () => openTeam());
+$('dexBtn').addEventListener('click', () => openDex());
+
+/* =====================================================================
+   MARCHANDS DU PORT
+   ===================================================================== */
+let shopVendor = null, monSel = new Set();
+function openShop(v) {
+  shopVendor = v; monSel = new Set(); Sound.blip();
+  if (v.role === 'lots') { const p = cur(); prepPlayer(p); healAll(p); Sound.heal(); toast('🏥 « Tes Pokémon sont en pleine forme ! » — tous tes Pokémon ont été soignés.', 3500); updateHUD(true); saveGame(); renderLots(); openModal('lotsModal'); return; }
+  if (v.role === 'ship') { startShipyard(cur()); return; }
+  renderShop(); openModal('shopModal');
+}
+function renderShop() {
+  const v = shopVendor, p = cur(), body = $('shopBody'); body.innerHTML = '';
+  $('shopIcon').textContent = v.icon; $('shopName').textContent = v.name; $('shopTitle').textContent = v.title; $('shopLine').textContent = `« ${v.line} »`;
+  $('shopMoney').textContent = fmt(p.money);
+  const r = rankOf(p.xp); $('shopRank').textContent = `Rang ${r.level} · ${r.name}`;
+  const actions = $('shopActions'); actions.innerHTML = '';
+  if (v.role === 'balls') {
+    for (const b of [...BALLS].sort((a, c) => a.rank - c.rank || a.price - c.price)) {
+      const locked = r.level < b.rank, d = el('div', 'slot ball' + (locked ? ' locked' : ''));
+      const im = el('img', 'bimg'); im.src = b.img; d.appendChild(im);
+      d.append(el('div', 'nm', b.name), el('div', 'qty', `En sac : ×${p.balls[b.id] || 0}`), el('div', 'ds', b.desc));
+      if (locked) d.appendChild(el('div', 'lock', `🔒 Rang ${b.rank} : ${ECO.ranks[b.rank - 1].name}`));
+      else {
+        const row = el('div', 'buyrow');
+        for (const n of [1, 5, 10]) { const bt = el('button', 'btn small' + (n === 10 ? ' btn-primary' : ''), `+${n}`); bt.disabled = p.money < b.price * n; bt.title = fmt(b.price * n); bt.addEventListener('click', () => buyBall(b, n)); row.appendChild(bt); }
+        d.appendChild(row);
+      }
+      d.appendChild(priceBar(b.price, "Prix à l'unité")); body.appendChild(d);
+    }
+    body.appendChild(el('h3', 'shop-sec', '🧪 Soins pour ton équipe'));
+    for (const h of HEAL_SHOP) {
+      const it = ITEMS[h.id], locked = r.level < h.rank, d = el('div', 'slot item' + (locked ? ' locked' : ''));
+      d.append(el('div', 'em', it.emoji), el('div', 'nm', it.name), el('div', 'qty', `En sac : ×${p.items[h.id] || 0}`), el('div', 'ds', it.desc));
+      if (locked) d.appendChild(el('div', 'lock', `🔒 Rang ${h.rank} : ${ECO.ranks[h.rank - 1].name}`));
+      else { const row = el('div', 'buyrow'); for (const n of [1, 5]) { const bt = el('button', 'btn small' + (n === 5 ? ' btn-primary' : ''), `+${n}`); bt.disabled = p.money < h.price * n; bt.title = fmt(h.price * n); bt.addEventListener('click', () => buyHeal(h, n)); row.appendChild(bt); } d.appendChild(row); }
+      d.appendChild(priceBar(h.price, "Prix à l'unité")); body.appendChild(d);
+    }
+  } else if (v.role === 'mons') {
+    prepPlayer(p);
+    const list = p.mons.filter(m => !inTeam(p, m)).sort((a, b) => monValue(b) - monValue(a));
+    if (p.team.length) body.appendChild(el('p', 'muted shop-note', `⚔️ Les ${p.team.length} Pokémon de ton équipe ne sont pas proposés à la vente (touche P pour gérer ton équipe).`));
+    if (!list.length) body.appendChild(el('p', 'empty', "Tu n'as aucun Pokémon à vendre (ton équipe ne compte pas). Capture-en dans les hautes herbes !"));
+    for (const m of list) {
+      const d = el('div', 'slot sel-able' + (monSel.has(m.uid) ? ' picked' : '') + (m.shiny ? ' shiny' : '') + (m.alpha ? ' alpha' : '') + (m.legend ? ' legend' : ''));
+      d.appendChild(monImgEl(m)); d.append(el('div', 'nm', m.name), el('div', 'sub', `Niv. ${m.level} · ${m.island}`)); const tg = el('div', 'tags'); monTags(m, tg); d.appendChild(tg);
+      d.appendChild(el('div', 'check', monSel.has(m.uid) ? '✔' : ''));
+      d.appendChild(priceBar(monValue(m)));
+      d.addEventListener('click', () => { monSel.has(m.uid) ? monSel.delete(m.uid) : monSel.add(m.uid); Sound.blip(); renderShop(); });
+      body.appendChild(d);
+    }
+    const total = p.mons.filter(m => monSel.has(m.uid)).reduce((s, m) => s + monValue(m), 0);
+    const a1 = el('button', 'btn', 'Tout sélectionner'); a1.addEventListener('click', () => { list.forEach(m => monSel.add(m.uid)); renderShop(); });
+    const a2 = el('button', 'btn', 'Sélection : communs seulement'); a2.title = 'Sélectionne tout sauf les shiny, alpha, rares et légendaires'; a2.addEventListener('click', () => { monSel = new Set(list.filter(m => !m.shiny && !m.alpha && !m.legend && m.rarity !== 'r').map(m => m.uid)); renderShop(); });
+    const a3 = el('button', 'btn', 'Vider la sélection'); a3.addEventListener('click', () => { monSel.clear(); renderShop(); });
+    const sell = el('button', 'btn btn-primary', `💰 Vendre ${monSel.size} Pokémon · ${fmt(total)}`); sell.disabled = !monSel.size; sell.addEventListener('click', sellMons);
+    actions.append(a1, a2, a3, sell);
+  } else if (v.role === 'items') {
+    const list = itemsList(p), gifts = ISLANDS.filter(i => p.giftsOwned.has(i.gift.id));
+    if (!list.length && !gifts.length) body.appendChild(el('p', 'empty', "Tu n'as rien à vendre. Ramasse les objets brillants sur les îles !"));
+    for (const it of list) {
+      const d = el('div', 'slot item'); d.append(el('div', 'em', it.emoji), el('div', 'nm', it.name), el('div', 'qty', '×' + it.n), el('div', 'ds', it.desc));
+      const row = el('div', 'buyrow'); const b1 = el('button', 'btn small', 'Vendre 1'); b1.addEventListener('click', () => sellItem(it.id, 1)); const ba = el('button', 'btn small btn-primary', `Tout (${fmt(it.price * it.n)})`); ba.addEventListener('click', () => sellItem(it.id, it.n)); row.append(b1, ba); d.appendChild(row);
+      d.appendChild(priceBar(it.price, "Prix à l'unité")); body.appendChild(d);
+    }
+    for (const isl of gifts) {
+      const it = isl.gift, d = el('div', 'slot item found'); d.append(el('div', 'em', it.emoji), el('div', 'nm', it.name), el('div', 'isl', 'Trésor unique · ' + isl.name), el('div', 'ds', it.desc));
+      const row = el('div', 'buyrow'); const b1 = el('button', 'btn small btn-primary', 'Vendre le trésor'); b1.addEventListener('click', () => { if (confirm(`Vendre ${it.name} pour ${fmt(ECO.giftValue)} ? Il disparaîtra de ta collection.`)) sellGift(isl); }); row.appendChild(b1); d.appendChild(row);
+      d.appendChild(priceBar(ECO.giftValue)); body.appendChild(d);
+    }
+    const all = list.reduce((s, i) => s + i.price * i.n, 0);
+    const sa = el('button', 'btn btn-primary', `💰 Tout vendre (objets) · ${fmt(all)}`); sa.disabled = !list.length; sa.addEventListener('click', () => { for (const it of itemsList(p)) sellItem(it.id, it.n, true); renderShop(); });
+    actions.appendChild(sa);
+  } else if (v.role === 'ferry') {
+    for (const isl of ISLANDS) {
+      const ok = p.visited.has(isl.id), d = el('div', 'slot item' + (ok ? '' : ' locked'));
+      d.append(el('div', 'em', ok ? '🏝️' : '❔'), el('div', 'nm', isl.name), el('div', 'isl', isl.region), el('div', 'ds', ok ? `Voyage direct vers ${isl.name}, ton navire t'attend sur place.` : "Pas encore visitée : rejoins-la une première fois en bateau."));
+      if (ok) { const b = el('button', 'btn small btn-primary', `⛴️ Voyager · ${fmt(ECO.ferryPrice)}`); b.disabled = p.money < ECO.ferryPrice; b.addEventListener('click', () => ferryTo(isl)); const row = el('div', 'buyrow'); row.appendChild(b); d.appendChild(row); }
+      body.appendChild(d);
+    }
+  }
+}
+function buyHeal(h, n) {
+  const p = cur(), cost = h.price * n; if (p.money < cost) { toast("💸 Pas assez d'argent !"); return; }
+  p.money -= cost; p.items[h.id] = (p.items[h.id] || 0) + n; Sound.coins(); toast(`🛒 +${n} ${ITEMS[h.id].name} (−${fmt(cost)})`); renderShop(); updateHUD(true); saveGame();
+}
+function buyBall(b, n) {
+  const p = cur(), cost = b.price * n; if (p.money < cost) { toast('💸 Pas assez d\'argent !'); return; }
+  p.money -= cost; p.balls[b.id] = (p.balls[b.id] || 0) + n; Sound.coins(); toast(`🛒 +${n} ${b.name} (−${fmt(cost)})`); renderShop(); updateHUD(true); saveGame();
+}
+function sellMons() {
+  const p = cur(), sold = p.mons.filter(m => monSel.has(m.uid) && !inTeam(p, m)); if (!sold.length) return;
+  const total = sold.reduce((s, m) => s + monValue(m), 0), precious = sold.filter(m => m.shiny || m.alpha || m.legend);
+  if (precious.length && !confirm(`Attention : ta sélection contient ${precious.length} Pokémon précieux (shiny, alpha ou légendaire). Vendre quand même pour ${fmt(total)} ?`)) return;
+  const soldIds = new Set(sold.map(m => m.uid)); p.mons = p.mons.filter(m => !soldIds.has(m.uid)); p.money += total; monSel.clear();
+  gainXp(p, total / 20); Sound.coins(); Sound.jingle('coin'); confetti(['#ffcb05', '#ffe680', '#ffffff']);
+  toast(`💰 ${sold.length} Pokémon vendu(s) : +${fmt(total)}`); addLog(`💰 ${p.cfg.pseudo} a vendu ${sold.length} Pokémon pour ${fmt(total)}.`, 'gold');
+  renderShop(); updateHUD(true); saveGame();
+}
+function sellItem(id, n, quiet = false) {
+  const p = cur(), have = p.items[id] || 0; n = Math.min(n, have); if (!n) return;
+  const total = ITEMS[id].price * n; p.items[id] = have - n; if (!p.items[id]) delete p.items[id]; p.money += total; gainXp(p, total / 20); Sound.coins();
+  Sound.blip(); if (!quiet) { toast(`💰 ${n} × ${ITEMS[id].name} : +${fmt(total)}`); renderShop(); } updateHUD(true); saveGame();
+}
+function sellGift(isl) { const p = cur(); p.giftsOwned.delete(isl.gift.id); p.money += ECO.giftValue; gainXp(p, ECO.giftValue / 20); Sound.gotcha(); toast(`💰 ${isl.gift.name} vendu : +${fmt(ECO.giftValue)}`); renderShop(); updateHUD(true); saveGame(); }
+function ferryTo(isl) {
+  const p = cur(); if (p.money < ECO.ferryPrice) return;
+  p.money -= ECO.ferryPrice; closeModal('shopModal');
+  const a = Math.atan2(-isl.z, -isl.x); let rr = isl.R * 1.6 + 30, x, z;
+  for (let k = 0; k < 60; k++) { x = isl.x + Math.cos(a) * rr; z = isl.z + Math.sin(a) * rr; if (!boatBlocked(x, z, 0)) break; rr += 10; }
+  p.pos.set(x, 0, z); p.heading = Math.atan2(isl.x - x, isl.z - z); p.speed = 0; p.angVel = 0;
+  p.mode = 'boat'; p.island = null; seatTrainer(p.trainer, p.ship);
+  camera.position.set(x - Math.sin(p.heading) * 36, 18, z - Math.cos(p.heading) * 36); camLook.set(x, 6, z);
+  Sound.splash(); toast(`⛴️ Le ferry t'a déposé près de ${isl.name} !`); addLog(`⛴️ ${p.cfg.pseudo} a pris le ferry pour ${isl.name}.`); updateHint(); updateHUD(true); saveGame();
+}
+
+/* ---------- Lots ---------- */
+function renderLots() {
+  const wins = lotWins(), list = $('lotsList'); list.innerHTML = '';
+  $('lotsInfo').textContent = `Chances par capture : ${Math.round(CFG.lotChance * 100)} % (Pokémon normal) · ${Math.round(CFG.lotChanceShiny * 100)} % (shiny) · ${Math.round(CFG.lotChanceLegend * 100)} % (légendaire). Les gagnants sont mémorisés sur cet ordinateur.`;
+  for (const l of LOTS) {
+    const row = el('div', 'lotrow'), im = el('img'); im.src = l.img; const info = el('div');
+    const left = lotLeft(l); info.appendChild(el('div', 'big-name', l.name)); info.appendChild(el('div', 'muted', `${l.sub} · ${left === Infinity ? 'illimité' : left + ' / ' + l.stock + ' restant(s)'}`));
+    const w = wins.filter(x => x.lot === l.id), wl = el('div', 'winners');
+    wl.textContent = w.length ? w.map(x => `🏆 ${x.pseudo} — ${x.mon}${x.shiny ? ' ✨' : ''} ${x.island} (${new Date(x.date).toLocaleString('fr-FR')})`).join('\n') : 'Pas encore de gagnant.';
+    wl.style.whiteSpace = 'pre-line'; info.appendChild(wl); row.append(im, info); list.appendChild(row);
+  }
+}
+$('lotsBtn').addEventListener('click', () => { renderLots(); openModal('lotsModal'); });
+$('lotsReset').addEventListener('click', () => { if (confirm('Remettre tous les lots en jeu ? La liste des gagnants sera effacée.')) { saveWins([]); renderLots(); renderHomeLots(); toast('♻️ Les lots sont de nouveau en jeu !'); } });
+let pendingLot = null;
+function rollLot(p, w) {
+  const ch = w.legend ? CFG.lotChanceLegend : (w.shiny || w.alpha) ? CFG.lotChanceShiny : CFG.lotChance;
+  if (Math.random() >= ch) return null;
+  const avail = LOTS.filter(l => lotLeft(l) > 0); if (!avail.length) return null;
+  let r = Math.random() * avail.reduce((s, l) => s + l.weight, 0), lot = avail[0];
+  for (const l of avail) { r -= l.weight; if (r <= 0) { lot = l; break; } }
+  const win = { lot: lot.id, pseudo: p.cfg.pseudo, mon: w.mon.name, shiny: w.shiny, island: w.isl.onName, date: new Date().toISOString() };
+  const all = lotWins(); all.push(win); saveWins(all); p.lots.push(win);
+  return lot;
+}
+function showLot(l) {
+  $('lotImg').src = l.img; $('lotImg').style.setProperty('--lc', l.color);
+  $('lotDesc').textContent = `${cur().cfg.pseudo} remporte : ${l.name} (${l.sub}) ! Montre cet écran à l'organisateur pour récupérer ton lot.`;
+  openModal('lotModal'); Sound.lot(); confetti([l.color, l.color2, '#ffffff', '#ffcb05']);
+  addLog(`🏆 ${cur().cfg.pseudo} a gagné le lot « ${l.name} » !`, 'lot');
+}
+
+/* ---------- Carte du monde ---------- */
+function drawWorldMap(cv, opts) {
+  const g = cv.getContext('2d'), W = cv.width, c = W / 2, p = cur();
+  const range = opts.range, cx = opts.center ? opts.center.x : 0, cz = opts.center ? opts.center.z : 0, s = (c - 16) / range, P = (x, z) => [c + (x - cx) * s, c + (z - cz) * s];
+  g.clearRect(0, 0, W, W); g.save();
+  if (opts.round) { g.beginPath(); g.arc(c, c, c - 3, 0, TAU); g.clip(); }
+  const grd = g.createRadialGradient(c, c, 20, c, c, c * 1.2); grd.addColorStop(0, '#1f78b4'); grd.addColorStop(1, '#082846'); g.fillStyle = grd; g.fillRect(0, 0, W, W);
+  g.strokeStyle = 'rgba(255,255,255,0.08)'; g.lineWidth = 2; for (let r = 500; r < 3000; r += 500) { g.beginPath(); g.arc(P(0, 0)[0], P(0, 0)[1], r * s, 0, TAU); g.stroke(); }
+  const fs = opts.round ? 24 : 26;
+  const label = (txt, x, y, col = '#fff', size = fs) => { g.font = `700 ${size}px Fredoka, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 6; g.strokeStyle = 'rgba(5,15,35,0.92)'; g.strokeText(txt, x, y); g.fillStyle = col; g.fillText(txt, x, y); };
+  // port
+  { const [x, y] = P(-100, 21); g.fillStyle = '#c8955a'; g.fillRect(x, y, Math.max(10, 200 * s), Math.max(8, 107 * s)); g.strokeStyle = '#fff'; g.lineWidth = 2; g.strokeRect(x, y, Math.max(10, 200 * s), Math.max(8, 107 * s)); const [px, py] = P(0, 60); label('⚓ Port', px, py + Math.max(14, 60 * s), '#ffcb05'); }
+  for (const isl of ISLANDS) {
+    const [x, y] = P(isl.x, isl.z), rr = Math.max(isl.R * s, opts.round ? 6 : 9);
+    if (x < -80 || y < -80 || x > W + 80 || y > W + 80) continue;
+    g.fillStyle = isl.mapColor; g.beginPath(); g.arc(x, y, rr, 0, TAU); g.fill(); g.strokeStyle = 'rgba(255,255,255,0.9)'; g.lineWidth = 2.5; g.stroke();
+    const ty = y + rr + fs * 0.75; label(isl.mapName, x, ty);
+    if (p && !opts.round) {
+      const gift = p.inventory.has(isl.gift.id), leg = p.mons.some(m => m.dex === isl.legend.dex || m.dex === isl.legend.alt?.dex), vis = p.visited.has(isl.id);
+      label(`${vis ? '' : '❔ '}${gift ? '🎁' : ''}${leg ? '⭐' : ''} ${isl.region}`, x, ty + 26, '#ffcb05', 20);
+    }
+  }
+  for (const v of visitors) { const [x, y] = P(v.pos.x, v.pos.z); g.fillStyle = '#cfd6e6'; g.beginPath(); g.arc(x, y, 6, 0, TAU); g.fill(); }
+  const arrow = (x, y, ang, col, size) => { g.save(); g.translate(x, y); g.rotate(ang); g.beginPath(); g.moveTo(size, 0); g.lineTo(-size * 0.7, size * 0.65); g.lineTo(-size * 0.35, 0); g.lineTo(-size * 0.7, -size * 0.65); g.closePath(); g.fillStyle = col; g.fill(); g.lineWidth = 3; g.strokeStyle = '#fff'; g.stroke(); g.restore(); };
+  for (const q of players) { if (q === p) continue; const [x, y] = P(q.pos.x, q.pos.z); g.fillStyle = q.cfg.hullColor; g.beginPath(); g.arc(x, y, 9, 0, TAU); g.fill(); g.lineWidth = 3; g.strokeStyle = '#fff'; g.stroke(); }
+  if (p) {
+    if (p.mode === 'boat') { const [x, y] = P(p.pos.x, p.pos.z); arrow(x, y, Math.atan2(Math.cos(p.heading), Math.sin(p.heading)), p.cfg.hullColor, 20); }
+    else { const [bx, by] = P(p.pos.x, p.pos.z); g.fillStyle = p.cfg.hullColor; g.fillRect(bx - 6, by - 6, 12, 12); const [x, y] = P(p.tpos.x, p.tpos.z); arrow(x, y, Math.atan2(Math.cos(p.tyaw), Math.sin(p.tyaw)), '#ffcb05', 16); }
+  }
+  g.restore();
+  if (opts.round) {
+    g.lineWidth = 6; g.strokeStyle = 'rgba(255,255,255,0.35)'; g.beginPath(); g.arc(c, c, c - 4, 0, TAU); g.stroke();
+    [['N', c, 26, '#ffcb05'], ['S', c, W - 26, '#fff'], ['E', W - 26, c, '#fff'], ['O', 26, c, '#fff']].forEach(([t, x, y, col]) => label(t, x, y, col, 30));
+  }
+}
+function toggleMap() { Sound.sfx('book', 0.5); if (openModals.has('mapModal')) closeModal('mapModal'); else { drawWorldMap($('worldMap'), { range: 2350 }); openModal('mapModal'); } }
+$('mapBtn').addEventListener('click', toggleMap);
+$('minimap').addEventListener('click', toggleMap);
+
+/* ---------- Partage ---------- */
+$('exportBtn').addEventListener('click', () => {
+  const p = cur(); $('exportCode').value = encodeCfg(p.cfg);
+  $('exportTitle').textContent = `Code du navire « ${p.cfg.shipName} » de ${p.cfg.pseudo}. Envoie-le à un ami : il le colle dans son jeu pour voir ton bateau !`;
+  $('copyMsg').textContent = ''; $('importMsg').textContent = ''; openModal('exportModal');
+});
+$('copyBtn').addEventListener('click', () => {
+  const ta = $('exportCode'), done = () => { $('copyMsg').textContent = '✅ Copié !'; Sound.blip(); };
+  if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(ta.value).then(done).catch(() => { ta.select(); document.execCommand('copy'); done(); });
+  else { ta.select(); document.execCommand('copy'); done(); }
+});
+$('importBtn').addEventListener('click', () => tryImport('importCode', 'importMsg'));
+
+/* ---------- Heure / son / qualité / aide ---------- */
+function nextTimeOfDay() { const stops = [[7, '🌅 Le soleil se lève'], [12.5, '☀️ Plein midi'], [18.7, '🌇 Coucher de soleil'], [22.5, '🌙 Nuit étoilée']]; const n = stops.find(s => s[0] > G.hour + 0.05) || stops[0]; G.hour = n[0]; toast(n[1]); Sound.blip(); }
+function toggleMute() { Sound.setMuted(!Sound.muted); $('muteBtn').innerHTML = (Sound.muted ? '🔇 Muet' : '🔊 Son') + ' <kbd>M</kbd>'; toast(Sound.muted ? '🔇 Son coupé' : '🔊 Son activé'); }
+const QUAL = [['ultra', '💎 Qualité : Ultra'], ['haute', '✨ Qualité : Haute'], ['normale', '⚡ Qualité : Normale']];
+$('qualBtn').addEventListener('click', () => { const i = (QUAL.findIndex(q => q[0] === G.quality) + 1) % QUAL.length; setQuality(QUAL[i][0]); $('qualBtn').textContent = QUAL[i][1]; toast(QUAL[i][1]); });
+$('timeBtn').addEventListener('click', nextTimeOfDay);
+$('muteBtn').addEventListener('click', toggleMute);
+$('helpBtn').addEventListener('click', () => openModal('helpModal'));
+
+/* =====================================================================
+   RENCONTRE & CAPTURE
+   ===================================================================== */
+let enc = null;   // combat en cours (géré par combat-ui.js)
+function startEncounter(w) {
+  const p = cur(); prepPlayer(p);
+  const fit = teamOf(p).some(m => m.hp > 0);
+  if (!fit && !totalBalls(p)) { toast(teamOf(p).length ? "⚠️ Ton équipe est K.O. et tu n'as plus de balls ! Retourne au port." : "⚠️ Tu n'as plus de balls ! Retourne au port en acheter chez Gaston.", 4000); return; }
+  startBattle(w);
+}
+function endEncounter() {}
+/** un Pokémon agressif t'a rattrapé : combat (sauf si l'équipe est K.O., pour ne pas coincer le joueur) */
+function wildTouch(w) {
+  const p = cur(); if (!p || enc || !teamOf(p).some(m => m.hp > 0)) return false;
+  toast(`❗ ${w.mon.name} sauvage te fonce dessus !`, 1800); startEncounter(w); return true;
+}
+initCombat({ healPlaceName: () => ADV.active ? healPlaceName() : "au Centre Pokémon du port", cur, toast, addLog, saveGame, updateHUD: f => updateHUD(f), gainXp, openModal, closeModal, monTags, Sound, confetti, onCaptured, whiteout,
+  onStart: s => { enc = s; if (document.pointerLockElement) document.exitPointerLock(); for (const k in keys) keys[k] = false; },
+  onEnd: () => { enc = null; } });
+/** Appelé par le combat quand un Pokémon est capturé */
+function onCaptured(rec, ball, w, joined) {
+  const p = cur(), val = monValue(rec); gainXp(p, 20 + val / 10);
+  const lot = rollLot(p, w);
+  addLog(`🔴 ${p.cfg.pseudo} a capturé ${rec.name}${w.shiny ? ' ✨ shiny' : ''}${w.alpha ? ' α alpha' : ''}${w.legend ? ' (légendaire !)' : ''} — valeur ${fmt(val)}`, w.shiny || w.legend || w.alpha ? 'gold' : '');
+  showCaptureResult(rec, ball, w, joined);
+  if (lot) pendingLot = lot;
+  if (w.legend) p.legendsToday.add(w.isl.id); else scheduleRespawn(w.isl, cur);
+  updateHUD(true); saveGame();
+}
+/** Toute l'équipe est K.O. : retour au Centre Pokémon du port (équipe soignée) */
+function whiteout() {
+  if (ADV.active) {
+    const p = cur(); if (p.mode === 'boat') { p.mode = 'foot'; unseatTrainer(p.trainer); } if (hasBoat(p)) moorAtBrume(p); clearCourse(); placeHeal(p); p.tvy = 0; healAll(p); snapCam();
+    toast(`🏥 Tu te réveilles ${healPlaceName()}. Ton équipe est soignée.`, 4500); updateHUD(true); saveGame(); return;
+  }
+  const p = cur(), slot = PORT_SLOTS[players.indexOf(p) % PORT_SLOTS.length];
+  p.pos.set(slot.x, 0, slot.z); p.heading = Math.PI; p.speed = 0; p.angVel = 0;
+  p.mode = 'foot'; p.island = PORT; p.anchor = { x: slot.x, z: 26 }; p.tpos.set(slot.x, PIER_Y, 26); p.tvy = 0; p.tyaw = Math.PI;
+  unseatTrainer(p.trainer); p.trainer.group.position.copy(p.tpos);
+  camera.position.set(p.tpos.x, p.tpos.y + 5, p.tpos.z + 10); camLook.copy(p.tpos);
+  toast('🏥 Infirmière Joëlle a soigné ton équipe. Tes Pokémon sont en pleine forme !', 4500);
+  addLog(`🏥 ${p.cfg.pseudo} est revenu au Centre Pokémon du port.`); updateHint(); updateHUD(true); saveGame();
+}
+function showCaptureResult(rec, ball, w, joined) {
+  const card = $('resultCard'); card.innerHTML = '';
+  card.appendChild(el('div', 'kicker', rec.shiny ? '✨ Gotcha ! Un shiny ! ✨' : rec.alpha ? '🔥 Gotcha ! Un Alpha ! 🔥' : rec.legend ? '⭐ Gotcha ! Un légendaire ! ⭐' : '🎉 Gotcha !'));
+  card.appendChild(monImgEl(rec, 'big-img'));
+  card.appendChild(el('div', 'big-name', `${rec.name} a été capturé !`));
+  const tg = el('div', 'tags center'); monTags(rec, tg); card.appendChild(tg);
+  card.appendChild(el('p', 'desc', `Niveau ${rec.level} · capturé avec une ${ball.name} ${w.isl.onName}.`));
+  card.appendChild(el('div', 'big-price', `💰 Valeur : ${fmt(monValue(rec))}`));
+  if (joined) card.appendChild(el('p', 'desc', `⚔️ ${rec.name} rejoint ton équipe !`)); else card.appendChild(el('p', 'desc', `📦 Ton équipe est complète : ${rec.name} est envoyé dans ta collection (touche P pour gérer l'équipe).`));
+  const btn = el('button', 'btn btn-primary btn-big', 'Continuer'); btn.addEventListener('click', () => closeModal('resultModal')); card.appendChild(btn);
+  openModal('resultModal'); if (rec.shiny || rec.legend || rec.alpha) confetti();
+}
+
+/* =====================================================================
+   ENTRÉES
+   ===================================================================== */
+const keys = {};
+addEventListener('keydown', e => {
+  if (e.target.matches && e.target.matches('input,textarea,select')) return;
+  if (state !== 'play') return;
+  if (dialogKey(e)) return;
+  const k = (e.key || '').toLowerCase();
+  if (e.code === 'Tab') { e.preventDefault(); if (!uiBlocked()) nextPlayer(); return; }
+  if (openModals.has('lotModal')) { if (e.code === 'Enter' || e.code === 'Escape') closeModal('lotModal'); return; }
+  if (openModals.has('resultModal')) { if (e.code === 'Enter' || e.code === 'Escape' || e.code === 'Space') { e.preventDefault(); closeModal('resultModal'); } return; }
+  if (enc) { if (!document.getElementById('learnBox').classList.contains('hidden') || !document.getElementById('evoBox').classList.contains('hidden')) return; if (battleKey(e)) e.preventDefault(); return; }
+  if (e.code === 'Escape') { const last = [...openModals].pop(); if (last) closeModal(last); else if (ADV.active && !ADV.lock) openAdvMenu(); return; }
+  if (k === 'i') { toggleBag(); return; }
+  if (k === 'c') { if (ADV.active) { if (openModals.has('regionMap')) closeModal('regionMap'); else if (!ADV.lock && !enc) showWorldMap(); } else toggleMap(); return; }
+  if (k === 'p') { openTeam(); return; }
+  if (k === 'x') { openDex(); return; }
+  if (k === 'l') { if (openModals.has('lotsModal')) closeModal('lotsModal'); else { renderLots(); openModal('lotsModal'); } return; }
+  if (uiBlocked()) return;
+  keys[e.code] = true;
+  if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
+  if (e.repeat) return;
+  if (k === 't' && ADV.active && hasBoat(cur()) && !(cur().island && cur().island.interior)) { openCap(near.embark); return; }   // près du bateau : choisir une île fait aussi embarquer
+  if (k === 'e') interact();
+  else if (k === 'h') nextTimeOfDay();
+  else if (k === 'm') toggleMute();
+});
+addEventListener('keyup', e => { keys[e.code] = false; });
+
+/* =====================================================================
+   MANETTE (disposition « standard » : Xbox, PlayStation, Switch Pro…)
+   Elle passe par les mêmes commandes que le clavier :
+   · en jeu : stick gauche / croix = se déplacer, stick droit = caméra, A = parler, B ou RT = courir, X = sauter,
+     Y = équipe, LB = sac, RB = carte, Start = menu, Select = Pokédex ;
+   · dialogues et combats : croix / stick = flèches, A = valider, B = retour ;
+   · fenêtres (boutique, options, sauvegardes…) : la croix déplace une sélection bien visible, A clique, B ferme.
+   ===================================================================== */
+const PAD = { prev: [], dir: '', dirT: 0, moving: false, run: false, jump: false, focus: null };
+const PAD_KEY = { Enter: 'Enter', Escape: 'Escape', ArrowUp: 'ArrowUp', ArrowDown: 'ArrowDown', ArrowLeft: 'ArrowLeft', ArrowRight: 'ArrowRight', KeyE: 'e', KeyI: 'i', KeyC: 'c', KeyP: 'p', KeyX: 'x' };
+function padKey(code) { const o = { code, key: PAD_KEY[code] || '', bubbles: true, cancelable: true }; dispatchEvent(new KeyboardEvent('keydown', o)); dispatchEvent(new KeyboardEvent('keyup', o)); }
+addEventListener('pointermove', () => { if (PAD.used) { PAD.used = false; padFocus(null); } });   // la souris reprend la main
+addEventListener('gamepadconnected', e => { toast(`🎮 Manette connectée : ${(e.gamepad.id || '').replace(/\(.*$/, '').trim() || 'manette'}`, 3200); });
+/** éléments cliquables visibles d'une fenêtre */
+function padItems(scope) {
+  return [...scope.querySelectorAll('button, input[type=range], [data-pad], .chip, a[href]')]
+    .filter(el => !el.disabled && !el.closest('.hidden') && el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden');
+}
+function padFocus(el) {
+  if (PAD.focus && PAD.focus !== el) PAD.focus.classList.remove('pad-focus');
+  PAD.focus = el; if (!el) return;
+  el.classList.add('pad-focus'); try { el.focus({ preventScroll: true }); } catch { }
+  el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
+/** sélection spatiale : l'élément le plus proche dans la direction demandée */
+function padMove(scope, dx, dy) {
+  const items = padItems(scope); if (!items.length) return;
+  let cur = PAD.focus && items.includes(PAD.focus) ? PAD.focus : null;
+  if (!cur) { padFocus(items.find(el => el.classList.contains('on') || el.classList.contains('sel')) || items[0]); return; }
+  if (cur.type === 'range' && dx) { if (dx > 0) cur.stepUp(); else cur.stepDown(); cur.dispatchEvent(new Event('input', { bubbles: true })); cur.dispatchEvent(new Event('change', { bubbles: true })); return; }
+  const a = cur.getBoundingClientRect(), ax = a.left + a.width / 2, ay = a.top + a.height / 2;
+  let best = null, bs = Infinity;
+  for (const el of items) {
+    if (el === cur) continue;
+    const r = el.getBoundingClientRect(), vx = r.left + r.width / 2 - ax, vy = r.top + r.height / 2 - ay;
+    const along = vx * dx + vy * dy; if (along <= 4) continue;
+    const s = along + Math.abs(vx * dy - vy * dx) * 2.5; if (s < bs) { bs = s; best = el; }
+  }
+  if (best) padFocus(best);
+}
+/** fenêtre « du dessus » où naviguer à la croix, ou null */
+function padScope() {
+  if (openModals.size) return $([...openModals].pop());
+  if (state === 'create') return $('advCreate');
+  if (state === 'home' && $('titleScreen') && !$('titleScreen').classList.contains('hidden')) return null;
+  if (state !== 'play') { const h = $('home'); return h && !h.classList.contains('hidden') ? h : null; }
+  return null;
+}
+function pollPad(dt) {
+  const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+  let gp = null; for (const g of pads) if (g && g.connected) { gp = g; break; }
+  if (!gp) { if (PAD.moving) { keys.KeyW = keys.KeyS = keys.KeyA = keys.KeyD = false; PAD.moving = false; } return; }
+  const B = i => !!(gp.buttons[i] && (gp.buttons[i].pressed || gp.buttons[i].value > 0.5));
+  const prev = PAD.prev, now = gp.buttons.map((_, i) => B(i)), edge = i => now[i] && !prev[i]; PAD.prev = now;
+  const dead = (x, y, d = 0.24) => { const m = Math.hypot(x, y); return m < d ? [0, 0] : [x * (m - d) / (1 - d) / m, y * (m - d) / (1 - d) / m]; };   // zone morte ronde, puis 0..1 continu
+  const [lx, ly] = dead(gp.axes[0] || 0, gp.axes[1] || 0), [rx, ry] = dead(gp.axes[2] || 0, gp.axes[3] || 0);
+  const dpx = (B(15) ? 1 : 0) - (B(14) ? 1 : 0), dpy = (B(13) ? 1 : 0) - (B(12) ? 1 : 0);
+  const box = enc ? ['learnBox', 'evoBox'].map($).find(b => b && !b.classList.contains('hidden')) : null;   // apprendre une capacité, évolution : des boutons
+  const dock = enc && !box && !DLG.open ? $('bDock') : null;   // menu de combat (Attaque, Pokémon, Sac, Fuite) : sélection à la croix
+  if (now.some(Boolean) || lx || ly || rx || ry) PAD.used = true;
+  const scope = box || dock || padScope(), talking = !box && !dock && (DLG.open || !!enc), playing = state === 'play' && !uiBlocked();
+  if (playing) {
+    // déplacement : les mêmes touches que le clavier
+    const mx = dpx || (Math.abs(lx) > 0.3 ? Math.sign(lx) : 0), my = dpy || (Math.abs(ly) > 0.3 ? Math.sign(ly) : 0);
+    keys.KeyW = my < 0; keys.KeyS = my > 0; keys.KeyA = mx < 0; keys.KeyD = mx > 0; PAD.moving = true;
+    keys.ShiftLeft = B(1) || B(7); keys.Space = B(2); PAD.run = PAD.jump = true;
+    const p = cur();
+    if (p && (rx || ry)) {
+      if (p.mode === 'foot') { p.camYaw -= rx * dt * 2.8 * OPT.cam; p.camPitch = clamp(p.camPitch + ry * dt * 1.6 * OPT.cam, -0.15, 1.25); }
+      else { p.boatYawOff -= rx * dt * 2.4; lastDragT = G.time; }
+    }
+    if (edge(0)) padKey('KeyE'); if (edge(3)) padKey('KeyP'); if (edge(4)) padKey('KeyI'); if (edge(5)) padKey('KeyC'); if (edge(8)) padKey('KeyX'); if (edge(9)) padKey('Escape');
+    padFocus(null); return;
+  }
+  if (PAD.moving) { keys.KeyW = keys.KeyS = keys.KeyA = keys.KeyD = false; PAD.moving = false; }
+  if (PAD.run) { keys.ShiftLeft = false; PAD.run = false; } if (PAD.jump) { keys.Space = false; PAD.jump = false; }
+  // directions (croix ou stick), avec répétition quand on maintient
+  const sx = dpx || (Math.abs(lx) > 0.55 ? Math.sign(lx) : 0), sy = dpy || (Math.abs(ly) > 0.55 ? Math.sign(ly) : 0);
+  const dir = sy ? (sy < 0 ? 'ArrowUp' : 'ArrowDown') : sx ? (sx < 0 ? 'ArrowLeft' : 'ArrowRight') : '';
+  let fire = false;
+  if (dir !== PAD.dir) { PAD.dir = dir; PAD.dirT = 0.38; fire = !!dir; } else if (dir) { PAD.dirT -= dt; if (PAD.dirT <= 0) { PAD.dirT = 0.11; fire = true; } }
+  if (talking || !scope) {   // dialogues, combats, écran titre : des flèches et Entrée / Échap
+    padFocus(null);
+    if (fire) padKey(dir);
+    if (edge(0)) padKey('Enter'); if (edge(1)) padKey('Escape'); if (edge(9) && !talking) padKey('Enter');
+    return;
+  }
+  if (PAD.used && (!PAD.focus || !PAD.focus.isConnected || !scope.contains(PAD.focus) || !PAD.focus.getClientRects().length)) padMove(scope, 0, 0);   // une fenêtre s'ouvre : quelque chose est déjà sélectionné
+  if (fire) padMove(scope, dir === 'ArrowLeft' ? -1 : dir === 'ArrowRight' ? 1 : 0, dir === 'ArrowUp' ? -1 : dir === 'ArrowDown' ? 1 : 0);
+  if (edge(0)) { if (dock && dock.querySelector('.busy, [data-busy]')) padKey('Enter'); else if (PAD.focus && scope.contains(PAD.focus) && !PAD.focus.disabled) PAD.focus.click(); else if (dock) padKey('Enter'); else padMove(scope, 0, 1); }
+  if (dock && edge(2)) padKey('Enter');   // X : faire défiler le texte du combat
+  if (edge(1) || edge(9)) { if (dock) padKey('Escape'); else if (openModals.size) closeModal([...openModals].pop()); padFocus(null); }
+}
+
+addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+const camLook = new THREE.Vector3().copy(controls.target);
+let dragging = false, lastDragT = -10;
+canvas.addEventListener('pointerdown', e => {
+  if (state !== 'play' || enc) return; dragging = true; lastDragT = G.time;
+  const p = cur(); if (p.mode === 'foot' && !document.pointerLockElement && e.button === 0) { try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(() => { }); } catch (err) { } }
+});
+addEventListener('pointerup', () => { dragging = false; lastDragT = G.time; });
+addEventListener('pointermove', e => {
+  if (state !== 'play') return;
+  const locked = document.pointerLockElement === canvas; if (!locked && !dragging) return;
+  const p = cur(), dx = e.movementX || 0, dy = e.movementY || 0;
+  if (p.mode === 'foot') { p.camYaw -= dx * 0.0045 * OPT.cam; p.camPitch = clamp(p.camPitch + dy * 0.0035 * OPT.cam, -0.15, 1.25); }
+  else { p.boatYawOff -= dx * 0.005; lastDragT = G.time; }
+});
+canvas.addEventListener('wheel', e => {
+  if (state !== 'play' || enc) return; e.preventDefault();
+  const p = cur(), k = Math.exp(e.deltaY * 0.001);
+  if (p.mode === 'foot') p.camDist = clamp(p.camDist * k, 4, 24); else p.boatCamDist = clamp(p.boatCamDist * k, 16, 90);
+}, { passive: false });
+
+/* =====================================================================
+   NAVIGATION
+   ===================================================================== */
+const near = { island: null, embark: false, wild: null, vendor: null };
+let lastReefToast = -10;
+const HULL_PTS = [[0, 0], [7.8, 0], [-6.4, 0], [0, 2.9], [0, -2.9], [4.5, 2.2], [4.5, -2.2], [-4.5, 2.6], [-4.5, -2.6]];
+function boatBlocked(x, z, h) {
+  const fx = Math.sin(h), fz = Math.cos(h), rx = Math.cos(h), rz = -Math.sin(h);
+  for (const [a, b] of HULL_PTS) { const px = x + fx * a + rx * b, pz = z + fz * a + rz * b; if (terrainHeightAt(px, pz) > -2.0) return '🪸 Attention, haut-fond ! Le navire touche le rivage.'; }
+  for (const c of boatColliders) { const dx = x - c.x, dz = z - c.z; if (dx * dx + dz * dz < (c.r + 5) ** 2) return '🧊 Obstacle droit devant !'; }
+  return null;
+}
+function otherShips(p) { const out = []; for (const q of players) if (q !== p) out.push(q.pos); for (const v of visitors) out.push(v.pos); return out; }
+
+const wake = { list: [], idx: 0, acc: 0 };
+{
+  const geo = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
+  for (let i = 0; i < 260; i++) { const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: softTex, color: 0xffffff, transparent: true, opacity: 0, depthWrite: false })); m.visible = false; m.renderOrder = 3; scene.add(m); wake.list.push({ m, life: 0, max: 1, x: 0, z: 0, s0: 1, s1: 3, vx: 0, vz: 0, o: 0.7 }); }
+}
+function spawnWake(x, z, s0, s1, life, o, vx = 0, vz = 0) { const w = wake.list[wake.idx]; wake.idx = (wake.idx + 1) % wake.list.length; Object.assign(w, { life: 0, max: life, x, z, s0, s1, o, vx, vz }); w.m.visible = true; }
+function updateWake(dt) {
+  for (const w of wake.list) {
+    if (!w.m.visible) continue;
+    w.life += dt; const k = w.life / w.max; if (k >= 1) { w.m.visible = false; continue; }
+    w.x += w.vx * dt; w.z += w.vz * dt; const s = lerp(w.s0, w.s1, k);
+    w.m.scale.set(s, 1, s); w.m.position.set(w.x, waveH(w.x, w.z, G.time) + 0.12, w.z); w.m.material.opacity = w.o * (1 - k) * (1 - k) * (1 - G.night * 0.6);
+  }
+}
+function boatPhysics(p, dt) {
+  const f = keys.KeyW || keys.ArrowUp, b = keys.KeyS || keys.ArrowDown, l = keys.KeyA || keys.ArrowLeft, r = keys.KeyD || keys.ArrowRight, turbo = keys.ShiftLeft || keys.ShiftRight;
+  // courant guide : dans le sillage lumineux, le bateau est porté (plus vite, et il suit la route tout seul)
+  const cu = ADV.active ? currentAt(p.pos.x, p.pos.z, p.heading) : null;
+  if (cu) {
+    if (!l && !r) p.heading = lerpAngle(p.heading, Math.atan2(cu.dx, cu.dz), 1 - Math.exp(-dt * 1.6 * cu.k));
+    p.speed += 22 * cu.k * dt; p.pos.x += (cu.cx - p.pos.x) * Math.min(1, dt * 0.5 * cu.k); p.pos.z += (cu.cz - p.pos.z) * Math.min(1, dt * 0.5 * cu.k);
+  }
+  const maxF = (turbo ? 62 : 40) + (cu ? 55 * cu.k : 0);
+  if (f) p.speed += (turbo ? 20 : 12) * dt;
+  if (b) p.speed -= (p.speed > 0 ? 18 : 8) * dt;
+  if (!f && !b) p.speed -= Math.sign(p.speed) * Math.min(Math.abs(p.speed), 3.5 * dt);
+  if (p.speed > maxF) p.speed = lerp(p.speed, maxF, dt * 2);
+  p.speed = clamp(p.speed * (1 - 0.1 * dt), -10, Math.max(62, maxF));
+  const steer = (l ? 1 : 0) - (r ? 1 : 0), sf = 0.3 + 0.7 * Math.min(1, Math.abs(p.speed) / 10), dir = p.speed < -0.3 ? -1 : 1;
+  p.angVel = lerp(p.angVel, steer * 0.85 * sf * dir, 1 - Math.exp(-dt * 2.5));
+  const nh = p.heading + p.angVel * dt, fx = Math.sin(nh), fz = Math.cos(nh);
+  const nx = p.pos.x + fx * p.speed * dt, nz = p.pos.z + fz * p.speed * dt;
+  const hit = boatBlocked(nx, nz, nh);
+  if (hit && !boatBlocked(p.pos.x, p.pos.z, p.heading)) {
+    if (Math.abs(p.speed) > 4) { Sound.bump(); if (G.time - lastReefToast > 3) { toast(hit); lastReefToast = G.time; } }
+    p.speed *= -0.25; p.angVel *= 0.3;
+  } else { p.pos.x = nx; p.pos.z = nz; p.heading = nh; }
+  for (const o of otherShips(p)) {
+    const dx = p.pos.x - o.x, dz = p.pos.z - o.z, d = Math.hypot(dx, dz);
+    if (d < 11 && d > 0.001) { const tx = o.x + dx / d * 11, tz = o.z + dz / d * 11; if (!boatBlocked(tx, tz, p.heading)) { p.pos.x = tx; p.pos.z = tz; } p.speed *= 0.6; }
+  }
+  const rr = Math.hypot(p.pos.x, p.pos.z);
+  if (rr > 2700) { p.pos.x *= 2700 / rr; p.pos.z *= 2700 / rr; p.speed *= 0.5; if (G.time - lastReefToast > 4) { toast("🌀 Les courants vous ramènent vers l'archipel…"); lastReefToast = G.time; } }
+  const as = Math.abs(p.speed);
+  if (as > 1.5) {
+    wake.acc += dt; const hx = Math.sin(p.heading), hz = Math.cos(p.heading), rx2 = Math.cos(p.heading), rz2 = -Math.sin(p.heading), k = Math.min(1, as / 30);
+    while (wake.acc > 0.045) {
+      wake.acc -= 0.045;
+      spawnWake(p.pos.x - hx * 6.8 + (Math.random() - 0.5), p.pos.z - hz * 6.8 + (Math.random() - 0.5), 1.3, 5 + k * 3, 3, 0.4 + 0.4 * k);
+      for (const s of [-1, 1]) spawnWake(p.pos.x + hx * 5 + rx2 * s * 2.2, p.pos.z + hz * 5 + rz2 * s * 2.2, 0.6, 2.6, 1.6, 0.55 * k, rx2 * s * 3.5, rz2 * s * 3.5);
+    }
+  }
+}
+function dockTarget(isl, x, z) {
+  if (isl.port) return [0, 60];
+  const cands = [[isl.x, isl.z]];
+  for (const s of isl.islets) cands.push([isl.x + s[0], isl.z + s[1]]);
+  if (isl.shape.cluster) { cands.length = 0; for (const c of isl.shape.cluster) cands.push([isl.x + c[0], isl.z + c[1]]); }
+  cands.sort((a, b) => Math.hypot(a[0] - x, a[1] - z) - Math.hypot(b[0] - x, b[1] - z));
+  return cands[0];
+}
+/** aventure : la plage de l'île PRINCIPALE, du côté du bateau (on part du centre vers le bateau et on s'arrête au bord de l'eau) */
+function mainBeach(isl, bx, bz) {
+  const parts = isl.shape && isl.shape.cluster ? isl.shape.cluster.map(([x, z, r]) => [isl.x + x, isl.z + z, r]) : [[isl.x, isl.z, isl.R]];
+  parts.sort((a, b) => Math.hypot(a[0] - bx, a[1] - bz) - Math.hypot(b[0] - bx, b[1] - bz));
+  const [cx, cz, R] = parts[0], a = Math.atan2(bz - cz, bx - cx);
+  for (const da of [0, 0.25, -0.25, 0.5, -0.5, 0.8, -0.8]) {
+    const ux = Math.cos(a + da), uz = Math.sin(a + da); let last = null;
+    for (let s = 0; s < R * 1.6; s += 1) { const x = cx + ux * s, z = cz + uz * s; if (islandHeight(isl, x, z) >= 1.0) last = [x, z]; else if (last) break; }
+    if (last) return { beach: [last[0] - ux * 2.5, last[1] - uz * 2.5], ux: -ux, uz: -uz };
+  }
+  return null;
+}
+function dock(p, isl) {
+  const [cx, cz] = dockTarget(isl, p.pos.x, p.pos.z), dx = cx - p.pos.x, dz = cz - p.pos.z, d = Math.hypot(dx, dz);
+  let ux = dx / d, uz = dz / d, beach = null;
+  if (ADV.active && !isl.port) { const mb = mainBeach(isl, p.pos.x, p.pos.z); if (mb) { beach = mb.beach; ux = mb.ux; uz = mb.uz; } }
+  else for (let s = 0; s < d; s += 0.5) { const x = p.pos.x + ux * s, z = p.pos.z + uz * s; if (islandHeight(isl, x, z) >= 1.0) { beach = [x + ux * 2, z + uz * 2]; break; } }
+  if (!beach) return;
+  // le bateau se range au bord de cette plage (on le retrouve en revenant)
+  if (ADV.active && !isl.port) { for (let s = 6; s < 90; s += 2) { const x = beach[0] - ux * s, z = beach[1] - uz * s; if (terrainHeightAt(x, z) < -2.5) { p.pos.set(x - ux * 6, 0, z - uz * 6); p.heading = Math.atan2(ux, uz); break; } } }
+  p.speed = 0; p.angVel = 0; p.mode = 'foot'; p.island = isl; p.anchor = { x: beach[0], z: beach[1] };
+  p.tpos.set(beach[0], islandHeight(isl, beach[0], beach[1]), beach[1]); p.tvy = 0; p.tGround = true;
+  p.tyaw = Math.atan2(ux, uz); p.camYaw = Math.atan2(-ux, -uz); p.camPitch = 0.32;
+  unseatTrainer(p.trainer); p.trainer.group.position.copy(p.tpos); p.trainer.group.rotation.set(0, p.tyaw, 0);
+  if (!isl.port) {
+    populateIsland(isl, p); if (!ADV.active) stockIsland(isl);
+    if (!p.visited.has(isl.id)) { p.visited.add(isl.id); gainXp(p, 50); addLog(`🗺️ Nouvelle île découverte : ${isl.name} ! Le ferry pourra désormais t'y conduire.`, 'gold'); }
+  }
+  Sound.splash(); toast(isl.port ? '⚓ De retour au Port de Départ ! Va voir les marchands pour vendre tes trouvailles.' : `🏝️ ${p.cfg.pseudo} accoste ${isl.onName} !`, 3500);
+  if (!isl.port) addLog(`⚓ ${p.cfg.pseudo} a accosté ${isl.onName} (${isl.region}).`);
+  updateHint(); saveGame();
+}
+function embark(p) {
+  p.mode = 'boat'; seatTrainer(p.trainer, p.ship); p.island = null; p.boatYawOff = 0;
+  if (document.pointerLockElement) document.exitPointerLock();
+  Sound.splash(); toast(`⛵ Retour à bord du « ${p.cfg.shipName} »`); updateHint();
+}
+/* =====================================================================
+   LA MER DANS L'AVENTURE : le bateau du joueur relie Port-Brume à l'archipel
+   ===================================================================== */
+const hasBoat = p => !!(p && p.adv && p.adv.flags && p.adv.flags.bateau);
+const isArchi = isl => !!isl && (isl === PORT || ISLANDS.includes(isl));
+function moorAtBrume(p) { p.pos.set(BRUME.moor.x, 0, BRUME.moor.z); p.heading = BRUME.moor.heading; p.speed = 0; p.angVel = 0; p.anchor = { x: 1e7, z: 1e7 }; p.ship.root.visible = true; }
+function archiState(p) {
+  const all = [PORT, ...ISLANDS], seen = all.filter(i => p.visited && p.visited.has(i.id)).length;
+  const from = p.mode === 'boat' ? p.pos : { x: BRUME.moor.x, z: BRUME.moor.z };
+  const next = all.filter(i => !(p.visited && p.visited.has(i.id))).sort((a, b) => Math.hypot(a.x - from.x, a.z - from.z) - Math.hypot(b.x - from.x, b.z - from.z))[0];
+  return { seen, total: all.length, next };
+}
+/** les niveaux des îles suivent la distance depuis Port-Brume (les plus proches d'abord) */
+function adventureLevels() {
+  const list = [...ISLANDS].sort((a, b) => Math.hypot(a.x - BRUME.moor.x, a.z - BRUME.moor.z) - Math.hypot(b.x - BRUME.moor.x, b.z - BRUME.moor.z));
+  list.forEach((isl, i) => { isl.baseLevels = isl.baseLevels || isl.levels.slice(); isl.levels = [14 + i * 3, 20 + i * 3]; isl.populated = false; });
+}
+function boardAdv(p) {
+  if (!hasBoat(p) || p.mode === 'boat') return;
+  ADV.lock = false; embark(p); p.speed = 0; p.boatCamDist = 34; snapCam();
+  toast(MER.dest ? `🧭 Cap sur ${MER.dest.name} : suis le courant lumineux sur l'eau !` : '⛵ À la barre ! Appuie sur T (ou 🧭 Cap) pour choisir une île.', 4200);
+  saveGame();
+}
+function landBrume(p) {
+  p.speed = 0; p.angVel = 0; p.mode = 'foot'; p.island = REGION; moorAtBrume(p);
+  p.tpos.copy(brumeLanding()); p.tvy = 0; p.tGround = true; p.tyaw = 0; p.camYaw = Math.PI; p.camPitch = 0.3;
+  unseatTrainer(p.trainer); p.trainer.group.position.copy(p.tpos); p.trainer.group.rotation.set(0, 0, 0);
+  if (MER.dest && MER.dest.kind === 'brume') clearCourse();
+  Sound.splash(); toast('⚓ De retour à Port-Brume ! Ton bateau reste amarré au bout du ponton.', 3500); snapCam(); saveGame();
+}
+/** menu des destinations : les îles, triées de la plus proche à la plus lointaine */
+function openCap(fromYves = false) {
+  const p = cur(); if (!hasBoat(p)) return;
+  if (openModals.has('capModal')) { closeModal('capModal'); return; }
+  const from = p.pos;   // le bateau : en mer, amarré à Port-Brume ou au bord d'une île
+  const list = destinations(BRUME.moor).filter(d => d.kind !== 'brume' || p.island !== REGION).map(d => ({ ...d, dist: Math.hypot(d.x - from.x, d.z - from.z) })).sort((a, b) => a.dist - b.dist);
+  const box = $('capList'); box.innerHTML = '';
+  for (const d of list) {
+    const seen = d.kind === 'brume' || (p.visited && p.visited.has(d.id)), b = el('button', 'cap-item' + (MER.dest && MER.dest.id === d.id ? ' sel' : ''));
+    b.innerHTML = `<i style="--c:${d.color}"></i><span><b>${d.name}</b><small>${d.sub}</small></span><em class="${seen ? 'seen' : 'new'}">${seen ? '✓ visitée' : '★ à découvrir'}<br>${Math.round(d.dist)} m</em>`;
+    b.addEventListener('click', () => {
+      setCourse(from.x, from.z, d); closeModal('capModal'); Sound.sfx('confirm', 0.7);
+      toast(`🧭 Cap sur ${d.name} ! Un courant lumineux te montre le chemin.`, 3200);
+      if (fromYves && p.mode !== 'boat') boardAdv(p);
+    });
+    box.appendChild(b);
+  }
+  if (MER.dest) { const c = el('button', 'cap-item cap-clear', '✖ Annuler le cap'); c.addEventListener('click', () => { clearCourse(); closeModal('capModal'); }); box.appendChild(c); }
+  openModal('capModal');
+}
+/** chantier naval de Port-Brume : l'atelier du jeu de bateau, sans la partie « dresseur » */
+function openAdvShipyard() {
+  const p = cur(); atelierMode = 'adv'; editIdx = 0; for (const k in keys) keys[k] = false;
+  ATELIER_POS.set(BRUME.moor.x + 34, 0, BRUME.moor.z - 6); document.body.classList.add('at-adv'); p.ship.root.visible = false;
+  openAtelier(structuredClone(p.cfg), '🔨 Chantier naval de Port-Brume', '✅ Mettre à l’eau');
+  if (previewTrainer) previewTrainer.group.visible = false;
+  document.querySelector('#atTabs [data-tab="id"]').click(); focusShip();
+}
+function closeAdvShipyard() { ATELIER_POS.set(0, 0, -30); document.body.classList.remove('at-adv'); const p = cur(); if (p && hasBoat(p)) p.ship.root.visible = true; }
+function interact() {
+  const p = cur();
+  if (ADV.active) {
+    if (p.mode === 'boat') { if (near.brume) landBrume(p); else if (near.island) { dock(p, near.island); if (MER.dest && MER.dest.id === near.island.id) clearCourse(); } return; }
+    if (advInteract()) return;
+    if (near.embark) { boardAdv(p); return; }
+    if (near.wild) startEncounter(near.wild); return;
+  }
+  if (p.mode === 'boat') { if (near.island) dock(p, near.island); return; }
+  if (near.vendor) { openShop(near.vendor); return; }
+  if (near.wild) { startEncounter(near.wild); return; }
+  if (near.embark) embark(p);
+}
+
+/* ---------- À pied ---------- */
+/** couleur de la poussière selon le sol */
+const DUST_COL = { herbe: '#d9cfae', sable: '#f0dcae', neige: '#ffffff', pierre: '#cfc8bd', grotte: '#b9ab98', bois: '#d8c4a0', carreaux: '#e8e2d6' };
+function footPhysics(p, dt) {
+  if (ADV.ride) { ADV.ride(dt); return; }   // téléphérique : la cabine porte le dresseur
+  const isl = p.island, tr = p.trainer;
+  const f = (keys.KeyW || keys.ArrowUp) ? 1 : 0, b = (keys.KeyS || keys.ArrowDown) ? 1 : 0, l = (keys.KeyA || keys.ArrowLeft) ? 1 : 0, r = (keys.KeyD || keys.ArrowRight) ? 1 : 0;
+  const fwx = -Math.sin(p.camYaw), fwz = -Math.cos(p.camYaw), rtx = Math.cos(p.camYaw), rtz = -Math.sin(p.camYaw);
+  let mx = fwx * (f - b) + rtx * (r - l), mz = fwz * (f - b) + rtz * (r - l);
+  const len = Math.hypot(mx, mz), moving = len > 0.01 && !enc;
+  let spd = (keys.ShiftLeft || keys.ShiftRight) ? 15 : 8.5;
+  if (islandHeight(isl, p.tpos.x, p.tpos.z) < 0.1) spd *= 0.6;
+  if (moving) {
+    mx /= len; mz /= len;
+    const stuck = isl.walkable && !isl.walkable(p.tpos.x, p.tpos.z);   // déjà coincé : on laisse sortir
+    const tryMove = (dx, dz) => { const nx = p.tpos.x + dx, nz = p.tpos.z + dz; if (!stuck && islandHeight(isl, nx, nz) < -2.3) return false; if (!stuck && isl.blocked && isl.blocked(nx, nz)) return false; p.tpos.x = nx; p.tpos.z = nz; return true; };
+    const dx = mx * spd * dt, dz = mz * spd * dt;
+    if (!tryMove(dx, dz)) { if (!tryMove(dx, 0)) tryMove(0, dz); }
+    p.tyaw = lerpAngle(p.tyaw, Math.atan2(mx, mz), 1 - Math.exp(-dt * 12));
+  }
+  for (const c of isl.colliders) {
+    const dx = p.tpos.x - c.x, dz = p.tpos.z - c.z, rr = c.r + 0.45, d2 = dx * dx + dz * dz;
+    if (d2 < rr * rr) { const d = Math.sqrt(d2) || 0.001, nx = c.x + dx / d * rr, nz = c.z + dz / d * rr; if (islandHeight(isl, nx, nz) >= -2.3) { p.tpos.x = nx; p.tpos.z = nz; } }
+  }
+  if (isl.boxes) for (const bx of isl.boxes) {
+    const x = p.tpos.x, z = p.tpos.z, m = 0.5;
+    if (x > bx.x0 - m && x < bx.x1 + m && z > bx.z0 - m && z < bx.z1 + m) { const dl = x - (bx.x0 - m), dr = bx.x1 + m - x, dt2 = z - (bx.z0 - m), db = bx.z1 + m - z, mn = Math.min(dl, dr, dt2, db); if (mn === dl) p.tpos.x = bx.x0 - m; else if (mn === dr) p.tpos.x = bx.x1 + m; else if (mn === dt2) p.tpos.z = bx.z0 - m; else p.tpos.z = bx.z1 + m; }
+  }
+  const ground = islandHeight(isl, p.tpos.x, p.tpos.z);
+  if (p.tGround && keys.Space && !enc) { p.tvy = 11; p.tGround = false; Sound.jump(); squash(tr.group, 1.14, 0.26); }
+  p.tvy -= 30 * dt; p.tpos.y += p.tvy * dt;
+  if (p.tpos.y <= ground) { if (!p.tGround && p.tvy < -8) { const gk = groundKind(p.tpos.x, p.tpos.z, isl), fall = Math.min(1, (-p.tvy - 8) / 16); Sound.step(gk, 1.6); p.tpos.y = ground; squash(tr.group, 0.86 - fall * 0.14, 0.24 + fall * 0.08); if (ground > 0.05) dust(p.tpos, 6 + Math.round(fall * 6), 0.8 + fall * 0.6, DUST_COL[gk] || DUST_COL.herbe); if (fall > 0.4) shake(0.18 + fall * 0.2); } p.tpos.y = ground; p.tvy = 0; p.tGround = true; }
+  else if (p.tGround && p.tvy <= 0 && p.tpos.y - ground < 1.2) { p.tpos.y = ground; p.tvy = 0; }
+  else p.tGround = false;
+  if (isl.id === 'cramois' && Math.hypot(p.tpos.x - isl.x, p.tpos.z - isl.z) < 16 && p.tpos.y < 37.2) {
+    p.tpos.set(isl.x, 0, isl.z - 30); p.tpos.y = islandHeight(isl, p.tpos.x, p.tpos.z) + 0.5; p.tvy = 0;
+    toast('🔥 Aïe ! La lave est brûlante… retour sur le bord du cratère.'); Sound.bump();
+  }
+  const walking = moving && p.tGround;
+  p.walkPhase += dt * (walking ? spd * 1.1 : 0);
+  const sw = walking ? Math.sin(p.walkPhase) * 0.8 : 0, kk = 1 - Math.exp(-dt * 14);
+  p.throwT = Math.max(0, p.throwT - dt);
+  tr.hipL.rotation.x = lerp(tr.hipL.rotation.x, p.tGround ? sw : -0.5, kk); tr.hipR.rotation.x = lerp(tr.hipR.rotation.x, p.tGround ? -sw : 0.3, kk);
+  tr.armL.rotation.x = lerp(tr.armL.rotation.x, p.tGround ? -sw : -2.6, kk);
+  tr.armR.rotation.x = p.throwT > 0 ? -2.8 + (0.5 - p.throwT) * 7 : lerp(tr.armR.rotation.x, p.tGround ? sw : -2.6, kk);
+  const si = Math.floor(p.walkPhase / Math.PI); if (walking && si !== p.lastStep) { p.lastStep = si; const gk = groundKind(p.tpos.x, p.tpos.z, isl); Sound.step(gk, spd > 10 ? 1.25 : 1); if (spd > 10 && p.tpos.y > 0.05 && !isl.interior) dust(p.tpos, 2, 0.45, DUST_COL[gk] || DUST_COL.herbe); }
+  tr.group.position.set(p.tpos.x, p.tpos.y + (walking ? Math.abs(Math.sin(p.walkPhase)) * 0.08 : 0), p.tpos.z);
+  tr.group.rotation.y = enc ? lerpAngle(tr.group.rotation.y, p.tyaw, kk) : p.tyaw;
+  if (isl.port) return;
+  for (const c of chests) {
+    if (c.isl !== isl || c.opened || p.giftsToday.has(c.item.id)) continue;
+    const dx = c.root.position.x - p.tpos.x, dz = c.root.position.z - p.tpos.z;
+    if (dx * dx + dz * dz < 2.8 * 2.8 && Math.abs(c.root.position.y - p.tpos.y) < 4) collectGift(p, c);
+  }
+  const pk = nearestPickup(p.tpos, 2.0);
+  if (pk && Math.abs(pk.g.position.y - p.tpos.y) < 3) collectItem(p, pk);
+}
+function collectItem(p, pk) {
+  const it = takePickup(pk); p.items[it.id] = (p.items[it.id] || 0) + 1; gainXp(p, 5 + it.price / 100);
+  sparkle(new THREE.Vector3(pk.x, pk.g.position.y + 0.5, pk.z), 1, '#ffe680', 14, 4); Sound.item(); Sound.sfx('pop', 0.4);
+  toast(`${it.emoji} ${it.name} trouvé ! · ball ${it.tier.name.toLowerCase()} · valeur ${fmt(it.price)}`);
+  if (it.price >= 2000) addLog(`${it.emoji} ${p.cfg.pseudo} a trouvé ${it.name} (${fmt(it.price)}) !`, 'gold');
+  updateHUD(true); saveGame();
+}
+/** Coffre d'une île dont on possède déjà le cadeau : il se remplit chaque jour d'un trésor revendable */
+function collectTreasure(p, c) {
+  const it = ITEMS.tresor; c.opened = true; c.openT = 0; p.items.tresor = (p.items.tresor || 0) + 1; gainXp(p, 40);
+  sparkle(c.root.position.clone().add(new THREE.Vector3(0, 1.6, 0)), 1.2, '#ffd54a', 24, 5); Sound.gotcha();
+  toast(`${it.emoji} ${it.name} trouvé dans le coffre ${c.isl.onName} ! (valeur ${fmt(it.price)})`, 3500);
+  updateHUD(true); saveGame();
+}
+/** Lever du soleil : toutes les îles se réinitialisent (Pokémon, légendaires, objets et coffres) */
+function newDay() {
+  dayNum++; G.day = dayNum;
+  resetWilds(); resetPickups();
+  for (const isl of ISLANDS) { isl.populated = false; isl.topUp = 0; }
+  for (const q of players) { q.giftsToday.clear(); q.legendsToday.clear(); }
+  const p = cur(); refreshChests(p.giftsToday); refreshAllLegends(p);
+  popTimer = 0;
+  if (!ADV.active) toast(`🌅 Jour ${dayNum} — un nouveau jour se lève : les îles sont de nouveau pleines de Pokémon et d'objets !`, 5000);
+  addLog(`🌅 Jour ${dayNum} : toutes les îles ont été réinitialisées.`, 'gold');
+  Sound.blip(); saveGame();
+}
+function collectGift(p, c) {
+  p.giftsToday.add(c.item.id);
+  if (p.inventory.has(c.item.id)) return collectTreasure(p, c);
+  p.inventory.add(c.item.id); p.giftsOwned.add(c.item.id); c.opened = true; c.openT = 0; gainXp(p, 150);
+  sparkle(c.root.position.clone().add(new THREE.Vector3(0, 1.6, 0)), 1.5, '#ffd54a', 40, 7); Sound.victory();
+  const card = $('resultCard'); card.innerHTML = '';
+  card.appendChild(el('div', 'kicker', '✨ Cadeau unique trouvé ! ✨'));
+  const em = el('div', '', c.item.emoji); em.style.cssText = 'font-size:96px;filter:drop-shadow(0 0 22px rgba(255,203,5,.8))'; card.appendChild(em);
+  card.appendChild(el('div', 'big-name', c.item.name)); card.appendChild(el('div', 'muted', `📍 ${c.isl.name} · ${p.inventory.size} / ${ISLANDS.length} cadeaux`));
+  card.appendChild(el('p', 'desc', c.item.desc)); card.appendChild(el('div', 'big-price', `💰 Revendable ${fmt(ECO.giftValue)} au marché`));
+  const btn = el('button', 'btn btn-primary btn-big', 'Génial !'); btn.addEventListener('click', () => closeModal('resultModal')); card.appendChild(btn);
+  openModal('resultModal');
+  addLog(`✨ ${p.cfg.pseudo} a trouvé ${c.item.det}${c.item.name} ${c.isl.onName} !`, 'gold');
+  if (p.inventory.size === ISLANDS.length) setTimeout(() => { addLog(`🏆 ${p.cfg.pseudo} a trouvé les ${ISLANDS.length} cadeaux uniques ! Maître de l'Archipel !`, 'gold'); toast(`🏆 ${p.cfg.pseudo} est Maître de l'Archipel !`, 5000); }, 2000);
+  saveGame();
+}
+function updatePrompts(p) {
+  near.island = null; near.embark = false; near.wild = null; near.vendor = null; near.brume = false;
+  if (uiBlocked()) { setPrompt(null); return; }
+  if (ADV.active) {
+    if (p.mode === 'boat') {
+      let h = null;
+      if (Math.hypot(p.pos.x - BRUME.moor.x, p.pos.z - BRUME.moor.z) < 50) { near.brume = true; h = '<kbd>E</kbd> Accoster au ponton de <b>Port-Brume</b>'; }
+      else if (shoreDistance(PORT, p.pos.x, p.pos.z) < 30) { near.island = PORT; h = `<kbd>E</kbd> Accoster au <b>${PORT.name}</b>`; }
+      else for (const isl of ISLANDS) { if (Math.hypot(p.pos.x - isl.x, p.pos.z - isl.z) > isl.R * 2.6) continue; if (shoreDistance(isl, p.pos.x, p.pos.z) < 55) { near.island = isl; h = `<kbd>E</kbd> Accoster ${isl.onName} · Pokémon niv. ${isl.levels[0]}–${isl.levels[1]}`; break; } }
+      setPrompt(h); return;
+    }
+    let h = advPrompt(p);
+    if (!h && p.adv.flags.starter) { const w = nearestWild(p.tpos, 7); if (w) { near.wild = w; h = `<kbd>E</kbd> Affronter ${w.shiny ? '✨ ' : ''}<b>${w.mon.name}</b> sauvage · Niv. ${w.mon.level}`; } }
+    if (!h && hasBoat(p) && p.island && !p.island.interior) {
+      const ds = Math.hypot(p.tpos.x - p.pos.x, p.tpos.z - p.pos.z), da = Math.hypot(p.tpos.x - p.anchor.x, p.tpos.z - p.anchor.z);
+      if (ds < (p.island === REGION ? 24 : 18) || da < 10) { near.embark = true; h = `<kbd>E</kbd> Monter à bord du <b>${p.cfg.shipName.replace(/[<>&]/g, '')}</b> · <kbd>T</kbd> choisir une île`; }
+    }
+    setPrompt(h); return;
+  }
+  let html = null;
+  if (p.mode === 'boat') {
+    if (shoreDistance(PORT, p.pos.x, p.pos.z) < 30) { near.island = PORT; html = 'Appuyer sur <kbd>E</kbd> pour accoster au <b>Port de Départ</b>'; }
+    else for (const isl of ISLANDS) { if (Math.hypot(p.pos.x - isl.x, p.pos.z - isl.z) > isl.R * 2.2) continue; if (shoreDistance(isl, p.pos.x, p.pos.z) < 30) { near.island = isl; html = `Appuyer sur <kbd>E</kbd> pour accoster sur <b>${isl.name}</b>`; break; } }
+  } else {
+    const v = p.island.port ? nearestVendor(p.tpos) : null;
+    if (v) { near.vendor = v; html = `Appuyer sur <kbd>E</kbd> pour parler à <b>${v.name}</b> — ${v.title}`; }
+    else {
+      const w = p.island.port ? null : nearestWild(p.tpos, 7);
+      if (w) { near.wild = w; html = `Appuyer sur <kbd>E</kbd> pour capturer ${w.shiny ? '✨ ' : ''}${w.alpha ? 'α ' : ''}<b>${w.mon.name}</b> (niv. ${w.mon.level})${w.legend ? ' ⭐' : ''}`; }
+      else {
+        const da = Math.hypot(p.tpos.x - p.anchor.x, p.tpos.z - p.anchor.z), ds = Math.hypot(p.tpos.x - p.pos.x, p.tpos.z - p.pos.z);
+        if (da < 10 || ds < 18) { near.embark = true; html = `Appuyer sur <kbd>E</kbd> pour monter à bord du <b>${p.cfg.shipName.replace(/[<>&]/g, '')}</b>`; }
+      }
+    }
+  }
+  setPrompt(html);
+}
+
+/* =====================================================================
+   CAMÉRA
+   ===================================================================== */
+const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), focus = new THREE.Vector3();
+function snapCam() {
+  const p = cur(); if (!p) return; const t = p.tpos, cp = Math.cos(p.camPitch), d = p.camDist;
+  camera.position.set(t.x + Math.sin(p.camYaw) * cp * d, t.y + 2 + Math.sin(p.camPitch) * d, t.z + Math.cos(p.camYaw) * cp * d); camLook.set(t.x, t.y + 2, t.z);
+  clampRoomCam(p, camera.position); camera.lookAt(camLook);
+}
+/** Dans une pièce, la caméra reste à l'intérieur des murs (vue « maison de poupée ») */
+function clampRoomCam(p, v) {
+  const r = p.island; if (!r || !r.interior) return;
+  v.x = clamp(v.x, r.x - r.w / 2 + 1.2, r.x + r.w / 2 - 1.2); v.z = clamp(v.z, r.z - r.d / 2 + 1.2, r.z + r.d / 2 + 9); v.y = Math.max(v.y, r.y + 3.5);
+}
+/* ---------- bras de caméra : il se raccourcit devant un bâtiment au lieu de passer à travers ----------
+   Une fois pour toutes, la surface des bâtiments (maillages hauts d'au moins 3 m, ni arbres ni sol) est rangée dans une grille
+   de cubes de 1,5 m. À chaque image, on avance le long du segment « tête du dresseur → caméra » par pas de 50 cm :
+   une trentaine de lectures, quel que soit le nombre de triangles. */
+const VOX = 1.5, OCC = { built: false, list: [], vox: new Map() };
+const vKey = (x, y, z) => (Math.floor(x / VOX) + 8192) * 33554432 + (Math.floor(y / VOX) + 1024) * 16384 + (Math.floor(z / VOX) + 8192);
+const _obb = new THREE.Box3(), _odir = new THREE.Vector3(), _va = new THREE.Vector3(), _vb = new THREE.Vector3(), _vc = new THREE.Vector3();
+function markVox(k, n) { const o = OCC.vox.get(k); if (o === undefined) OCC.vox.set(k, n); else if (o !== n) { if (typeof o === 'number') OCC.vox.set(k, [o, n]); else if (!o.includes(n)) o.push(n); } }
+function buildOccluders() {
+  OCC.built = true; REGION.group.updateMatrixWorld(true);
+  REGION.group.traverse(m => {
+    if (!m.isMesh || m.isInstancedMesh || m.isSkinnedMesh || !m.geometry || !m.geometry.attributes.position || (m.material && m.material.transparent)) return;
+    const g = m.geometry, pos = g.attributes.position, idx = g.index, tri = (idx ? idx.count : pos.count) / 3;
+    if (tri > 20000) return;   // gros maillages fusionnés (sol, décor) : le relief est déjà géré à part
+    if (!g.boundingBox) g.computeBoundingBox();
+    _obb.copy(g.boundingBox).applyMatrix4(m.matrixWorld);
+    const w = _obb.max.x - _obb.min.x, d = _obb.max.z - _obb.min.z, h = _obb.max.y - _obb.min.y;
+    if (h < 3 || Math.min(w, d) < 2 || Math.max(w, d) > 90) return;
+    const n = OCC.list.push(m) - 1, M = m.matrixWorld;
+    for (let t = 0; t < tri; t++) {   // chaque triangle est échantillonné tous les ~70 cm
+      const i0 = idx ? idx.getX(t * 3) : t * 3, i1 = idx ? idx.getX(t * 3 + 1) : t * 3 + 1, i2 = idx ? idx.getX(t * 3 + 2) : t * 3 + 2;
+      _va.fromBufferAttribute(pos, i0).applyMatrix4(M); _vb.fromBufferAttribute(pos, i1).applyMatrix4(M); _vc.fromBufferAttribute(pos, i2).applyMatrix4(M);
+      const s = Math.max(1, Math.ceil(Math.max(_va.distanceTo(_vb), _vb.distanceTo(_vc), _vc.distanceTo(_va)) / 0.7));
+      for (let i = 0; i <= s; i++) for (let j = 0; j <= s - i; j++) {
+        const u = i / s, v = j / s;
+        markVox(vKey(_va.x + (_vb.x - _va.x) * u + (_vc.x - _va.x) * v, _va.y + (_vb.y - _va.y) * u + (_vc.y - _va.y) * v, _va.z + (_vb.z - _va.z) * u + (_vc.z - _va.z) * v), n);
+      }
+    }
+  });
+}
+function shownChain(o) { for (; o; o = o.parent) if (!o.visible) return false; return true; }
+/** Part libre (0..1) du segment from → to : 1 = rien entre le dresseur et la caméra. */
+function armFree(from, to) {
+  if (!OCC.built) buildOccluders();
+  _odir.subVectors(to, from); const len = _odir.length(); if (len < 0.01) return 1; _odir.divideScalar(len);
+  let last = -1;
+  for (let dd = 0.8; dd <= len + 0.7; dd += 0.5) {   // on part de 80 cm : un auvent juste au-dessus de la tête ne compte pas
+    const k = vKey(from.x + _odir.x * dd, from.y + _odir.y * dd, from.z + _odir.z * dd); if (k === last) continue; last = k;
+    const o = OCC.vox.get(k); if (o === undefined) continue;
+    const shown = typeof o === 'number' ? shownChain(OCC.list[o]) : o.some(n => shownChain(OCC.list[n]));
+    if (shown) return Math.max(0.12, (dd - 0.9) / len);   // un peu avant le cube touché : le plan proche ne traverse pas le mur
+  }
+  return 1;
+}
+let armK = 1, liftK = 0;
+const LIFT_PITCH = 1.1;   // ~63° : vue plongeante quand un mur est juste derrière
+function updateCamera(dt) {
+  if (state === 'create') { controls.update(); focus.copy(controls.target); return; }
+  if (state !== 'play') { controls.update(); focus.copy(previewShip ? previewShip.root.position : ATELIER_POS); return; }
+  const p = cur();
+  if (ADV.cine) {   // scène d'introduction : caméra de cinéma
+    if (ADV.cine.snap) { camera.position.copy(ADV.cine.pos); camLook.copy(ADV.cine.look); ADV.cine.snap = false; }
+    else { camera.position.lerp(ADV.cine.pos, 1 - Math.exp(-dt * 2.2)); camLook.lerp(ADV.cine.look, 1 - Math.exp(-dt * 2.8)); }
+    focus.copy(ADV.cine.look); camera.lookAt(camLook); return;
+  }
+  if (enc && battleCamera(_v1, _v2)) {
+    camera.position.lerp(_v1, 1 - Math.exp(-dt * 14)); camLook.lerp(_v2, 1 - Math.exp(-dt * 14)); focus.copy(p.tpos);
+  } else if (p.mode === 'boat') {
+    if (!dragging && G.time - lastDragT > 1.2) p.boatYawOff *= Math.exp(-dt * 1.6);
+    const h = p.heading + p.boatYawOff, d = p.boatCamDist;
+    _v1.set(p.pos.x - Math.sin(h) * d, 4 + d * 0.38, p.pos.z - Math.cos(h) * d);
+    _v2.set(p.pos.x + Math.sin(p.heading) * 6, 6, p.pos.z + Math.cos(p.heading) * 6);
+    camera.position.lerp(_v1, 1 - Math.exp(-dt * 3.5)); camLook.lerp(_v2, 1 - Math.exp(-dt * 6)); focus.copy(p.pos);
+  } else {
+    const t = p.tpos, d = p.camDist;
+    _v2.set(t.x, t.y + 2.0, t.z);
+    // dos à un mur : plutôt que de se coller au dresseur, la caméra monte et regarde par-dessus
+    if (p.island === REGION) {
+      const cp0 = Math.cos(p.camPitch);
+      _v1.set(t.x + Math.sin(p.camYaw) * cp0 * d, t.y + 2.0 + Math.sin(p.camPitch) * d, t.z + Math.cos(p.camYaw) * cp0 * d);
+      const want = armFree(_v2, _v1) * d < 6 ? 1 : 0;
+      liftK += (want - liftK) * (1 - Math.exp(-dt * (want ? 5 : 2)));
+    } else liftK = 0;
+    const pitch = p.camPitch < LIFT_PITCH ? p.camPitch + (LIFT_PITCH - p.camPitch) * liftK : p.camPitch, cp = Math.cos(pitch);
+    _v1.set(t.x + Math.sin(p.camYaw) * cp * d, t.y + 2.0 + Math.sin(pitch) * d, t.z + Math.cos(p.camYaw) * cp * d);
+    if (!p.island || !p.island.interior) for (let k = 1; k <= 5; k++) { const fr = k / 5, x = lerp(_v2.x, _v1.x, fr), z = lerp(_v2.z, _v1.z, fr), need = terrainHeightAt(x, z) + 1.0, y = lerp(_v2.y, _v1.y, fr); if (need > y) _v1.y += (need - y) / fr; }
+    clampRoomCam(p, _v1);
+    // devant un bâtiment : on raccourcit tout de suite ; on ressort doucement quand la vue se dégage
+    let pull = false;
+    if (p.island === REGION) {
+      const f = armFree(_v2, _v1);
+      armK = f < armK ? f : armK + (f - armK) * (1 - Math.exp(-dt * 3));
+      if (armK < 0.995) { _v1.lerpVectors(_v2, _v1, armK); pull = true; }
+    } else armK = 1;
+    camera.position.lerp(_v1, 1 - Math.exp(-dt * (pull ? 24 : 10))); camLook.lerp(_v2, 1 - Math.exp(-dt * 14)); focus.copy(t);
+  }
+  const minY = Math.max(terrainHeightAt(camera.position.x, camera.position.z) + 1.0, waveH(camera.position.x, camera.position.z, G.time) + 1.5);
+  if (camera.position.y < minY) camera.position.y = minY;
+  camera.lookAt(camLook);
+}
+
+/* =====================================================================
+   BOUCLE PRINCIPALE
+   ===================================================================== */
+/** Musique selon l'endroit : menu, port, mer, île (tropicale ou non), nuit, combat */
+let musicTimer = 0, lastEncMusic = false;
+function musicKey(p) {
+  if (state === 'create') return 'menu';
+  if (state !== 'play' || !p) return 'menu';
+  if (enc) return enc.trainer && (enc.trainer.stay || /Champion|Rival|Kommand|Direktor/i.test(enc.trainer.title || '')) ? 'champion' : 'combat';   // grands combats : musique de boss
+  if (ADV.active && p.mode === 'boat') return G.night > 0.6 ? 'piano' : 'mer';
+  if (ADV.active && isArchi(p.island)) return p.island.port ? 'port' : p.island.biome === 'tropical' ? 'tropical' : G.night > 0.6 ? 'nuit' : 'ile';
+  if (ADV.active) { if (p.island && p.island.interior) return p.island.music || 'menu'; const z = ADV.zone; if (G.night > 0.6 && z === 'Route 1') return 'nuit'; return { 'Bourg-Pépère': 'menu', 'Route 1': 'aventure1', 'Galetville': 'port', 'Arène de Galetville': 'tropical', 'Route 2': (G.night > 0.6 ? 'nuit' : 'aventure2'), 'Port-Brume': 'port', 'Route 3': (G.night > 0.6 ? 'nuit' : 'aventure1'), 'Mont-Éclair': 'montagne' }[z] || 'ile'; }
+  const nearPort = p.mode === 'foot' ? p.island === PORT : Math.hypot(p.pos.x - PORT.x, p.pos.z - PORT.z) < 280;
+  if (nearPort) return 'port';
+  if (G.night > 0.6) return p.mode === 'boat' ? 'piano' : 'nuit';
+  if (p.mode === 'boat') return 'mer';
+  return p.island && p.island.biome === 'tropical' ? 'tropical' : 'ile';
+}
+let last = performance.now(), hudTimer = 0, mapTimer = 0, ambTimer = 0, popTimer = 0, lastW = -1, lastH = -1;
+function loop(now) {
+  requestAnimationFrame(loop);
+  const dt = Math.min((now - last) / 1000, 0.05); last = now; G.time += dt; G.uTime.value = G.time;
+  pollPad(dt);   // manette
+  if (canvas.clientWidth !== lastW || canvas.clientHeight !== lastH) { lastW = canvas.clientWidth; lastH = canvas.clientHeight; if (lastW && lastH) onResize(); }
+  if (!lastW || !lastH) return;
+  if (state === 'loading') { composer.render(); return; }
+  if (pendingRebuild && previewShip && editCfg) { pendingRebuild = false; buildShipParts(previewShip); if (previewTrainer) seatTrainer(previewTrainer, previewShip); }
+  const p = state === 'play' ? cur() : null;
+  if (p) {
+    if (!uiBlocked()) { if (p.mode === 'boat') boatPhysics(p, dt); else footPhysics(p, dt); }
+    else { if (p.mode === 'boat') p.speed *= 1 - dt; else footPhysics(p, dt); }
+    updatePrompts(p);
+    hudTimer -= dt; if (hudTimer <= 0) { hudTimer = 0.2; updateHUD(); }
+    mapTimer -= dt; if (mapTimer <= 0) { mapTimer = 0.06; drawWorldMap($('minimap'), { range: 1300, center: p.mode === 'boat' ? p.pos : p.tpos, round: true }); }
+    popTimer -= dt;
+    if (popTimer <= 0) {
+      popTimer = 1; const at = p.mode === 'boat' ? p.pos : p.tpos;
+      for (const isl of ISLANDS) { const d = Math.hypot(at.x - isl.x, at.z - isl.z); if (d < isl.R + 340) { const t = (isl.topUp || 0) - 1; isl.topUp = t; if (!isl.populated || t <= 0) { isl.populated = true; isl.topUp = 20; populateIsland(isl, p); stockIsland(isl); } } }
+    }
+    saveTimer -= dt; if (saveTimer <= 0 && !enc) { saveTimer = 20; saveGame(); }
+    if (ADV.active) {
+      const sea = p.mode === 'boat' && !enc && state === 'play';
+      const ev = updateMer(dt, p, sea);
+      if (ev && ev.arrived) { Sound.jingle('item', 0.5); toast(`🏝️ ${ev.arrived.name} est droit devant ! Approche du rivage et appuie sur E pour accoster.`, 4200); }
+      const show = hasBoat(p) && (p.mode === 'boat' || isArchi(p.island) || camera.position.z < RZ - 600);
+      if (show !== archiShown) { archiShown = show; for (const o of ARCHI) o.visible = show; }
+    }
+  } else if (ADV.active) updateMer(dt, null, false);
+  for (const q of players) {
+    const aboard = q === p && q.mode === 'boat';
+    if (q.ship.label) q.ship.label.visible = !aboard;
+    poseShip(q.ship, q.pos, q.heading, dt, aboard ? -q.angVel * clamp(q.speed, 0, 40) * 0.01 : 0);
+  }
+  for (const v of visitors) poseShip(v.ship, v.pos, v.heading, dt, 0);
+  if (previewShip && previewShip.root.visible) poseShip(previewShip, ATELIER_POS, 0.55, dt, 0);
+  updateWake(dt);
+  const bdt = dt * timeScale(dt);   // arrêt sur image des gros coups
+  runAnims(bdt);
+  updateBattle(bdt);
+  updateStyle(dt);
+  updateAdventure(dt, state === 'play' ? cur() : null);
+  if (!!enc !== lastEncMusic) { lastEncMusic = !!enc; musicTimer = 0; }   // début / fin de combat : on change de musique aussitôt
+  musicTimer -= dt; if (musicTimer <= 0) { musicTimer = 1; Sound.setMusic(musicKey(p)); }
+  {   // les Pokémon sauvages réagissent au dresseur seulement quand il se promène librement
+    const free = !!p && state === 'play' && p.mode === 'foot' && !enc && !uiBlocked() && !DLG.open && (!ADV.active || !!(p.adv && p.adv.flags.starter));
+    updateWilds(dt, p ? p.tpos : null, { active: free, run: !!(keys.ShiftLeft || keys.ShiftRight) && (keys.KeyW || keys.KeyS || keys.KeyA || keys.KeyD || keys.ArrowUp || keys.ArrowDown || keys.ArrowLeft || keys.ArrowRight), touch: wildTouch });
+  }
+  unshakeCamera(); updateCamera(dt); if (state === 'play') shakeCamera(dt);
+  updateFeel(dt);
+  updateSky(dt, focus);
+  if (state === 'play') { const h = G.hour; if (prevHour !== null && ((prevHour < 6 && h >= 6) || (h < prevHour && h >= 6))) newDay(); prevHour = h; }
+  updateWorld(dt, camera.position);
+  updatePort(dt, camera, p && p.mode === 'foot' ? p.tpos : null);
+  updatePickups(dt, camera.position);
+  ambTimer -= dt;
+  if (ambTimer <= 0) {
+    ambTimer = 0.25;
+    if (!p) Sound.amb(0.16, 0.03);
+    else if (p.mode === 'boat') { const k = Math.min(1, Math.abs(p.speed) / 40); Sound.amb(0.2 + 0.22 * k, 0.04 + 0.1 * k); }
+    else Sound.amb(p.island.port ? 0.12 : 0.08, p.island.biome === 'glace' ? 0.1 : 0.03);
+  }
+  skipHiddenMatrices([REGION.group]);   // performance : on ne recalcule pas ce qui est caché
+  composer.render();
+}
+
+/* =====================================================================
+   POKEWIWI : AVENTURE (création du dresseur, menu, options, sauvegarde)
+   ===================================================================== */
+const AC_MODELS = ['hoodie', 'casual', 'adventurer', 'woman1', 'woman3', 'adventurer2'];
+const AC_LABEL = { hoodie: 'Sweat', casual: 'Décontracté', adventurer: 'Aventurier', woman1: 'Citadine', woman3: 'Robe d\'été', adventurer2: 'Aventurière' };
+const AC_PARTS = { hoodie: { top: 'Purple', bottom: 'LightBlue', hair: 'Hair' }, casual: { top: 'LightBrown', bottom: 'LightBlue', hair: 'Hair' }, adventurer: { top: 'Green', bottom: 'Brown', hair: 'Hair' }, woman1: { top: 'White', bottom: 'Orange', hair: 'Hair_Blond' }, woman3: { top: 'LimeGreen', bottom: 'Brown', hair: 'Red' }, adventurer2: { top: 'LightGreen', bottom: 'Green', hair: 'Hair_Brown' } };
+const AC_COLORS = { top: ['Haut', ['#e8742c', '#e3350d', '#2a75bb', '#3ecf8e', '#f2d22e', '#8b5cc8', '#ef86b4', '#1d1d22', '#f4f4f4']], bottom: ['Bas', ['#2e3a52', '#1d1d22', '#5a4a3a', '#3d5a8a', '#7f7b4f', '#c9c0a0', '#8b5cc8']], hair: ['Cheveux', ['#2b1d14', '#6b3f26', '#a8482a', '#e8c070', '#1d1d22', '#c9c9c9', '#2fb8ff', '#ef86b4']], skin: ['Peau', ['#f5d0b0', '#e0b08a', '#c98e64', '#9a6646', '#6b4430']] };
+let acLook = { model: 'hoodie', colors: {} }, acChar = null, acBusy = 0;
+function lookColors(look) { const parts = AC_PARTS[look.model] || {}, c = {}; for (const k of ['top', 'bottom', 'hair']) if (look.colors[k] && parts[k]) c[parts[k]] = look.colors[k]; if (look.colors.skin) c.Skin = look.colors.skin; return c; }
+async function refreshAcChar(anim = 'wave') {
+  const id = ++acBusy; const ch = await makeChar({ model: acLook.model, colors: lookColors(acLook) });
+  if (id !== acBusy) { ch.dispose(); return; }
+  if (acChar) acChar.dispose(); acChar = ch; ch.group.position.copy(startPosition()); ch.group.rotation.y = 0; ch.play(anim);
+}
+function renderAcUI() {
+  const box = $('acModels'); box.innerHTML = '';
+  for (const m of AC_MODELS) { const b = el('button', 'ac-model' + (acLook.model === m ? ' sel' : ''), AC_LABEL[m]); b.addEventListener('click', () => { acLook.model = m; acLook.colors = {}; Sound.blip(); renderAcUI(); refreshAcChar(); }); box.appendChild(b); }
+  const cb = $('acColors'); cb.innerHTML = '';
+  for (const [k, [label, list]] of Object.entries(AC_COLORS)) {
+    const row = el('div', 'ac-row'); row.appendChild(el('span', 'ac-lbl2', label));
+    const sw = el('div', 'ac-sw');
+    const o = el('button', 'sw orig' + (!acLook.colors[k] ? ' sel' : ''), '↺'); o.title = 'Couleur d\'origine'; o.addEventListener('click', () => { delete acLook.colors[k]; renderAcUI(); refreshAcChar('talk'); }); sw.appendChild(o);
+    for (const c of list) { const b = el('button', 'sw' + (acLook.colors[k] === c ? ' sel' : '')); b.style.background = c; b.addEventListener('click', () => { acLook.colors[k] = c; Sound.blip(); renderAcUI(); refreshAcChar('talk'); }); sw.appendChild(b); }
+    row.appendChild(sw); cb.appendChild(row);
+  }
+}
+async function openCreate() {
+  state = 'create'; $('home').classList.add('hidden'); $('advCreate').classList.remove('hidden');
+  $('acName').value = ''; renderAcUI(); await refreshAcChar();
+  const sp = startPosition(); controls.enabled = true; controls.target.set(sp.x, sp.y + 1.6, sp.z); controls.minDistance = 4; controls.maxDistance = 12; controls.autoRotate = false;
+  camera.position.set(sp.x + 1.5, sp.y + 2.4, sp.z + 7.5);
+  setTimeout(() => $('acName').focus(), 100);
+}
+function adventurize(p, adv, look, char, fresh) {
+  disposeTrainer(p.trainer); p.trainer = char; p.island = REGION; p.anchor = { x: 1e7, z: 1e7 }; p.adv = adv; p.look = look;
+  p.ship.root.visible = false; p.pos.set(1e5, 0, 1e5); p.mode = 'foot';
+  if (fresh) { p.tpos.copy(startPosition()); p.tyaw = Math.PI / 2; p.balls = {}; p.money = 3000; }
+  p.camYaw = p.tyaw + Math.PI; p.camPitch = 0.28; p.camDist = 9;
+  char.group.position.copy(p.tpos); char.group.rotation.y = p.tyaw;
+}
+const ARCHI = []; let archiShown = false;
+function enterPlay() {
+  state = 'play'; ADV.active = true; document.body.classList.add('adv');
+  for (const o of ARCHI) o.visible = false; archiShown = false; adventureLevels();
+  if (hasBoat(cur()) && cur().mode !== 'boat' && !isArchi(cur().island)) moorAtBrume(cur());
+  $('advCreate').classList.add('hidden'); $('home').classList.add('hidden'); $('atelier').classList.add('hidden'); $('hud').classList.remove('hidden'); $('advBar').classList.remove('hidden');
+  controls.enabled = false; controls.autoRotate = false; camLook.copy(cur().tpos);
+  setCurrentPlayer(0, true); snapCam(); updateHUD(true);
+  // photo de profil : on attend que le personnage ait pris sa pose, puis on la rafraîchit de temps en temps
+  portraitURL = null; setTimeout(() => makePortrait(cur()), 1800); clearInterval(window.__portraitT); window.__portraitT = setInterval(() => { if (state === 'play' && !enc && !ADV.cine) makePortrait(cur()); }, 60000);
+}
+async function beginAdventure() {
+  const name = ($('acName').value.trim() || (CHAR_SEXE[acLook.model] === 'F' ? 'Lina' : 'Sacha')).slice(0, 14);
+  if (!acChar) return;
+  const cfg = defaultCfg(0); cfg.pseudo = name; const ship = createShip(cfg);
+  const p = createPlayer(0, cfg, ship);
+  adventurize(p, { flags: {}, badges: [], defeated: [], heal: 'maison' }, structuredClone(acLook), acChar, true);
+  placeStart(p); acChar.group.position.copy(p.tpos); acChar.group.rotation.y = p.tyaw;
+  acChar = null; players.length = 0; players.push(p); curIdx = 0;
+  await spawnNPCs(); enterPlay();
+  await introScene(); saveGame();
+}
+const CHAR_SEXE = { woman1: 'F', woman3: 'F', adventurer2: 'F' };
+async function loadAdventure(s) {
+  const cfg = normalizeCfg(s.player.cfg, 0), ship = createShip(cfg); const p = createPlayer(0, cfg, ship, s.player);
+  p.balls = s.player.balls || {}; p.tpos.set(...s.tpos); p.tyaw = s.tyaw || 0;
+  const char = await makeChar({ model: s.look.model, colors: lookColors(s.look) });
+  adventurize(p, Object.assign({ flags: {}, badges: [], defeated: [], heal: 'maison' }, s.adv), s.look, char, false);
+  players.length = 0; players.push(p); curIdx = 0;   // avant restoreRoom : les barrières d'histoire lisent les badges du joueur
+  if (s.rz === undefined && !s.room) p.tpos.z += RZ - RZ_OLD;   // ancienne sauvegarde : la région a été déplacée près de l'archipel
+  const sea = s.sea, sIsl = sea && sea.isl ? (sea.isl === PORT.id ? PORT : ISLANDS.find(i => i.id === sea.isl)) : null;
+  if (sea && hasBoat(p)) { p.pos.set(sea.x, 0, sea.z); p.heading = sea.h || 0; p.ship.root.visible = true; }
+  if (sIsl && hasBoat(p)) { p.island = sIsl; p.anchor = sea.anchor || { x: 1e7, z: 1e7 }; p.mode = 'foot'; }
+  else if (sea && sea.mode === 'boat' && hasBoat(p)) { p.mode = 'boat'; p.island = null; seatTrainer(p.trainer, p.ship); }
+  else restoreRoom(p, s.room);
+  if (s.badPos) placeStart(p);
+  if (typeof s.hour === 'number') G.hour = s.hour; dayNum = s.day || 1; G.day = dayNum; prevHour = G.hour;
+  await spawnNPCs(); enterPlay(); toast(`▶ Bon retour, ${p.cfg.pseudo} !`);
+}
+/* ---------- écran titre (vidéo) : Start lance directement la partie ---------- */
+const TITLE = { ready: false, go: null };
+function titleGo(kind, chosen = false) {
+  if (TITLE.go) return;
+  if (kind === 'new' && !chosen && !pickNewSlot()) return;
+  TITLE.go = kind; Sound.init(); Sound.sfx('confirm', 0.8);
+  $('titleScreen').classList.add('go');
+  if (TITLE.ready) setTimeout(titleLaunch, 450); else $('titleScreen').querySelector('.ts-load').classList.remove('hidden');
+}
+function titleLaunch() {
+  const ts = $('titleScreen'), kind = TITLE.go; ts.classList.add('gone'); setTimeout(() => { ts.classList.add('hidden'); $('titleVideo').pause(); }, 700);
+  if (kind === 'modes') { $('home').classList.remove('hidden'); return; }
+  const a = readAdvSave(slot, true);
+  if (kind === 'new' || !a) openCreate(); else loadAdventure(a);
+}
+{
+  const ts = $('titleScreen'), tv = $('titleVideo');
+  // la vidéo tourne en boucle (et repart d'elle-même si un navigateur s'arrête à la fin)
+  tv.loop = true; tv.addEventListener('ended', () => { tv.currentTime = 0; tv.play().catch(() => {}); });
+  tv.play().catch(() => {});
+  if (readAdvSave()) $('tsNew').classList.remove('hidden');
+  ts.addEventListener('click', e => { if (e.target.closest('.ts-links')) return; titleGo('start'); });
+  $('tsNew').addEventListener('click', () => titleGo('new')); $('tsSlots').addEventListener('click', () => { Sound.init(); Sound.blip(); openSlots(); }); $('tsModes').addEventListener('click', () => titleGo('modes'));
+  addEventListener('keydown', e => { if (!TITLE.go && !ts.classList.contains('hidden') && !openModals.has('slotModal') && (e.code === 'Enter' || e.code === 'Space' || e.code === 'NumpadEnter')) { e.preventDefault(); e.stopImmediatePropagation(); titleGo('start'); } }, true);
+}
+$('advNewBtn').addEventListener('click', () => { if (!pickNewSlot()) return; Sound.init(); Sound.blip(); openCreate(); });
+$('advContinueBtn').addEventListener('click', () => { const a = readAdvSave(slot, true); if (!a) return; Sound.init(); Sound.blip(); loadAdventure(a); });
+$('acGo').addEventListener('click', () => { Sound.init(); Sound.sfx('confirm', 0.6); beginAdventure(); });
+$('acName').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); beginAdventure(); } });
+
+/* ---------- HUD de l'aventure : carte de dresseur, équipe, touches ---------- */
+export const ADV_RANKS = ['Dresseur Débutant', 'Dresseur Junior', 'Dresseur Confirmé', 'Dresseur As', 'Dresseur d\'Élite', 'Maître Pokémon'];
+const HUD_BADGES = [['galet', 'Rocaille', '#b07a3a', '🪨'], ['ressac', 'Torrent', '#2a9bd6', '🌊'], ['foudre', 'Voltage', '#ffd000', '⚡'], ['cassoulet', 'Cassoulet', '#e8742c', '🍲'], ['b5', '', '', ''], ['b6', '', '', ''], ['b7', '', '', ''], ['b8', '', '', '']];
+let advHudKey = '';
+/** portrait du personnage (rendu 3D de son visage) pour le médaillon de la carte de profil */
+let portraitURL = null, portraitBusy = false;
+function makePortrait(p) {
+  const ch = p && p.trainer; if (!ch || !ch.group || portraitBusy) return; portraitBusy = true;
+  try {
+    const S = 256, LAYER = 7, g = ch.group, rt = new THREE.WebGLRenderTarget(S, S, { samples: 4 }); rt.texture.colorSpace = THREE.SRGBColorSpace;
+    const cam = new THREE.PerspectiveCamera(26, 1, 0.1, 60); cam.layers.set(LAYER);
+    g.updateMatrixWorld(true);
+    let head = null; g.traverse(o => { if (!head && o.isBone && /head/i.test(o.name)) head = o; });
+    const hp = head ? head.getWorldPosition(new THREE.Vector3()) : g.position.clone().add(new THREE.Vector3(0, (ch.height || 2.9) * 0.88, 0));
+    const yaw = g.rotation.y, fwd = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
+    const target = hp.clone().add(new THREE.Vector3(0, -0.12, 0));
+    cam.position.copy(target).addScaledVector(fwd, 2.5).add(new THREE.Vector3(Math.cos(yaw) * 0.55, 0.18, -Math.sin(yaw) * 0.55)); cam.lookAt(target);
+    const tagged = []; g.traverse(o => { if (!o.layers.isEnabled(LAYER)) { o.layers.enable(LAYER); tagged.push(o); } });
+    const lights = []; scene.traverse(o => { if (o.isLight && !o.layers.isEnabled(LAYER)) { o.layers.enable(LAYER); lights.push(o); } });
+    const key = new THREE.DirectionalLight('#ffffff', 1.6); key.position.copy(cam.position).add(new THREE.Vector3(0, 2, 0)); key.target.position.copy(target); key.layers.set(LAYER); scene.add(key, key.target);
+    const oldT = renderer.getRenderTarget(), oldC = renderer.getClearColor(new THREE.Color()), oldA = renderer.getClearAlpha(), fog = scene.fog, bgr = scene.background;
+    scene.fog = null; scene.background = null; renderer.setClearColor(0x000000, 0); renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scene, cam);
+    const px = new Uint8Array(S * S * 4); renderer.readRenderTargetPixels(rt, 0, 0, S, S, px);
+    renderer.setRenderTarget(oldT); renderer.setClearColor(oldC, oldA); scene.fog = fog; scene.background = bgr;
+    for (const o of tagged) o.layers.disable(LAYER); for (const o of lights) o.layers.disable(LAYER); scene.remove(key, key.target); rt.dispose();
+    const cv = document.createElement('canvas'); cv.width = cv.height = S; const c2 = cv.getContext('2d'), img = c2.createImageData(S, S);
+    for (let y = 0; y < S; y++) img.data.set(px.subarray((S - 1 - y) * S * 4, (S - y) * S * 4), y * S * 4);   // l'image arrive à l'envers
+    c2.putImageData(img, 0, 0);
+    portraitURL = cv.toDataURL('image/png');
+    const a = $('ahAva'); if (a) { a.style.backgroundImage = `url(${portraitURL}), radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--bar1) 60%, #fff 40%), var(--bar2) 75%)`; a.textContent = ''; a.classList.add('has-photo'); }
+  } catch (e) { console.warn('Portrait impossible', e); }
+  portraitBusy = false;
+}
+function renderAdvBar(p) {
+  prepPlayer(p); loadFrames();
+  const team = teamOf(p), r = rankOf(p.xp), badges = p.adv.badges || [];
+  const key = [p.adv.flags.starter, p.money, p.xp, badges.join(), p.dexSeen.size, p.dexCaught.size, team.map(m => [m.uid, m.hp, m.level, m.exp, m.status, m.name].join(':')).join('|')].join('#');
+  if (key === advHudKey) return; advHudKey = key;
+  // carte de dresseur
+  if (!portraitURL) $('ahAva').textContent = (p.cfg.pseudo || '?').slice(0, 1).toUpperCase();
+  $('ahName').textContent = p.cfg.pseudo;
+  $('ahRankN').textContent = r.level; $('ahRank').textContent = ['Débutant', 'Junior', 'Confirmé', 'As', 'Élite', 'Maître'][r.level - 1] || r.name;
+  // la carte de profil prend le type du starter (Plante / Feu / Eau)
+  const st = { 906: 'plante', 909: 'feu', 912: 'eau', 1: 'plante', 4: 'feu', 7: 'eau' }[p.adv.flags.starter] || 'eau';
+  $('ahCard').dataset.t = st; $('ahPill').dataset.t = st; $('ahPill').textContent = { eau: '💧 EAU', feu: '🔥 FEU', plante: '🍃 PLANTE' }[st];
+  $('ahBadgeN').textContent = `${badges.length}/8`; withFx($('ahCard').querySelector('.pf-frame'), 6);
+  $('ahXp').style.width = (r.progress * 100) + '%'; const nf = n => Math.round(n).toLocaleString('fr-FR'); $('ahXpTxt').textContent = r.next ? `${nf(r.xp)} / ${nf(r.next)} XP` : `${nf(r.xp)} XP · max`;
+  $('abMoney').textContent = fmt(p.money);
+  $('ahDex').textContent = `📕 ${p.dexCaught.size} pris · ${p.dexSeen.size} vus`;
+  const bg = $('abBadges'); bg.innerHTML = '';
+  HUD_BADGES.forEach(([id, n, col, ic], i) => { const own = badges.includes(id), b = el('span', 'ah-badge' + (own ? ' own' : '')); if (own) { b.style.setProperty('--c', col); b.textContent = ic; b.title = 'Badge ' + n; } else b.title = 'Badge ' + (i + 1) + ' : pas encore obtenu'; bg.appendChild(b); });
+  // équipe
+  const t = $('abTeam'); t.innerHTML = '';
+  for (let i = 0; i < 6; i++) {
+    const m = team[i];
+    if (!m) continue;
+    const mx = Math.max(1, calcMaxHp(m)), ratio = Math.max(0, m.hp) / mx, ko = m.hp <= 0;
+    { const w = el('div', 'ah-slot'); w.innerHTML = plateHTML(m, mx, { ko, lead: i === 0, img: monImg(m.dex, m.shiny), status: ko ? 'KO' : m.status ? (STATUS_NAME[m.status] || m.status) : '' }); const np = w.firstElementChild; withFx(np, 5); w.title = `${m.name} · Niv. ${m.level} · ${(m.types || []).join(' / ')}`; w.addEventListener('click', () => openTeam()); t.appendChild(w); continue; }
+    const tc = (TYPE_INFO[(m.types || [])[0]] || ['#8a8f99'])[0], tc2 = (TYPE_INFO[(m.types || [])[1]] || [tc])[0];
+    const d = el('div', 'ah-mon' + (ko ? ' ko' : '') + (i === 0 ? ' lead' : '')); d.style.setProperty('--tc', tc); d.style.setProperty('--tc2', tc2);
+    const pic = el('div', 'ah-pic'); pic.appendChild(monImgEl(m, '')); d.appendChild(pic);
+    const info = el('div', 'ah-mi');
+    const gender = m.gender === 'M' ? '<b class="g m">♂</b>' : m.gender === 'F' ? '<b class="g f">♀</b>' : '';
+    const st = ko ? '<span class="ah-st ko">K.O.</span>' : m.status ? `<span class="ah-st st-${m.status}">${STATUS_NAME[m.status] || m.status}</span>` : '';
+    const xp = expProgress(m);
+    info.innerHTML = `<div class="ah-top"><span class="ah-mn">${m.name}</span>${gender}${st}<span class="ah-lv">N.${m.level}</span></div>
+      <div class="ah-hp"><em>PV</em><div class="ah-bar"><i class="${ratio > 0.5 ? '' : ratio > 0.2 ? 'mid' : 'low'}" style="width:${ratio * 100}%"></i></div><span>${Math.max(0, m.hp)}/${mx}</span></div>
+      <div class="ah-exp"><i style="width:${xp.ratio * 100}%"></i></div>`;
+    d.appendChild(info); d.title = `${m.name} · Niv. ${m.level} · ${(m.types || []).join(' / ')}`;
+    d.addEventListener('click', () => openTeam()); t.appendChild(d);
+  }
+}
+$('abMenuBtn').addEventListener('click', () => openAdvMenu());
+
+/* ---------- menu principal (Échap) ---------- */
+/** grande carte de la région (touche C) */
+function showWorldMap() {
+  openWorldMap(cur(), { close: () => closeModal('regionMap'), course: id => {   // clic sur une île de la carte : on met le cap dessus
+    const p = cur(), d = destinations(BRUME.moor).find(q => q.id === id); if (!d || !hasBoat(p)) return;
+    const from = p.pos; setCourse(from.x, from.z, d); closeModal('regionMap'); Sound.sfx('confirm', 0.7);
+    toast(p.mode === 'boat' ? `🧭 Cap sur ${d.name} ! Suis le courant lumineux.` : `🧭 Cap sur ${d.name} ! Remonte à bord${p.island === REGION ? ' au bout du ponton de Port-Brume' : ''} : le courant lumineux t'attend.`, 3600);
+  } });
+  openModal('regionMap'); Sound.sfx('book', 0.5);
+}
+function openAdvMenu() {
+  const g = $('amGrid'); g.innerHTML = '';
+  const p = cur();
+  const items = [
+    ['⚔️', 'Équipe', 'P', () => { closeModal('advMenu'); openTeam(); }],
+    ['📕', 'Pokédex', 'X', () => { closeModal('advMenu'); openDex(); }],
+    ['🎒', 'Sac', 'I', () => { closeModal('advMenu'); toggleBag(); }],
+    ['🗺️', 'Carte de la région', 'C', () => { closeModal('advMenu'); showWorldMap(); }],
+    ['🪪', 'Carte de dresseur', '', () => { closeModal('advMenu'); openTrainerCard(); }],
+    ['⚙️', 'Options', '', () => { closeModal('advMenu'); openOptions(); }],
+    ['💾', 'Sauvegarder', '', () => { saveGame(); Sound.sfx('confirm', 0.6); toast('💾 Partie sauvegardée !'); closeModal('advMenu'); }],
+    ['▶', 'Reprendre', 'Échap', () => closeModal('advMenu')],
+    ['🏠', 'Écran titre', '', () => { saveGame(); location.reload(); }],
+  ];
+  for (const [ic, label, key, fn] of items) { const b = el('button', 'am-btn'); b.append(el('span', 'am-ic', ic), el('b', '', label)); if (key) b.appendChild(el('kbd', '', key)); b.addEventListener('click', () => { Sound.blip(); fn(); }); g.appendChild(b); }
+  $('advMenu').querySelector('.am-title').textContent = `Menu — ${p.cfg.pseudo}`;
+  Sound.sfx('open', 0.5); openModal('advMenu');
+}
+function openTrainerCard() {
+  const p = cur(), c = $('trainerCard'); c.innerHTML = '';
+  const BADGES = [['galet', 'Rocaille', '#9a8f80'], ['ressac', 'Torrent', '#2a9bd6'], ['foudre', 'Voltage', '#ffd000'], ['cassoulet', 'Cassoulet', '#e8742c'], ['?', '???', '#555'], ['?', '???', '#555'], ['?', '???', '#555'], ['?', '???', '#555']];
+  c.append(el('button', 'close', '✕'));
+  c.querySelector('.close').addEventListener('click', () => closeModal('cardModal'));
+  c.append(el('h2', '', '🪪 Carte de dresseur'));
+  const info = el('div', 'tc-info');
+  info.append(el('div', 'tc-name', p.cfg.pseudo), el('div', '', `💰 ${fmt(p.money)}`), el('div', '', `📕 Pokédex : ${[...p.dexCaught].length} capturés · ${[...p.dexSeen].length} vus`), el('div', '', `⚔️ Dresseurs battus : ${p.adv.defeated.length}`));
+  c.appendChild(info);
+  const bg = el('div', 'tc-badges');
+  BADGES.forEach(([id, n, col], i) => { const own = p.adv.badges.includes(id); const b = el('div', 'tc-badge' + (own ? ' own' : '')); b.style.setProperty('--c', col); b.append(el('span', '', own ? '🏅' : '·'), el('small', '', own ? 'Badge ' + n : 'Badge ' + (i + 1))); bg.appendChild(b); });
+  c.appendChild(bg);
+  openModal('cardModal');
+}
+
+/* ---------- options ---------- */
+const OPT_KEY = 'pokewiwi-options';
+const OPT = Object.assign({ music: 70, sfx: 90, text: 1, cam: 1, shake: 1, quality: 'ultra', village: 'nouveau' }, (() => { try { return JSON.parse(localStorage.getItem(OPT_KEY) || '{}'); } catch { return {}; } })());
+setVillageStyle(OPT.village); setQuality(OPT.quality);   // la qualité choisie (Ultra par défaut) s'applique dès le lancement
+function applyOptions() {
+  Sound.musicVol = 0.42 * OPT.music / 70; if (Sound.musicBus) Sound.musicBus.gain.value = Sound.musicVol;
+  if (Sound.sfxBus) Sound.sfxBus.gain.value = 0.9 * OPT.sfx / 90; DLG.speed = OPT.text; FEEL.strength = OPT.shake;
+  try { localStorage.setItem(OPT_KEY, JSON.stringify(OPT)); } catch { }
+}
+function openOptions() {
+  const box = $('optList'); box.innerHTML = '';
+  const slider = (label, key, min, max, step, fmtv) => { const r = el('div', 'opt-row'); r.appendChild(el('span', 'opt-lbl', label)); const i = el('input'); i.type = 'range'; i.min = min; i.max = max; i.step = step; i.value = OPT[key]; const v = el('b', 'opt-val', fmtv(OPT[key])); i.addEventListener('input', () => { OPT[key] = +i.value; v.textContent = fmtv(OPT[key]); applyOptions(); }); r.append(i, v); box.appendChild(r); };
+  const choice = (label, key, opts, onSet) => { const r = el('div', 'opt-row'); r.appendChild(el('span', 'opt-lbl', label)); const g = el('div', 'opt-choices'); for (const [v, t] of opts) { const b = el('button', 'chip' + (OPT[key] === v ? ' on' : ''), t); b.addEventListener('click', () => { OPT[key] = v; applyOptions(); onSet && onSet(v); Sound.blip(); openOptions(); }); g.appendChild(b); } r.appendChild(g); box.appendChild(r); };
+  slider('🎵 Volume de la musique', 'music', 0, 100, 5, v => v + ' %');
+  slider('🔊 Volume des sons', 'sfx', 0, 100, 5, v => v + ' %');
+  choice('💬 Vitesse du texte', 'text', [[0.5, 'Lente'], [1, 'Normale'], [2.2, 'Rapide']]);
+  slider('🖱️ Sensibilité de la caméra', 'cam', 0.4, 2, 0.1, v => '×' + (+v).toFixed(1));
+  choice('📳 Secousses de l’écran', 'shake', [[1, 'Normales'], [0.5, 'Douces'], [0, 'Aucune']], v => { FEEL.strength = v; });
+  choice('💎 Qualité graphique', 'quality', [['ultra', 'Ultra'], ['haute', 'Haute'], ['normale', 'Normale']], v => setQuality(v));
+  choice('🏡 Style des villes (essai : Bourg-Pépère, Galetville, Port-Brume, Mont-Éclair, Castelmijot)', 'village', [['nouveau', 'Nouveau'], ['ancien', 'Ancien']], v => setVillageStyle(v));
+  openModal('optModal');
+}
+applyOptions(); setTimeout(applyOptions, 1500);
+document.addEventListener('pointerdown', () => setTimeout(applyOptions, 50), { once: true });
+
+/* =====================================================================
+   DÉMARRAGE
+   ===================================================================== */
+requestAnimationFrame(loop);
+buildAtelierUI();
+const model3DPromise = Promise.resolve();
+buildClouds(); addGradePass(GradeShader);
+buildWorld((k, name) => { $('loadBar').style.width = Math.round(k * 92) + '%'; $('loadText').textContent = k < 1 ? `Création de ${name}…` : 'Construction du port…'; }).then(async () => {
+  await model3DPromise;
+  await new Promise(r => setTimeout(r, 0));
+  buildPort();
+  // tout ce qui appartient à l'ancien mode Archipel (îles, port, coffres) : masqué pendant l'aventure (gros gain de fluidité)
+  for (const o of scene.children) if (!(o.isLight || o.isCamera || o.isSprite || o.isPoints || (o.layers.mask & 2) || o === sky || o === water || o === seabed)) ARCHI.push(o);
+  $('loadText').textContent = 'Construction de la région de Lumibrise…';
+  await buildRegion({ cur, toast, saveGame, updateHUD: f => updateHUD(f), openShop, confetti, blocked: () => uiBlocked(), snapCam,
+    giveBoat: () => { const p = cur(); moorAtBrume(p); Sound.jingle('item'); toast('⛵ Tu as un bateau ! Il t’attend au bout du ponton.', 4200); },
+    openShipyard: () => openAdvShipyard(), openCap: fromYves => openCap(fromYves), board: () => boardAdv(cur()), archi: () => archiState(cur()) });
+  onCapButton(() => openCap());
+  { const t0 = performance.now(); buildOccluders(); OCC.ms = Math.round(performance.now() - t0); }   // grille anti-murs de la caméra, préparée pendant le chargement
+  $('loadBar').style.width = '100%';
+  previewShip = createShip(defaultCfg(0)); previewShip.cfg.sailArt2 = previewShip.cfg.sailArt;
+  renderHomeLots(); renderHomeSave(); window.__gameStarted = true;
+  setTimeout(preloadMap, 6000);   // la grande carte se prépare tranquillement en arrière-plan
+  setTimeout(() => { $('loading').classList.add('hidden'); state = 'home'; TITLE.ready = true; if (TITLE.go) titleLaunch(); else if (!$('titleScreen')) $('home').classList.remove('hidden'); }, 300);
+}).catch(err => { console.error(err); $('loadText').textContent = 'Erreur de chargement : ' + err.message; });
+addEventListener('beforeunload', saveGame);
+
+// Accès console pour le débogage
+window.__jeu = { ADV, REGION, OCC, get OPT() { return OPT; }, THREE, scene, camera, controls, players, visitors, wilds, chests, ISLANDS, PORT, VENDORS, keys, G, cur, interact, nextPlayer, saveGame, openShop, get state() { return state; }, startEncounter, get enc() { return enc; } };

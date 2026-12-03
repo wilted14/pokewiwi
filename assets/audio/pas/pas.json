@@ -1,0 +1,12 @@
+{
+  "_credit": "Fantozzi's Footsteps (Grass/Sand & Stone) - Fantozzi, publié par qubodup - CC0 - opengameart.org",
+  "herbe": ["pas_doux1", "pas_doux2", "pas_doux3", "pas_doux4", "pas_doux5", "pas_doux6"],
+  "hautes": ["pas_doux1", "pas_doux2", "pas_doux3", "pas_doux4", "pas_doux5", "pas_doux6"],
+  "terre": ["pas_doux1", "pas_doux2", "pas_doux3", "pas_doux4", "pas_doux5", "pas_doux6"],
+  "sable": ["pas_doux1", "pas_doux2", "pas_doux3", "pas_doux4", "pas_doux5", "pas_doux6"],
+  "neige": ["pas_doux1", "pas_doux2", "pas_doux3", "pas_doux4", "pas_doux5", "pas_doux6"],
+  "pave": ["pas_dur1", "pas_dur2", "pas_dur3", "pas_dur4", "pas_dur5", "pas_dur6"],
+  "pierre": ["pas_dur1", "pas_dur2", "pas_dur3", "pas_dur4", "pas_dur5", "pas_dur6"],
+  "carreaux": ["pas_dur1", "pas_dur2", "pas_dur3", "pas_dur4", "pas_dur5", "pas_dur6"],
+  "grotte": ["pas_dur1", "pas_dur2", "pas_dur3", "pas_dur4", "pas_dur5", "pas_dur6"]
+}
