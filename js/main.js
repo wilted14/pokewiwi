@@ -1552,6 +1552,7 @@ function renderAcUI() {
 }
 async function openCreate() {
   state = 'create'; $('home').classList.add('hidden'); $('advCreate').classList.remove('hidden');
+  for (const o of ARCHI) o.visible = false; archiShown = false;   // les îles de l'Archipel (des millions de triangles) ne se voient pas d'ici
   $('acName').value = ''; renderAcUI(); await refreshAcChar();
   const sp = startPosition(); controls.enabled = true; controls.target.set(sp.x, sp.y + 1.6, sp.z); controls.minDistance = 4; controls.maxDistance = 12; controls.autoRotate = false;
   camera.position.set(sp.x + 1.5, sp.y + 2.4, sp.z + 7.5);
@@ -1614,7 +1615,7 @@ function titleGo(kind, chosen = false) {
 }
 function titleLaunch() {
   const ts = $('titleScreen'), kind = TITLE.go; ts.classList.add('gone'); setTimeout(() => { ts.classList.add('hidden'); $('titleVideo').pause(); }, 700);
-  if (kind === 'modes') { $('home').classList.remove('hidden'); return; }
+  if (kind === 'modes') { for (const o of ARCHI) o.visible = true; $('home').classList.remove('hidden'); return; }
   const a = readAdvSave(slot, true);
   if (kind === 'new' || !a) openCreate(); else loadAdventure(a);
 }
@@ -1784,22 +1785,30 @@ document.addEventListener('pointerdown', () => setTimeout(applyOptions, 50), { o
 requestAnimationFrame(loop);
 buildAtelierUI();
 const model3DPromise = Promise.resolve();
+const LT = window.__chargement = { debut: performance.now() };   // durée de chaque étape du chargement (ms), pour le débogage
 buildClouds(); addGradePass(GradeShader);
 buildWorld((k, name) => { $('loadBar').style.width = Math.round(k * 92) + '%'; $('loadText').textContent = k < 1 ? `Création de ${name}…` : 'Construction du port…'; }).then(async () => {
+  LT.monde = Math.round(performance.now() - LT.debut);
   await model3DPromise;
   await new Promise(r => setTimeout(r, 0));
-  buildPort();
+  { const t = performance.now(); buildPort(); LT.port = Math.round(performance.now() - t); }
   // tout ce qui appartient à l'ancien mode Archipel (îles, port, coffres) : masqué pendant l'aventure (gros gain de fluidité)
   for (const o of scene.children) if (!(o.isLight || o.isCamera || o.isSprite || o.isPoints || (o.layers.mask & 2) || o === sky || o === water || o === seabed)) ARCHI.push(o);
   $('loadText').textContent = 'Construction de la région de Lumibrise…';
-  await buildRegion({ cur, toast, saveGame, updateHUD: f => updateHUD(f), openShop, confetti, blocked: () => uiBlocked(), snapCam,
+  LT.t1 = performance.now();
+  await buildRegion({ progress: t => { $('loadText').textContent = t; }, cur, toast, saveGame, updateHUD: f => updateHUD(f), openShop, confetti, blocked: () => uiBlocked(), snapCam,
     giveBoat: () => { const p = cur(); moorAtBrume(p); Sound.jingle('item'); toast('⛵ Tu as un bateau ! Il t’attend au bout du ponton.', 4200); },
     openShipyard: () => openAdvShipyard(), openCap: fromYves => openCap(fromYves), board: () => boardAdv(cur()), archi: () => archiState(cur()) });
+  LT.region = Math.round(performance.now() - LT.t1);
   onCapButton(() => openCap());
   { const t0 = performance.now(); buildOccluders(); OCC.ms = Math.round(performance.now() - t0); }   // grille anti-murs de la caméra, préparée pendant le chargement
+  // les « recettes » de dessin de la carte graphique (shaders) sont préparées maintenant, en tâche de fond, au lieu de figer la première image du jeu
+  $('loadText').textContent = 'Préparation de la carte graphique…'; await new Promise(r => setTimeout(r, 0));
+  { const t0 = performance.now(); try { await Promise.race([renderer.compileAsync(scene, camera), new Promise(r => setTimeout(r, 10000))]); } catch { } LT.shaders = Math.round(performance.now() - t0); }
   $('loadBar').style.width = '100%';
   previewShip = createShip(defaultCfg(0)); previewShip.cfg.sailArt2 = previewShip.cfg.sailArt;
-  renderHomeLots(); renderHomeSave(); window.__gameStarted = true;
+  if ($('titleScreen')) for (const o of ARCHI) o.visible = false;   // derrière la vidéo du titre : inutile de dessiner les îles
+  renderHomeLots(); renderHomeSave(); window.__gameStarted = true; LT.occ = OCC.ms; LT.etapes = ADV.loadT; LT.vq = ADV.loadQ; LT.at = ADV.loadAt; LT.total = Math.round(performance.now() - LT.debut);
   setTimeout(preloadMap, 6000);   // la grande carte se prépare tranquillement en arrière-plan
   setTimeout(() => { $('loading').classList.add('hidden'); state = 'home'; TITLE.ready = true; if (TITLE.go) titleLaunch(); else if (!$('titleScreen')) $('home').classList.remove('hidden'); }, 300);
 }).catch(err => { console.error(err); $('loadText').textContent = 'Erreur de chargement : ' + err.message; });

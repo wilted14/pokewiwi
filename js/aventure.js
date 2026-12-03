@@ -237,6 +237,13 @@ function buildFarCull() {
     b.setFromObject(o); if (b.isEmpty()) continue; b.getBoundingSphere(sp); if (sp.radius > 90) continue;
     FAR.push({ o, x: sp.center.x, z: sp.center.z, r: sp.radius });
   }
+  // les deux versions du village (groupes « jamais masqués » en entier) : chaque maison, lampe… est masquée au loin, elle aussi
+  const V = villageGroups(), pairs = new Set(); for (const q of V.pairs) pairs.add(q.old).add(q.neo);
+  for (const vg of [V.oldG, V.neoG]) for (const o of vg ? vg.children : []) {
+    if (!o.visible || pairs.has(o) || o.isSprite) continue;
+    b.setFromObject(o); if (b.isEmpty()) continue; b.getBoundingSphere(sp); if (sp.radius > 90) continue;
+    FAR.push({ o, x: sp.center.x, z: sp.center.z, r: sp.radius });
+  }
 }
 let farK = 0;
 function cullFar() {
@@ -2004,9 +2011,15 @@ export async function buildRegion(ctx) {
   X = ctx; ADV.signs = []; ADV.homes = {}; ADV.doors = []; ADV.doorOf = {}; ADV.doorAnims = []; ADV.flames = []; ADV.doorT = 0; ADV.lamps = [];
   const group = new THREE.Group(); scene.add(group); REGION.group = group;
   ADV.spin = ADV.spin || []; ADV.gymFx = [];
+  /* Construction découpée en étapes : entre deux étapes on rend la main au navigateur (la page ne se fige pas,
+     la vidéo continue, le texte de chargement avance). ADV.loadT garde la durée de chaque étape (ms). */
+  ADV.loadT = {}; let lastT = performance.now();
+  const T = async (label, next) => { const now = performance.now(); ADV.loadT[label] = Math.round(now - lastT); (ADV.loadAt = ADV.loadAt || {})[label] = Math.round(now); if (next && X.progress) X.progress(next); await new Promise(r => setTimeout(r, 0)); lastT = performance.now(); };
   await loadSignFont();
   await Promise.all([buildInteriors(), loadMedieval(), loadVie()]);
+  await T('modeles', 'Les grottes…');
   await buildCave(mon);
+  await T('grottes', 'Les champions et les énigmes…');
   buildChampions(ROOMS);
   buildPuzzles({ say, toast: (...a) => X.toast(...a), flags: () => F(), save: () => X.saveGame(), signs: ADV.signs,
     jingle: () => { if (Sound.jingle) Sound.jingle('lot'); if (X.confetti) X.confetti(); }, sfx: (n, v) => Sound.sfx && Sound.sfx(n, v) }, ROOMS);
@@ -2020,8 +2033,10 @@ export async function buildRegion(ctx) {
     const bit = new THREE.Mesh(new THREE.ConeGeometry(0.6, 2.2, 10).rotateX(Math.PI / 2), st); bit.position.set(0, 1.0, 2.5); dr.add(bit);
     const note = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 1.2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#f4f1ea' })); note.position.set(-2, 0.05, 1.5); note.rotation.y = 0.4; dr.add(note);
     g1.colliders = g1.colliders || []; } }
+  await T('arenes', 'Le terrain…');
   definePatches();
   buildTerrain(group);
+  await T('terrain', 'Les villes…');
   // Bourg-Pépère
   lab(group, 38, 198);
   // Galetville
@@ -2038,11 +2053,14 @@ export async function buildRegion(ctx) {
   kprop(group, 'stall-red', -300, -398, Math.PI, 4.2, 2.4); kprop(group, 'fountain-round', -322, -398, 0, 4.6, 0); kprop(group, 'fountain-center', -322, -398, 0, 4.6, 0); REGION.colliders.push({ x: RX - 322, z: RZ - 398, r: 4.8 });
   buildMijot(group);
   caveMouth(group, -192, -638, Math.PI / 2, 'grotte1'); caveMouth(group, -232, -395, -Math.PI / 2, 'grotte2');
+  await T('batiments', 'Les maisons et la rivière…');
   houses(group); townProps(group); river(group); chantier(group); phasenfeld(group, 62, -728); harbour(group); buildLife();
+  await T('maisons', 'Le décor…');
   // étals des revendeurs de Pokémon
   kprop(group, 'stall-green', 16, 210, 0, 4.2, 2.4); kprop(group, 'stall-red', 24, -162, 0, 4.2, 2.4); kprop(group, 'stall-red', 62, -696, 0, 4.2, 2.4);
   for (const [lx, lz, ry] of [[16, 210, 0], [24, -162, 0], [62, -696, 0], [-300, -398, Math.PI]]) { const sg = fancySign(['Revendeur', 'Je rachète vos Pokémon !'], 'marche', 4.6); sg.position.set(RX + lx, heightLocal(lx, lz) + 6.6, RZ + lz); sg.rotation.y = ry; group.add(sg); }
   decorateWorld(group);
+  await T('decor', 'Les panneaux et les habitants…');
   signpost(group, 10, 158, ['Bourg-Pépère', 'Même les Roucool font la grasse mat\'']);
   signpost(group, -12, -100, ['Galetville', 'La ville au cœur de pierre (et tendre)']);
   signpost(group, 62, -246, ['Route 2', 'Vers Port-Brume']);
@@ -2055,14 +2073,26 @@ export async function buildRegion(ctx) {
   signpost(group, -256, -380, ['Mont-Éclair', 'Ici, même les cailloux ont du courant']);
   buildTeleport(group);
   townLife(group);
+  await T('habitants', 'Les arbres et les fleurs…');
   buildNature(group);
-  { const V = villageGroups(group); for (const fn of V.queue) fn(); V.queue.length = 0; buildCozyTrees(V.neoG); setVillageStyle(V.style); }
+  await T('nature', 'Les villages…');
+  { const V = villageGroups(group); ADV.loadQ = []; let t0 = performance.now();
+    for (let i = 0; i < V.queue.length; i++) {
+      const a = performance.now(); V.queue[i](); const b = performance.now(); ADV.loadQ.push([i, Math.round(b - a)]);
+      if (b - t0 > 40) { await new Promise(r => setTimeout(r, 0)); t0 = performance.now(); }
+    }
+    V.queue.length = 0; const c = performance.now(); buildCozyTrees(V.neoG); ADV.loadQ.push(['arbres', Math.round(performance.now() - c)]); setVillageStyle(V.style); }
   EXTRA_LANDS.push(REGION);
+  await T('villages', 'Les personnages…');
   await preloadChars([...new Set([...Object.values(C).map(c => c.model), ...VILLAGERS.map(v => v.look.model), ...CROWD_MODELS, ...WALKERS.map(w => w.look.model)])]);
+  await T('persos', 'Dernières finitions…');
   REGION.group.updateMatrixWorld(true);
   freezeStyle(REGION.group); for (const r of Object.values(ROOMS)) if (r && r.group) freezeStyle(r.group);
+  await T('fusion');
   mergePixHouses(group);
+  await T('fusion2');
   buildFarCull(); G.mirrorHide = [REGION.group];
+  await T('fin');
   ADV.ready = true;
 }
 /** Place les personnages de l'histoire (après le chargement d'une partie) */
@@ -2160,7 +2190,7 @@ export function updateAdventure(dt, p) {
     for (const n of ADV.npcs) { const g = n.char.group.position; setCharActive(n.char, (n.room ? ROOMS[n.room] : null) === area && (area || (g.x - p.tpos.x) ** 2 + (g.z - p.tpos.z) ** 2 < (n.villager ? 140 * 140 : 230 * 230))); }
     for (const c of ADV.crowd || []) setCharActive(c, c.room === area);
     cullChunks(p); cullZones(camera.position, !area); cullFar(); G.fogD = area ? 0 : (p.mode === 'boat' || (p.island && p.island !== REGION)) ? 0.00034 : 0.0011;
-  }
+  } else if (ADV.ready) { cullChunks({}); cullZones(camera.position, true); cullFar(); }   // écran titre, création du perso : on ne dessine pas non plus le décor lointain
   updateChars(dt);
   if (!ADV.active || !p) return;
   for (const s of ADV.spin || []) s.rotation.y += dt * 0.8;

@@ -50,6 +50,21 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.62;
 export const maxAniso = renderer.capabilities.getMaxAnisotropy();
+/** le navigateur dessine-t-il sans la carte graphique ? (accélération matérielle coupée : tout passe par le processeur, le jeu rame énormément) */
+export const GPU = (() => {
+  let name = '';
+  try { const gl = renderer.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info'); name = String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)); } catch { }
+  return { name, software: /swiftshader|llvmpipe|softpipe|software|basic render|microsoft basic/i.test(name) || location.search.includes('testgpu') };
+})();
+if (GPU.software) {
+  const b = document.createElement('div'); b.id = 'gpuWarn';
+  b.style.cssText = 'position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:100000;max-width:min(620px,92vw);padding:14px 44px 14px 18px;border-radius:14px;background:#2a1606f2;color:#fff;font:15px/1.45 system-ui,sans-serif;box-shadow:0 6px 30px #0008;border:2px solid #ffb02e';
+  b.innerHTML = '<b style="color:#ffcf5a">⚠️ Ton navigateur n’utilise pas ta carte graphique</b><br>Le jeu va être très lent. Pour l’activer :<br>• <b>Chrome / Edge</b> : Paramètres → Système → coche « <b>Utiliser l’accélération graphique si disponible</b> », puis relance le navigateur.<br>• <b>Firefox</b> : Paramètres → Performances → décoche « Utiliser les paramètres recommandés » puis coche « Utiliser l’accélération graphique ».'
+    + '<button type="button" aria-label="Fermer" style="position:absolute;right:8px;top:8px;width:30px;height:30px;border:0;border-radius:8px;background:#fff2;color:#fff;font-size:18px;cursor:pointer">×</button>';
+  b.querySelector('button').addEventListener('click', e => { e.stopPropagation(); b.remove(); });
+  b.addEventListener('click', e => e.stopPropagation());
+  document.body.appendChild(b);
+}
 
 export const scene = new THREE.Scene();
 scene.fog = new THREE.FogExp2(0x9ec3e6, 0.00016);

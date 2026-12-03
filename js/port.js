@@ -69,7 +69,7 @@ function lamp(g, x, z) {
   const gl = glowSprite('#ffd98a', 4, 0.0); gl.position.set(x, Y + 4.5, z); g.add(gl); onNight(n => { gl.material.opacity = 0.9 * n; });
   col(x, z, 0.3);
 }
-function buoyRing(g, x, y, z, ry) { const gg = new THREE.Group(); gg.position.set(x, y, z); gg.rotation.y = ry; g.add(gg); gg.add(mk(new THREE.TorusGeometry(0.5, 0.14, 10, 24, Math.PI), redMat), mk(new THREE.TorusGeometry(0.5, 0.14, 10, 24, Math.PI), whiteMat, 0, 0, 0, 0, 0, Math.PI)); }
+function buoyRing(g, x, y, z, ry) { const gg = new THREE.Group(); gg.position.set(x, y, z); gg.rotation.y = ry; g.add(gg); gg.add(mk(new THREE.TorusGeometry(0.5, 0.14, 10, 24, Math.PI), redMat, 0, 0, 0), mk(new THREE.TorusGeometry(0.5, 0.14, 10, 24, Math.PI), whiteMat, 0, 0, 0, 0, 0, Math.PI)); }
 function house(g, x, z, w, d, h, roof, wall, rot = 0) {
   const b = new THREE.Group(); b.position.set(x, Y, z); b.rotation.y = rot; g.add(b);
   b.add(mk(new RoundedBoxGeometry(w, h, d, 2, 0.15), M({ map: wallTex(wall), roughness: 0.85 }), 0, h / 2, 0));
@@ -228,7 +228,7 @@ export function buildPort() {
 const _r = new THREE.Vector3(), _c = new THREE.Vector3();
 export function updatePort(dt, camera, playerPos) {
   const near = camera.position.distanceTo(_c.set(0, 10, 60)) < 700;
-  PORT.group.visible = true;
+  // (la visibilité du port est gérée avec les îles de l'Archipel : masqué pendant l'aventure, il coûtait ~500 dessins par image)
   for (const v of VENDORS) {
     const t = v.model; v.ring.material.opacity = 0.35 + Math.sin(G.time * 3 + v.phase) * 0.2;
     if (playerPos && Math.hypot(playerPos.x - v.pos.x, playerPos.z - v.pos.z) < 8) { const a = Math.atan2(playerPos.x - t.group.position.x, playerPos.z - t.group.position.z); t.group.rotation.y = lerpAngle(t.group.rotation.y, a, dt * 4); }
