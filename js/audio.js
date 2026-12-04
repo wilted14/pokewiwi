@@ -125,7 +125,7 @@ export const MUSIC = {
   friche: 'friche.ogg', entrepot: 'entrepot.ogg', prairie: 'prairie.ogg', sanctuaire: 'sanctuaire.ogg', grotte: 'grotte.ogg', dojo: 'dojo.ogg', maison: 'maison.ogg',
   menu: 'menu.ogg', port: 'port.ogg', mer: 'mer.mp3', ile: 'ile.ogg', tropical: 'ile_tropicale.ogg', nuit: 'nuit.ogg', piano: 'piano.mp3', combat: 'combat.mp3',
   // « Chiptune Adventures » de Juhani Junkala (CC0, opengameart.org)
-  aventure1: 'aventure1.ogg', aventure2: 'aventure2.ogg', champion: 'champion.ogg', montagne: 'montagne.ogg' };
+  aventure1: 'aventure1.ogg', aventure2: 'aventure2.ogg', champion: 'champion.ogg', montagne: 'montagne.ogg', legende: 'champion.ogg' };
 const synth = { blip: Sound.blip, step: Sound.step, gotcha: Sound.gotcha, victory: Sound.victory, levelUp: Sound.levelUp, evolve: Sound.evolve, breakFree: Sound.breakFree, lot: Sound.lot, heal: Sound.heal, init: Sound.init };
 Object.assign(Sound, {
   buf: {}, musicVol: 0.42, music: { key: null, cur: null },
@@ -208,7 +208,7 @@ Object.assign(Sound, {
   setMusic(key) {
     if (!this.ctx) { this.wantMusic = key; return; }
     if (this.music.key === key) return;
-    const BATTLE = new Set(['combat', 'champion']), toBattle = BATTLE.has(key), fromBattle = BATTLE.has(this.music.key);
+    const BATTLE = new Set(['combat', 'champion', 'legende']), toBattle = BATTLE.has(key), fromBattle = BATTLE.has(this.music.key);
     this.music.key = key;
     const t = this.ctx.currentTime, old = this.music.cur, fast = toBattle || fromBattle;
     if (old) {

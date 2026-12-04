@@ -76,7 +76,7 @@ function emote(w, ch, col = '#e23b3b', sec = 1.3) {
   else w.emo.material.map = emoTex(ch, col);
   w.emoT = sec; w.emoAge = 0;
 }
-function makeWild(isl, spec, pos, legend) {
+export function makeWild(isl, spec, pos, legend) {
   const shiny = rand() < CFG.shinyChance, alpha = !legend && rand() < CFG.alphaChance;
   const sizeClass = legend ? 'normal' : alpha ? (rand() < 0.5 ? 'grand' : 'geant') : rollSize();
   const level = spec.lv ? Math.round(lerp(spec.lv[0], spec.lv[1], rand())) + (alpha ? 3 : 0) : legend ? isl.levels[1] + 5 : Math.min(100, Math.round(lerp(isl.levels[0], isl.levels[1], rand())) + (alpha ? 12 : 0));
@@ -308,6 +308,7 @@ export function catchChance(w, ball, ctx) {
   let base = BASE[w.mon.rarity];
   if (w.alpha) base *= 0.5;
   if (w.mon.sizeClass === 'geant') base *= 0.8;
+  if (w.hard) base *= w.hard;   // légendaire d'histoire : très dur à capturer
   return clamp(1 - Math.pow(1 - base, mult), 0.01, 0.97);
 }
 

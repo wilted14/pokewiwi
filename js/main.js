@@ -1635,6 +1635,7 @@ function ambKey(p) {
 function musicKey(p) {
   if (state === 'create') return 'menu';
   if (state !== 'play' || !p) return 'menu';
+  if (enc && enc.w && enc.w.legendBoss) return 'legende';   // légendaire d'histoire : musique épique
   if (enc) return enc.trainer && (enc.trainer.stay || /Champion|Rival|Kommand|Direktor/i.test(enc.trainer.title || '')) ? 'champion' : 'combat';   // grands combats : musique de boss
   if (ADV.active && p.mode === 'boat') return G.night > 0.6 ? 'piano' : 'mer';
   if (ADV.active && isArchi(p.island)) return p.island.port ? 'port' : p.island.biome === 'tropical' ? 'tropical' : G.night > 0.6 ? 'nuit' : 'ile';

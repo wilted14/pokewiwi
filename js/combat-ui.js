@@ -831,7 +831,7 @@ async function throwBall(ball) {
     p.mons.push(rec); p.dexCaught.add(rec.dex);
     let joined = false; if (p.team.length < 6) { p.team.push(rec.uid); joined = true; }
     end(false);
-    captureDone(w);
+    w.caught = true; captureDone(w);
     X.onCaptured(rec, ball, w, joined);
     return;
   }

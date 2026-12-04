@@ -346,17 +346,25 @@ function tallGrass(group, R) {
   mat.customProgramCacheKey = () => 'tallgrass';
   mat.userData.foliage = true;
   // hautes herbes enneigées du Grand Nord : mêmes brins, givrés
-  const snowMat = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.9, color: '#e4f0f4', emissive: '#7f97a6', emissiveIntensity: 0.55 });
+  const snowMat = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.9, color: '#d8ece4', emissive: '#5f7f86', emissiveIntensity: 0.4 });
+  // paquets de neige posés sur les touffes (ils ondulent avec les brins)
+  const capMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.75, emissive: '#b8cfe0', emissiveIntensity: 0.45, flatShading: true });
+  capMat.defines = mat.defines; capMat.onBeforeCompile = mat.onBeforeCompile; capMat.customProgramCacheKey = () => 'tallgrass-cap'; capMat.userData.foliage = true;
+  const capGeo = (() => { const parts = [[0, 1.3, 0, 0.5], [0.34, 1.12, 0.22, 0.3], [-0.3, 1.02, -0.24, 0.27], [0.05, 0.9, -0.42, 0.22]].map(([x, y, z, rr]) => { const g = new THREE.IcosahedronGeometry(rr, 1); g.scale(1, 0.5, 1); g.translate(x, y, z); return g; });
+    const pos = []; for (const g of parts) { const gi = g.index ? g.toNonIndexed() : g; const p = gi.attributes.position.array; for (let i = 0; i < p.length; i++) pos.push(p[i]); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); return g; })();
   snowMat.defines = mat.defines; snowMat.onBeforeCompile = mat.onBeforeCompile; snowMat.customProgramCacheKey = () => 'tallgrass-snow'; snowMat.userData.foliage = true;
   for (const pt of REGION.patches) {
-    const lists = geos.map(() => []);
-    const n = Math.round(pt.r * pt.r * 2.6);
+    const lists = geos.map(() => []), caps = [];
+    const n = Math.round(pt.r * pt.r * (pt.snow ? 3 : 2.6));
     for (let i = 0; i < n; i++) {
       const a = R() * TAU, d = Math.sqrt(R()) * (pt.r + 0.8), lx = pt.lx + Math.cos(a) * d, lz = pt.lz + Math.sin(a) * d;
-      if (wdist(lx, lz) > -0.8 || (Math.abs(lz - RIVER_Z) < 6 && lz < -380)) continue;
+      if ((pt.snow ? wdist(lx, lz) > 0.5 || neigeBlocked(lx, lz) : wdist(lx, lz) > -0.8) || (Math.abs(lz - RIVER_Z) < 6 && lz < -380)) continue;   // au Grand Nord, la distance vaut 0 (et pas moins) à l'intérieur
       const edge = 1 - smooth(pt.r - 1.5, pt.r + 0.8, d), sc = (0.75 + R() * 0.4) * (0.55 + 0.45 * edge);
-      lists[i % 3].push(compose(RX + lx, heightLocal(lx, lz) - 0.15, RZ + lz, 0, R() * TAU, 0, sc * 1.15, sc * (1 + R() * 0.25), sc * 1.15));
+      const m = compose(RX + lx, heightLocal(lx, lz) - 0.15, RZ + lz, 0, R() * TAU, 0, sc * 1.15, sc * (1 + R() * 0.25), sc * 1.15);
+      lists[i % 3].push(m); if (pt.snow && R() < 0.62) caps.push(m);
     }
+    if (caps.length) { const im = new THREE.InstancedMesh(capGeo, capMat, caps.length); caps.forEach((m, i) => im.setMatrixAt(i, m)); im.castShadow = false; im.receiveShadow = true; im.userData.kind = 'grass'; im.computeBoundingSphere(); group.add(im); }
     geos.forEach((g, k) => {
       if (!lists[k].length) return;
       const im = new THREE.InstancedMesh(g, pt.snow ? snowMat : mat, lists[k].length); lists[k].forEach((m, i) => im.setMatrixAt(i, m));
@@ -439,14 +447,53 @@ function makeDoor(w = 2.4, h = 3.4, o = {}) {
     leaves.push({ piv, sx });
   }
   if (o.lantern !== false) { const l = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.5, 0.35), new THREE.MeshStandardMaterial({ color: '#ffe7a0', emissive: '#ffb347', emissiveIntensity: 1.2 })); l.position.set(w / 2 + 0.75, h * 0.72, 0.25); g.add(l); box(g, 0.08, 0.08, 0.5, mat('#333'), w / 2 + 0.75, h * 0.72 + 0.32, 0.05); }
+  if (o.accent) {   // petit auvent coloré : la porte se repère de loin
+    const aw = new THREE.Mesh(new THREE.BoxGeometry(w + 1.5, 0.22, 1.35), mat(o.accent, { roughness: 0.5 })); aw.position.set(0, h + 0.78, 0.62); aw.rotation.x = 0.22; aw.castShadow = true; g.add(aw);
+    const tr = new THREE.Mesh(new THREE.BoxGeometry(w + 1.55, 0.12, 0.1), mat('#ffffff', { roughness: 0.5 })); tr.position.set(0, h + 0.6, 1.28); g.add(tr);
+    for (const sx of [-1, 1]) box(g, 0.08, 0.08, 1.1, mat('#3a3330'), sx * (w / 2 + 0.55), h + 0.62, 0.55);
+  }
   return { g, leaves };
+}
+/* ---- plaques de nom au-dessus des portes + halo au sol : chaque entrée se voit de loin ---- */
+const DOOR_KIND = [[/^centre/, '❤', '#e3350d'], [/^boutique/, '🛒', '#2a75bb'], [/^arene/, '★', '#e0a800'], [/^maison/, '⌂', '#4f9a3a'], [/^grotte/, '⛰', '#8a6a44'], [/^labo/, '⚗', '#2f8a6a'], [/^entrepot/, '⚙', '#6b4fa0']];
+const doorKind = room => (DOOR_KIND.find(([re]) => re.test(room || '')) || [null, '➜', '#d8892a']).slice(1);
+function doorPlate(name, icon, accent) {
+  const H = 168, font = '700 84px Fredoka, sans-serif', cv = document.createElement('canvas'), m0 = cv.getContext('2d'); m0.font = font;
+  const W = Math.ceil(m0.measureText(name).width + 236); cv.width = W; cv.height = H; const c = cv.getContext('2d');
+  const rr = (x, y, w, h, r) => { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); };
+  rr(4, 4, W - 8, H - 8, 34); const gr = c.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, '#2b3550'); gr.addColorStop(1, '#141a2b'); c.fillStyle = gr; c.fill();
+  c.lineWidth = 10; c.strokeStyle = accent; c.stroke(); rr(16, 16, W - 32, H - 32, 24); c.lineWidth = 3; c.strokeStyle = 'rgba(255,255,255,.35)'; c.stroke();
+  c.fillStyle = accent; c.beginPath(); c.arc(92, H / 2, 54, 0, Math.PI * 2); c.fill(); c.lineWidth = 5; c.strokeStyle = '#ffffff'; c.stroke();
+  c.fillStyle = '#ffffff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '700 64px Fredoka, sans-serif'; c.fillText(icon, 92, H / 2 + 4);
+  c.textAlign = 'left'; c.font = font; c.lineWidth = 10; c.strokeStyle = 'rgba(0,0,0,.55)'; c.strokeText(name, 170, H / 2 + 6); c.fillStyle = '#fff6dc'; c.fillText(name, 170, H / 2 + 6);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return { t, aspect: W / H };
+}
+let haloTex = null;
+function doorLabels(group) {
+  if (!haloTex) haloTex = canvasTex(256, 256, (c, W, H) => { const g = c.createRadialGradient(W / 2, H / 2, W * 0.18, W / 2, H / 2, W / 2); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.55, 'rgba(255,255,255,.9)'); g.addColorStop(0.7, 'rgba(255,255,255,.35)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(0, 0, W, H); });
+  ADV.doorHalos = [];
+  const side = new THREE.MeshStandardMaterial({ color: '#1d2433', roughness: 0.6 });
+  for (const d of ADV.doors) {
+    const R = ROOMS[d.room], name = (d.opt && d.opt.label) || (R && R.name); if (!name || d.opt && d.opt.label === false) continue;
+    const [icon, accent] = doorKind(d.room), sx = Math.sin(d.ry), sz = Math.cos(d.ry), o = d.opt || {};
+    const ld = d.dist + (o.labelDist != null ? o.labelDist : 0.5), lx = d.lx + sx * ld, lz = d.lz + sz * ld, gy = heightLocal(d.lx + sx * (d.dist + 0.6), d.lz + sz * (d.dist + 0.6));
+    const { t, aspect } = doorPlate(name, icon, accent); let hh = 1.05, ww = hh * aspect; if (ww > 8) { ww = 8; hh = ww / aspect; }
+    const face = new THREE.MeshBasicMaterial({ map: t, toneMapped: false }); face.userData.noToon = true;
+    const plate = new THREE.Mesh(new THREE.BoxGeometry(ww, hh, 0.12), [side, side, side, side, face, side]); plate.userData.noToon = true; plate.userData.noOcc = true;
+    const y = gy + (o.labelY != null ? o.labelY : o.none ? 6 : (o.h || 3.4) + 1.3);
+    plate.position.set(RX + lx, y, RZ + lz); plate.rotation.y = d.ry; group.add(plate);
+    for (const k of [-1, 1]) { const rod = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 0.6), side); rod.position.set(k * ww * 0.36, hh / 2 - 0.08, -0.33); plate.add(rod); }
+    const hm = new THREE.MeshBasicMaterial({ map: haloTex, color: accent, transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }); hm.userData.noToon = true;
+    const hx = d.lx + sx * (d.dist + 1.9), hz = d.lz + sz * (d.dist + 1.9), halo = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 3.4).rotateX(-Math.PI / 2), hm);
+    halo.position.set(RX + hx, heightLocal(hx, hz) + 0.09, RZ + hz); halo.renderOrder = 2; halo.userData.noToon = true; group.add(halo); ADV.doorHalos.push(hm);
+  }
 }
 function addDoor(lx, lz, ry, dist, room, dopt = {}) {
   const sx = Math.sin(ry), sz = Math.cos(ry);
-  const door = { room, x: RX + lx + sx * (dist + 0.55), z: RZ + lz + sz * (dist + 0.55), out: { lx: lx + sx * (dist + 3.2), lz: lz + sz * (dist + 3.2) }, ry };
+  const door = { room, x: RX + lx + sx * (dist + 0.55), z: RZ + lz + sz * (dist + 0.55), out: { lx: lx + sx * (dist + 3.2), lz: lz + sz * (dist + 3.2) }, ry, lx, lz, dist, opt: dopt };
   ADV.doors.push(door); ADV.doorOf[room] = door;
   if (dopt.none) return;
-  const d = makeDoor(dopt.w, dopt.h, dopt), dx = lx + sx * (dist + 0.08), dz = lz + sz * (dist + 0.08);
+  const d = makeDoor(dopt.w, dopt.h, { accent: doorKind(room)[1], ...dopt }), dx = lx + sx * (dist + 0.08), dz = lz + sz * (dist + 0.08);
   d.g.position.set(RX + dx, heightLocal(dx, dz) - 0.02, RZ + dz); d.g.rotation.y = ry; REGION.group.add(d.g);
   ADV.doorAnims.push({ leaves: d.leaves, x: RX + dx, z: RZ + dz, k: 0 });
   const m = new THREE.Mesh(new THREE.BoxGeometry(3, 0.08, 1.6), mat('#b33a2b')); m.position.set(RX + lx + sx * (dist + 0.9), heightLocal(lx + sx * (dist + 0.9), lz + sz * (dist + 0.9)) + 0.05, RZ + lz + sz * (dist + 0.9)); m.rotation.y = ry; m.receiveShadow = true; REGION.group.add(m);
@@ -755,7 +802,7 @@ function caveMouth(group, lx, lz, ry, room) {
   const cry = new THREE.MeshStandardMaterial({ color: '#9ff0ff', emissive: '#2ab4ff', emissiveIntensity: 1.2 });
   for (const sx of [-1, 1]) { const c = new THREE.Mesh(new THREE.OctahedronGeometry(0.9, 0), cry); c.scale.y = 2.2; c.position.set(sx * 6.6, 1.2, 1.4); g.add(c); const l = piece('town/lantern'); l.scale.setScalar(3.4); l.position.set(sx * 4.2, 0, 3.2); g.add(l); }
   REGION.colliders.push({ x: RX + lx - Math.sin(ry) * 3, z: RZ + lz - Math.cos(ry) * 3, r: 3.2 });
-  addDoor(lx, lz, ry, 1.2, room, { none: true });
+  addDoor(lx, lz, ry, 1.2, room, { none: true, labelY: 7.4 });
 }
 function lab(group, lx, lz) {
   const h = styledHouse(group, lx, lz, -Math.PI / 2, { w: 5, d: 3, floors: 2, roof: '#3d8a4a', seed: 5, banner: 'green', doorway: true, sign: ['Laboratoire', 'Prof. Hector Fougère'], signW: 11, signStyle: 'labo', neoWall: '#f2f4ee', neoShutter: '#3d8a4a' }, 'labo');
@@ -1253,6 +1300,7 @@ const TOWNS = [
   { id: 'Mont-Éclair', land: [-250, -362], portal: [-250, -356], blurb: 'La ville de l\'électricité · Arène Électrik' },
   { id: 'Castelmijot', land: [-338, 14], portal: [-338, 8], blurb: 'Le village gourmand · Arène Feu' },
   { id: 'Lacsérène', land: [196, 50], portal: [186, 54], blurb: 'Jardins, eau claire et dojo · Arène Combat' },
+  { id: 'Cimegivre', land: [24, 1832], portal: [24, 1840], blurb: 'La cité des glaces et des dragons · Arène Dragon / Glace' },
 ];
 export function villesVisitees() {
   const f = F() || {}, s = new Set(f.villes || []); s.add('Bourg-Pépère');
@@ -1291,18 +1339,56 @@ function teleTower(group, lx, lz) {
   const sg = fancySign(['Téléporteur', 'Voyages express · Téo'], 'marche', 6.4); sg.position.set(RX + lx + 4.4, y + 6.2, RZ + lz + 2.2); sg.rotation.y = Math.PI / 2 - 0.5; group.add(sg);
   REGION.colliders.push({ x: RX + lx, z: RZ + lz, r: 3.6 }); BUILD_SPOTS.push([lx, lz, 6]);
 }
+/** la Tour de Téléportation d'une ville : colonnes de marbre, dôme violet, tourelle lumineuse, cristal flottant ; Alakazam veille devant */
+const ALA_LINES = [
+  ['Alakazam te fixe de ses yeux perçants. Ses cuillères se mettent à briller…', '(Il a lu dans tes pensées : il sait déjà où tu veux aller. Mais il préfère que tu le dises, par politesse.)'],
+  ['Alakazam : « Kazam. » (Son QI est de 5000. Il a calculé ton trajet avant même que tu arrives.)'],
+  ['Alakazam lévite tranquillement en croisant les cuillères.', '(Il mémorise chaque ville que tu visites. Il n\'oublie jamais rien. Même pas les gens qui ne disent pas bonjour.)'],
+];
+function teleTowerTown(group, t) {
+  const [x, z] = t.portal, k = t.id === 'Galetville' ? 1.2 : 1, y = heightLocal(x, z);
+  const ry = Math.atan2(t.land[0] - x, t.land[1] - z);   // la façade regarde l'endroit où l'on arrive
+  const g = new THREE.Group(); g.position.set(RX + x, y, RZ + z); g.rotation.y = ry; g.scale.setScalar(k); group.add(g);
+  const marble = mat('#f1ecf7', { roughness: 0.45 }), stone = mat('#cfc6dd', { roughness: 0.7 }), purple = mat('#6a2fc0', { roughness: 0.4, metalness: 0.15 }), gold = mat('#e8c060', { roughness: 0.3, metalness: 0.7 });
+  const glowM = new THREE.MeshStandardMaterial({ color: '#e6d2ff', emissive: '#9a5aff', emissiveIntensity: 1.8 }); glowM.userData.noToon = true;
+  const C = (rt, rb, h, m, px, py, pz, seg = 16) => { const o = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), m); o.position.set(px, py, pz); o.castShadow = true; o.receiveShadow = true; g.add(o); return o; };
+  // le socle octogonal, à fleur du sol
+  C(4.6, 4.9, 0.3, stone, 0, 0.1, 0, 8).rotation.y = Math.PI / 8; C(4.1, 4.3, 0.16, marble, 0, 0.3, 0, 8).rotation.y = Math.PI / 8;
+  // six colonnes (la paire de devant laisse l'entrée libre)
+  for (let i = 0; i < 6; i++) {
+    const a = Math.PI / 6 + i * Math.PI / 3, cx = Math.sin(a) * 3.6, cz = Math.cos(a) * 3.6;
+    C(0.46, 0.5, 0.5, purple, cx, 0.55, cz, 8); C(0.26, 0.3, 5.6, marble, cx, 3.6, cz, 12); C(0.42, 0.3, 0.4, gold, cx, 6.5, cz, 8);
+    const w = g.localToWorld(new THREE.Vector3(cx, 0, cz)); REGION.colliders.push({ x: w.x, z: w.z, r: 0.5 * k });
+  }
+  // l'anneau, le dôme, la tourelle et sa flèche
+  const band = new THREE.Mesh(new THREE.TorusGeometry(3.6, 0.32, 10, 48).rotateX(Math.PI / 2), purple); band.position.y = 6.85; g.add(band);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(3.95, 0.14, 8, 48).rotateX(Math.PI / 2), gold); rim.position.y = 7.15; g.add(rim);
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(4.0, 32, 14, 0, TAU, 0, Math.PI / 2), purple); dome.scale.y = 0.72; dome.position.y = 7.1; dome.castShadow = true; g.add(dome);
+  for (let i = 0; i < 4; i++) { const rib = new THREE.Mesh(new THREE.TorusGeometry(4.02, 0.09, 6, 40, Math.PI), gold); rib.scale.y = 0.72; rib.position.y = 7.1; rib.rotation.y = i * Math.PI / 4; g.add(rib); }
+  C(1.25, 1.45, 2.4, marble, 0, 10.9, 0, 12); const win = C(1.3, 1.3, 0.9, glowM, 0, 11.0, 0, 12); win.castShadow = false;
+  C(1.6, 1.6, 0.25, gold, 0, 12.2, 0, 12);
+  const cone = new THREE.Mesh(new THREE.ConeGeometry(1.7, 2.6, 12), purple); cone.position.y = 13.6; g.add(cone); C(0.05, 0.08, 1.6, gold, 0, 15.6, 0, 6);
+  // le cristal qui flotte au-dessus de la tour
+  const top = new THREE.Mesh(new THREE.OctahedronGeometry(0.75, 0), glowM); top.scale.y = 1.6; top.position.y = 17.6; g.add(top);
+  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: '#b98aff', transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending })); halo.userData.noToon = true; halo.scale.setScalar(6); halo.position.y = 17.6; g.add(halo);
+  // l'enseigne, au-dessus de l'entrée
+  const sg = fancySign(['Tour de Téléportation', 'Alakazam · voyages express'], 'marche', 6); sg.position.set(0, 8.8, 4.25); g.add(sg);
+  // les marches de devant
+  for (let i = 0; i < 2; i++) { const st = new THREE.Mesh(new THREE.BoxGeometry(3.6 - i * 0.4, 0.14, 0.7), stone); st.position.set(0, 0.07 + i * 0.12, 4.9 - i * 0.5); st.receiveShadow = true; g.add(st); }
+  addOutlines(g, 0.04);
+  ADV.portals.push({ top, halo, k: x });
+  // Alakazam, en lévitation devant la tour
+  const a = g.localToWorld(new THREE.Vector3(3.3, 0, 5.4)), al = { x: a.x - RX, z: a.z - RZ };
+  staticMon(group, a.x, heightLocal(al.x, al.z), a.z, 65, 2.6, { mode: 'float' });
+  ADV.signs.push({ x: a.x, z: a.z, prompt: 'Parler à Alakazam (téléportation)', act: () => teleportMenu('Alakazam', ALA_LINES[Math.floor(Math.random() * ALA_LINES.length)]) });
+}
 function buildTeleport(group) {
   ADV.portals = [];
   teleTower(group, -93, -203);
   for (const t of TOWNS) {
     const [x, z] = t.portal, big = t.id === 'Galetville';
-    portalPad(group, x, z, big ? 1.25 : 1); BUILD_SPOTS.push([x, z, 4]);
-    if (!big) {
-      staticMon(group, RX + x + 3.4, heightLocal(x + 3.4, z), RZ + z, 63, 1.4);   // Abra garde le portail
-      ADV.signs.push({ x: RX + x + 3.4, z: RZ + z, prompt: 'Parler à Abra (téléportation)', act: () => teleportMenu('Abra', ['Abra… (Il dort à moitié, mais il peut t\'emmener dans n\'importe quelle ville que tu connais.)']) });
-      const s = fancySign(['Portail', 'Téléporteur de Téo'], 'marche', 3.6); s.position.set(RX + x - 3.4, heightLocal(x - 3.4, z) + 2.6, RZ + z); s.rotation.y = 0.6; group.add(s);
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 2.2, 8), mat('#3a2a1a')); post.position.set(RX + x - 3.4, heightLocal(x - 3.4, z) + 1.1, RZ + z); group.add(post);
-    }
+    portalPad(group, x, z, big ? 1.2 : 1); BUILD_SPOTS.push([x, z, 6]);
+    teleTowerTown(group, t);
   }
   const tz = TOWNS[1].portal;
   staticMon(group, RX + tz[0] - 2.4, heightLocal(tz[0] - 2.4, tz[1] - 3.6), RZ + tz[1] - 3.6, 64, 2.3);   // Kadabra, l'assistant de Téo
@@ -1623,6 +1709,8 @@ const NPC_DEFS = [
   { id: 'mij2', name: 'Papy Cassou', title: 'Ancien', look: C.vieux, at: [-340, 10, -0.6], villager: true, talk: n => chat(n, ['Merguez ? Je l\'ai connu tout petit. Il cuisinait déjà des cassoulets pour ses Pokémon.', 'Les dresseurs viennent de toute la région pour l\'affronter. Ils repartent souvent battus… mais toujours rassasiés !']) },
   { id: 'mij3', name: 'Léon', title: 'Gamin', look: C.gamin2, at: [-394, 14, 0.8], villager: true, talk: n => chat(n, ['Un jour, je serai Champion. Champion du monde du cassoulet !', 'Mon Goinfrex a mangé ma part du goûter. ET celle de ma sœur.']) },
   { id: 'mij4', name: 'Germaine', title: 'Épicière', look: C.vendeur, at: [-352, 21.5, 0], villager: true, talk: async n => { await talk(n, ['Balls, Potions, et haricots blancs du terroir ! Les haricots, c\'est pour Merguez, mais le reste est à vendre.']); X.openShop({ role: 'balls', name: 'Germaine', title: 'Épicerie du marché', icon: '🧺', line: 'Tout est frais, même les Hyper Balls !' }); } },
+  { id: 'rev5', name: 'Gérald', title: 'Revendeur', look: C.revendeur, at: [-344, 21.5, 0], talk: talkRevendeur },
+  { id: 'flic4', name: 'Dieter', title: 'Ex-sbire Pflicht', look: C.pflicht, at: [-316, 24, -0.6], talk: async n => { await talk(n, ['Psst ! Ich bin… euh, JE SUIS un ancien sbire. J\'ai quitté l\'uniforme. Enfin, presque : il est très confortable.', 'Maintenant je vends des Balls et des Potions. Tout est légal ! J\'ai même un ticket de caisse. Quelque part.']); X.openShop({ role: 'balls', name: 'Dieter', title: 'Ex-sbire · marchand ambulant', icon: '🟣', line: 'Prix d\'ami ! Enfin… prix normal.' }); } },
   { id: 'joelle4', name: 'Infirmière Iluna', look: C.joelle2, room: 'centre4', at: [0, -8.6, 0], talk: talkJoelle },
   { id: 'capa4', name: 'Mémoria', title: 'Maîtresse des Capacités', look: C.capa, room: 'centre4', at: [-5, -8.6, 0], talk: talkCapa },
   // ----- Arène de Castelmijot : la boucherie de Merguez -----
@@ -1869,10 +1957,10 @@ function giveItem(id, n = 1) { const p = P(); p.items[id] = (p.items[id] || 0) +
 function heal(where) { const p = P(); healAll(p); p.adv.heal = where; Sound.heal(); X.updateHUD(true); }
 const HEALS = { centre: ['centre', 'au Centre Pokémon de Galetville'], centre2: ['centre2', 'au Centre Pokémon de Port-Brume'], centre3: ['centre3', 'au Centre Pokémon du Mont-Éclair'], centre4: ['centre4', 'au Centre Pokémon de Castelmijot'], centre5: ['centre5', 'au Centre Pokémon de Lacsérène'], centre6: ['centre6', 'au Centre Pokémon de Cimegivre'], maison: ['maison_joueur', 'chez toi, à Bourg-Pépère'] };
 /* la ligne Express (gare.js) : on lui prête les outils d'aventure.js, puis on ajoute ses personnages */
-initGare({ RX, RZ, REGION, ADV, L, heightLocal, addFloor, solid, addDoor, pokeCenter, shop, styledHouse, kprop, signpost, mon, talk, chat, say, ask, closeDialog, fade, setRoom, P, F, face, walkW, talkJoelle, talkCapa, X: () => X });
+initGare({ RX, RZ, REGION, ADV, L, heightLocal, addFloor, solid, addDoor, pokeCenter, shop, styledHouse, kprop, signpost, mon, talk, chat, say, ask, closeDialog, fade, setRoom, P, F, face, walkW, talkJoelle, talkCapa, talkRevendeur, X: () => X });
 NPC_DEFS.push(...gareNpcs(C)); WALKERS.push(...gareWalkers());
 /* le Grand Nord (neige.js) */
-initNeige({ RX, RZ, REGION, ADV, L, heightLocal, addFloor, solid, addDoor, pokeCenter, shop, kprop, signpost, mon, talk, chat, say, ask, closeDialog, fade, setRoom, P, F, face, walkW, talkJoelle, talkCapa, X: () => X, C });
+initNeige({ RX, RZ, REGION, ADV, L, heightLocal, addFloor, solid, addDoor, pokeCenter, shop, kprop, signpost, mon, talk, chat, say, ask, closeDialog, fade, setRoom, P, F, face, walkW, talkJoelle, talkCapa, talkRevendeur, X: () => X, C });
 NPC_DEFS.push(...neigeNpcs(C)); WALKERS.push(...neigeWalkers());
 const healOf = () => HEALS[P().adv.heal] || HEALS.maison;
 export function healSpot() { const id = healOf()[0]; return id === 'maison_joueur' ? ROOMS.maison_joueur.toWorld(-1, 3) : ROOMS[id].toWorld(0, 1); }
@@ -2199,6 +2287,7 @@ export async function buildRegion(ctx) {
     }
     V.queue.length = 0; const c = performance.now(); buildCozyTrees(V.neoG); ADV.loadQ.push(['arbres', Math.round(performance.now() - c)]); setVillageStyle(V.style); }
   { const t0 = performance.now(); ADV.fences = buildFences(group); ADV.fencesMs = Math.round(performance.now() - t0); }
+  doorLabels(group);
   EXTRA_LANDS.push(REGION);
   await T('villages', 'Les personnages…');
   await preloadChars([...new Set([...Object.values(C).map(c => c.model), ...VILLAGERS.map(v => v.look.model), ...CROWD_MODELS, ...WALKERS.map(w => w.look.model)])]);
@@ -2316,10 +2405,11 @@ export function updateAdventure(dt, p) {
   for (const f of ADV.flames) f.scale.set(1 + Math.sin(G.time * 9 + f.position.z) * 0.12, 1 + Math.sin(G.time * 13 + f.position.x) * 0.18, 1);
   animateRooms(G.time); updateLife(dt, p); updateObjective(dt, p); updatePuzzles(dt, p); updateChampions(dt, p); updateMint(dt, p); updateIntroStage(dt); updateMons(dt, camera.position, p.island === REGION); gareUpdate(dt, p); neigeUpdate(dt, p);
   for (const r of ADV.rotors || []) r.rotation.z += dt * 1.3;
-  for (const o of ADV.portals || []) { o.rune.rotation.y += dt * 0.6; o.col.material.opacity = 0.1 + Math.sin(G.time * 2 + o.ph) * 0.05; o.crystals.forEach((c, i) => { const a = G.time * 0.9 + i * TAU / 3; c.position.set(Math.cos(a) * 2.2, 1.6 + Math.sin(G.time * 2 + i) * 0.35, Math.sin(a) * 2.2); c.rotation.y += dt * 2; }); }
+  for (const o of ADV.portals || []) { if (o.top) { o.top.rotation.y += dt * 1.2; o.top.position.y = 17.6 + Math.sin(G.time * 1.6 + o.k) * 0.4; o.halo.position.y = o.top.position.y; o.halo.material.opacity = 0.7 + Math.sin(G.time * 3 + o.k) * 0.2; continue; } o.rune.rotation.y += dt * 0.6; o.col.material.opacity = 0.1 + Math.sin(G.time * 2 + o.ph) * 0.05; o.crystals.forEach((c, i) => { const a = G.time * 0.9 + i * TAU / 3; c.position.set(Math.cos(a) * 2.2, 1.6 + Math.sin(G.time * 2 + i) * 0.35, Math.sin(a) * 2.2); c.rotation.y += dt * 2; }); }
   if (ADV.teleOrb) ADV.teleOrb.scale.setScalar(1 + Math.sin(G.time * 4) * 0.15);
   for (const b of ADV.blades || []) b.rotation.z += dt * 0.6;
   for (const f of ADV.gymFx || []) f(G.time);
+  if (ADV.doorHalos) { const k = 0.38 + 0.22 * Math.sin(G.time * 2.4); for (const m of ADV.doorHalos) m.opacity = k; }
   for (const da of ADV.doorAnims || []) {
     const near = p.island === REGION && (p.tpos.x - da.x) ** 2 + (p.tpos.z - da.z) ** 2 < 42;
     const k0 = da.k; da.k += ((near ? 1 : 0) - da.k) * Math.min(1, dt * 6);

@@ -10,12 +10,15 @@
    - Cimegivre, la ville de Drake, et son palais de glace (6e Arène)
    Branché sur aventure.js par initNeige(api).
    ===================================================================== */
-import { THREE, scene, camera, G, TAU, clamp, lerp, smooth, fbm, canvasTex, monTexture, glowTex, softTex, sparkTex, mulberry32 } from './core.js';
+import { THREE, scene, camera, renderer, G, TAU, clamp, lerp, smooth, fbm, canvasTex, monTexture, glowTex, softTex, sparkTex, mulberry32 } from './core.js';
 import { Sound } from './audio.js';
-import { healAll } from './combat-ui.js';
+import { healAll, startBattle } from './combat-ui.js';
+import { makeWild, captureDone } from './wild.js';
+import { DEX, MOVES } from './data/pokedex.js';
 import { fancySign } from './enseignes.js';
 import { EXTRA_LANDS } from './world.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { planFlight } from './vol-events.js';
 
 let A = null;   // outils d'aventure.js
 export function initNeige(api) { A = api; }
@@ -49,6 +52,8 @@ const NTERM = [-58, -26, 1196, 1230];                  // petite aérogare
 const NPARK = [-88, 1266];                             // l'avion s'arrête ici
 const R6 = [[-40, 1336], [-14, 1372], [30, 1400], [12, 1442], [-38, 1470], [-60, 1500], [-60, 1560], [-50, 1600], [-62, 1650], [-48, 1700], [-50, 1748]];
 const G1 = [8, 92, 1352, 1430];                        // prairie enneigée du sentier escarpé
+const LEG = { x: 140, z: 1392, r: 17 };                // le Sanctuaire Givrelune (un légendaire libéré y attend)
+const LEG_PATH = [[86, 1392], [104, 1384], [122, 1392]];   // le sentier qui y mène, depuis la prairie
 const COL = [-190, 74, 1600, 1722];                    // le Col des Rafales
 const SHADOW = [-190, -100, 1600, 1722];               // zone d'ombre au pied de la falaise
 const CITY = [-172, 72, 1744, 1932];                   // Cimegivre
@@ -64,7 +69,7 @@ const ROWS = [{ z: 1646, x0: -190, x1: 22 }, { z: 1690, x0: -128, x1: 74 }];
 
 const ROUTE_H = lz => 5 + 17 * smooth(1340, 1500, lz) + 2 * smooth(1500, 1600, lz) + 6 * smooth(1600, 1730, lz) + 4 * smooth(1724, 1764, lz);
 /** distance au domaine praticable du Grand Nord */
-function nordWD(lx, lz) { return Math.min(rectD(lx, lz, SA), lineD(lx, lz, R6) - 7, rectD(lx, lz, G1), rectD(lx, lz, COL), rectD(lx, lz, CITY)); }
+function nordWD(lx, lz) { return Math.min(rectD(lx, lz, SA), lineD(lx, lz, R6) - 7, rectD(lx, lz, G1), rectD(lx, lz, COL), rectD(lx, lz, CITY), lineD(lx, lz, LEG_PATH) - 3.4, Math.max(0, Math.hypot(lx - LEG.x, lz - LEG.z) - LEG.r)); }
 /** domaine praticable ajouté à la région (≤ 0 : on peut marcher) */
 export function neigeWD(lx, lz) { return lz > NORD_Z ? nordWD(lx, lz) : lx < 120 || lz > -150 ? 1e9 : rectD(lx, lz, AP); }
 /** l'aérodrome de Lacsérène est tout plat */
@@ -300,6 +305,7 @@ function buildAeroSud(group) {
   boxL(PARK[0] - 18.5, PARK[0] + 12.6, PARK[1] - 1.8, PARK[1] + 1.8);   // le fuselage
   A.signpost(group, 204, -190, ['Aérodrome de Lacsérène', 'Vols vers le Grand Nord'], 0);
   A.ADV.signs[A.ADV.signs.length - 1].lines = ['{b}Aérodrome de Lacsérène{/b} — compagnie LumiAir.', 'Vol LA6 vers le {b}Grand Nord{/b} (6e Arène). Présentez-vous au pilote, sur le tarmac.'];
+  vieAeroport(g);
 }
 
 /* =====================================================================
@@ -340,6 +346,7 @@ function buildForestN(g) {
     const x = lx + (R() - 0.5) * 6, z = lz + (R() - 0.5) * 6, d = nordWD(x, z), h = neigeH(x, z);
     if (d < 3 || h < 2 || h > 78 || rectD(x, z, APPROACH) < 12 || rectD(x, z, SA) < 10) continue;
     if (Math.abs(z - RAV.z) < RAV.hw + 6) continue;
+    if (lineD(x, z, LEG_PATH) < 11 || Math.hypot(x - LEG.x, z - LEG.z) < LEG.r + 9) continue;   // sentier et sanctuaire dégagés
     const dens = d < 14 ? 0.55 : d < 40 ? 0.25 : 0.06; if (R() > dens) continue;
     tree(x, z, 0.9 + R() * 0.8, d < 6);
   }
@@ -384,7 +391,8 @@ function lantern(g, x, z) { const y = neigeH(x, z); cyl(g, 0.12, 0.16, 4.6, M('#
 
 function buildNord(group) {
   const T = texs(), g = new THREE.Group(); g.position.set(A.RX, 0, A.RZ); g.userData.noCull = true; group.add(g); NS.north = g;
-  buildTerrainN(g); buildForestN(g);
+  buildTerrainN(g); buildForestN(g); buildSanctuaire(g);
+  NS.cityDeco = () => embellirCimegivre(g);
   // ---------- l'aérodrome du Grand Nord ----------
   { const t = T.rwyN.clone(); t.needsUpdate = true;
     const rw = new THREE.Mesh(new THREE.PlaneGeometry(RWN.hw * 2, RWN.z1 - RWN.z0).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: t, roughness: 0.75 })); rw.position.set(RWN.x, 5.04, (RWN.z0 + RWN.z1) / 2); rw.receiveShadow = true; g.add(rw);
@@ -524,7 +532,7 @@ function buildCity(group, g) {
       colL(x + s * 12, z - d / 2 - 4.5, 1.9); }
     const sg = fancySign(['ARÈNE DE CIMEGIVRE', 'Champion : Drake · Dragon / Glace'], 'arene_eau', 13); sg.position.set(0, 17.6, -d / 2 + 1.6); sg.rotation.y = Math.PI; pg.add(sg);
     A.solid(x, z, w + 2, d + 2);
-    A.addDoor(x, z, Math.PI, d / 2 + 1.0, 'arene6', { none: true });
+    A.addDoor(x, z, Math.PI, d / 2 + 1.0, 'arene6', { none: true, labelY: 9, labelDist: -1.9 });
   }
 }
 
@@ -593,6 +601,8 @@ export function neigeNpcs(C) {
     { id: 'joelle6', name: 'Infirmière Sigrid', look: C.joelle2, room: 'centre6', at: [0, -8.6, 0], talk: A.talkJoelle },
     { id: 'capa6', name: 'Mémoria', title: 'Maîtresse des Capacités', look: C.capa, room: 'centre6', at: [-5, -8.6, 0], talk: A.talkCapa },
     { id: 'vendeur6', name: 'Olav', title: 'Vendeur', look: C.vendeur, room: 'boutique6', at: [5.6, -7.4, 0], talk: async n => { await A.talk(n, ['Bienvenue à la Boutique de Cimegivre ! Nos Hyper Balls sont conservées au frais. Littéralement.']); A.X().openShop({ role: 'balls', only: 'balls', name: 'Olav', title: 'Vendeur de Cimegivre', icon: '🛒', line: 'Une bonne Ball, ça ne gèle jamais.' }); } },
+    { id: 'rev7', name: 'Gontran', title: 'Revendeur', look: { model: 'man', colors: { Shirt: '#c9a04a', Pants: '#3a2a1a', Hair: '#e8e8e8' } }, at: [14, 1834, -0.6], talk: n => A.talkRevendeur(n) },
+    { id: 'flic6', name: 'Hans-Peter', title: 'Ex-sbire Flichte', look: { model: 'worker', colors: { Worker_Vest: '#6b2fa0', Worker_Yellow: '#b6ff3a', Worker_Orange: '#ff7a1a' } }, at: [-64, 1806, 0.6], talk: async n => { await A.talk(n, ["Brrr… Ich friere ! Je gèle ! La Team Flichte m'a envoyé surveiller le Grand Nord, puis plus personne ne m'a appelé.","Alors j'ai ouvert un petit commerce. Balls, Potions, Anti-Gel… Tout ce qu'il faut pour survivre ici. Et pour attraper un dragon, qui sait ?"]); A.X().openShop({ role: 'balls', name: 'Hans-Peter', title: 'Ex-sbire Flichte · marchand ambulant', icon: '🟣', line: "Ici, même mes Hyper Balls ont des moufles." }); } },
     { id: 'soin6', name: 'Freja', title: 'Pharmacienne', look: C.vendeuse, room: 'boutique6', at: [10.4, -7.4, 0], talk: async n => { await A.talk(n, ['Rayon soins de Cimegivre ! Après la Route 6, tout le monde a besoin d\'un Anti-Gel… et d\'un bon chocolat.']); A.X().openShop({ role: 'balls', only: 'heal', name: 'Freja', title: 'Pharmacienne · rayon soins', icon: '🧪', line: 'Une Potion, et ça repart !' }); } },
     // ---------- l'Arène de Drake ----------
     { id: 'guide6', name: 'Guide de l\'Arène', look: C.guide, room: 'arene6', at: [14, 31, -0.9], talk: n => A.talk(n, f().badge6 ? ['Le Badge Givredragon ! Tu as gardé la tête froide. Moi, j\'ai juste froid.'] : ['Bienvenue dans le palais de glace ! Attention : le sol est une vraie patinoire. Lâche les touches pour freiner, et contourne les blocs.', 'Drake utilise des Pokémon {b}Dragon{/b} et {b}Glace{/b}. Contre ses Dragons : la {b}Glace{/b} et la {b}Fée{/b}. Contre ses Pokémon Glace : le {b}Combat{/b}, la {b}Roche{/b}, l\'{b}Acier{/b} et le {b}Feu{/b}.', 'Et méfie-toi de son Dracolosse. Il paraît qu\'il a déjà fait fondre un glacier en éternuant.']) },
@@ -617,6 +627,8 @@ export function neigeNpcs(C) {
 }
 export const neigeWalkers = () => [
   { id: 'w11', name: 'Promeneur emmitouflé', look: { model: 'man', colors: { Shirt: '#2a4a6a', Pants: '#3a2a1a', Hair: '#c9c9c9' } }, path: [[-72, 1800], [-28, 1800], [-28, 1846], [-72, 1846]], speed: 2.8, lines: ['Il fait −12 °C. C\'est presque le printemps, ici.', 'Mon Cochignon adore les promenades. Moi, j\'adore mon écharpe.'] },
+  { id: 'w13', name: 'Touriste', look: { model: 'woman1', colors: { White: '#ff8ab5', Orange: '#ffd23a', Hair_Blond: '#6b3a1a' } }, path: [[194, -200], [230, -200], [230, -204], [194, -204]], speed: 2.4, lines: ['Ma première fois en avion ! J’ai pris trois Poké Balls, un pull, et des bonbons pour les oreilles.'] },
+  { id: 'w14', name: 'Hôtesse de l’air', look: { model: 'woman1', colors: { White: '#2a75bb', Orange: '#ffd23a', Hair_Blond: '#2b1d14' } }, path: [[236, -226], [236, -206], [242, -206], [242, -226]], speed: 2.2, lines: ['Bienvenue chez LumiAir ! Pendant le vol, regardez bien par le hublot : on croise souvent des Pokémon volants… et parfois bien plus rare !'] },
   { id: 'w12', name: 'Voyageuse', look: { model: 'woman2', colors: {} }, path: [[200, -204], [212, -204], [212, -196], [196, -196]], speed: 2.6, lines: ['J\'attends mon vol pour le Grand Nord. J\'ai mis trois pulls. Je ne peux plus baisser les bras.'] },
 ];
 
@@ -645,7 +657,7 @@ export function neigePatches() {
    CONSTRUCTION, SYNCHRONISATION
    ===================================================================== */
 export function buildNeige(group) {
-  buildAeroSud(group); buildNord(group);
+  buildAeroSud(group); buildNord(group); if (NS.cityDeco) NS.cityDeco();
   neigeSync(flagsNow());
 }
 function flagsNow() { const p = A.X() && A.X().cur && A.X().cur(); return (p && p.adv && p.adv.flags) || {}; }
@@ -662,7 +674,7 @@ export function neigeUpdate(dt, p) {
   const t = G.time, ADV = A.ADV, outside = p.island === A.REGION, lx = p.tpos.x - A.RX, lz = p.tpos.z - A.RZ;
   for (let i = NS.anims.length - 1; i >= 0; i--) if (NS.anims[i](dt)) NS.anims.splice(i, 1);
   for (const fn of NS.fx) fn(dt, t);
-  NS.syncT = (NS.syncT || 0) - dt; if (NS.syncT <= 0) { NS.syncT = 0.5; neigeSync(A.F()); }
+  NS.syncT = (NS.syncT || 0) - dt; if (NS.syncT <= 0) { NS.syncT = 0.5; neigeSync(A.F()); legSync(lx, lz); }
   // le Grand Nord n'est dessiné que quand la caméra s'en approche
   const camLz = camera.position.z - A.RZ, camLx = camera.position.x - A.RX;
   if (NS.north) NS.north.visible = NS.cine ? NS.cine.north : camLz > 560 && camLx > -900 && camLx < 800;
@@ -702,6 +714,9 @@ export function neigeUpdate(dt, p) {
   if (F.badge5 && !F.dispute && Math.hypot(lx - DSP[0], lz - DSP[1]) < 15) { dispute(); return; }
   if (inN) {
     if (!F.route6Vue && lz > 1338) { F.route6Vue = true; narrate('La route vers la ville de Drake est longue et semée d\'embûches : glace glissante, neige épaisse et hautes herbes enneigées où se cachent de nombreux Pokémon sauvages.'); return; }
+    if (!F.r6legVu && NS.leg && NS.leg.here && Math.hypot(lx - LEG.x, lz - LEG.z) < 130) { F.r6legVu = true; narrate('Une immense colonne de lumière bleutée s\'élève à l\'est de la prairie enneigée… Une présence puissante semble vous y attendre. Un petit sentier y mène, entre les rochers.'); return; }
+    if (NS.leg && NS.leg.here && !NS.leg.hint && Math.hypot(lx - LEG.x, lz - LEG.z) < 24) { NS.leg.hint = true; A.X().toast(`✨ ${LEG_INFO[NS.leg.dex].name} est là, sur l'autel de glace ! Approche-toi et appuie sur E.`, 4200); }
+    if (NS.leg && Math.hypot(lx - LEG.x, lz - LEG.z) > 60) NS.leg.hint = false;
     if (!F.glaceVue && neigeSurface(lx, lz) && SF.ice) { F.glaceVue = true; A.X().toast('🧊 Plaque de glace : ça glisse ! Lâche les touches pour ralentir.', 3200); }
     if (!F.colVue && rectD(lx, lz, COL) <= 0) { F.colVue = true; A.X().toast('🏔️ Col des Rafales : blocs de glace, congères… et un vent à décorner les Cornèbre.', 3600); }
     if (!F.ombreVue && shade) { F.ombreVue = true; A.X().toast('🌑 Zone d\'ombre : la falaise cache le soleil et la neige tourbillonne. On n\'y voit presque rien !', 3600); }
@@ -793,8 +808,10 @@ let STG = null;
 function buildFlight() {
   if (STG) return STG;
   const root = new THREE.Group(); root.position.set(FS.x, 0, FS.z); root.visible = false; scene.add(root);
+  root.userData.farLim = 1e7;   // jamais masquée au loin : sa sphère englobante (des km) passait pour celle d'un personnage, et tout disparaissait à mi-vol
   const R = mulberry32(2026), S = { root };
   // îles tempérées et côte verdoyante (début du vol)
+  const forestN = M('#2f5a46', { flatShading: true });
   const green = M('#6fa856', { flatShading: true }), green2 = M('#5d9548', { flatShading: true }), sand = M('#e8d7a0', { flatShading: true }), forest = M('#3f6f3a', { flatShading: true });
   for (let i = 0; i < 30; i++) { const x = -300 + R() * 1800, z = (R() < 0.5 ? -1 : 1) * (160 + R() * 900), r = 40 + R() * 150, h = 16 + R() * 70;
     const c = new THREE.Mesh(new THREE.ConeGeometry(r, h, 10, 2), R() < 0.5 ? green : green2); c.position.set(x, h / 2 - 2, z); c.rotation.y = R() * 3; root.add(c);
@@ -809,18 +826,43 @@ function buildFlight() {
   { const t = texs().floe.clone(); t.needsUpdate = true; t.repeat.set(7, 8);
     const ice = new THREE.Mesh(new THREE.PlaneGeometry(2800, 3400).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: t, roughness: 0.6 })); ice.position.set(3600, 0.6, 0); root.add(ice);
     const bergM = M('#eef6fa', { flatShading: true, roughness: 0.4 });
+    const floeM = M('#e9f3f8', { flatShading: true, roughness: 0.5 });
+    for (let i = 0; i < 70; i++) { const rr = 18 + R() * 70, geo = new THREE.CircleGeometry(rr, 9); const p = geo.attributes.position; for (let j = 1; j < p.count; j++) { const f = 0.7 + R() * 0.5; p.setX(j, p.getX(j) * f); p.setY(j, p.getY(j) * f); }
+      geo.rotateX(-Math.PI / 2); const fl = new THREE.Mesh(geo, floeM); fl.position.set(2200 - R() * 260 * R(), 0.7, (R() - 0.5) * 3300); root.add(fl); }
     for (let i = 0; i < 40; i++) { const b = new THREE.Mesh(new THREE.DodecahedronGeometry(1, 0), bergM); const s = 10 + R() * 40; b.scale.set(s * (1 + R()), s * (0.4 + R() * 0.6), s); b.position.set(2300 + R() * 2000, 0, (R() - 0.5) * 2400); b.rotation.y = R() * 3; root.add(b); } }
   // les premiers sommets enneigés (roche en bas, neige en haut)
-  const mountain = (x, z, r, h) => { const geo = new THREE.ConeGeometry(r, h, 9, 5), pos = geo.attributes.position, col = new Float32Array(pos.count * 3), cR = new THREE.Color('#66707c'), cS = new THREE.Color('#f4f8fb'), c = new THREE.Color();
-    for (let i = 0; i < pos.count; i++) { const y = pos.getY(i) / h + 0.5; pos.setX(i, pos.getX(i) * (1 + (R() - 0.5) * 0.25 * (1 - y))); pos.setZ(i, pos.getZ(i) * (1 + (R() - 0.5) * 0.25 * (1 - y))); c.copy(cR).lerp(cS, smooth(0.3, 0.55, y + (R() - 0.5) * 0.12)); col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; }
-    geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); geo.computeVertexNormals();
-    const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.85 })); m.position.set(x, h / 2 - 6, z); m.rotation.y = R() * 3; root.add(m); };
-  for (let i = 0; i < 30; i++) mountain(2500 + R() * 2200, (R() < 0.5 ? -1 : 1) * (320 + R() * 1100), 150 + R() * 220, 220 + R() * 320);
+  // massifs à plusieurs pics : arêtes et ravines (bruit), roche sombre striée, neige au-dessus d'une ligne irrégulière, glaciers bleutés
+  const cR = new THREE.Color('#4d5866'), cR2 = new THREE.Color('#353d48'), cS = new THREE.Color('#f6fafd'), cI = new THREE.Color('#bfe2f5'), cc = new THREE.Color();
+  const montM = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.82 });
+  const mountain = (x, z, r, h) => {
+    const sd = R() * 100, parts = [];
+    const peaks = [[0, 0, 1, 1], [(R() - 0.5) * r * 0.9, (R() - 0.5) * r * 0.9, 0.55 + R() * 0.25, 0.55 + R() * 0.25], [(R() - 0.5) * r * 1.1, (R() - 0.5) * r * 1.1, 0.4 + R() * 0.2, 0.4 + R() * 0.2]];
+    for (const [ox, oz, sr, sh] of peaks) {
+      const rr = r * sr, hh = h * sh, geo = new THREE.ConeGeometry(rr, hh, 18, 9), pos = geo.attributes.position, col = new Float32Array(pos.count * 3);
+      for (let i = 0; i < pos.count; i++) {
+        const px = pos.getX(i), py = pos.getY(i), pz = pos.getZ(i), yn = py / hh + 0.5, a = Math.atan2(pz, px);
+        // arêtes : bruit selon l'angle (identique pour les sommets confondus), plus fort en bas
+        const ridge = fbm(Math.cos(a) * 2.2 + sd, Math.sin(a) * 2.2 + yn * 1.5, 3), k = 1 + ridge * 0.45 * (1 - yn * 0.7);
+        pos.setX(i, px * k); pos.setZ(i, pz * k); pos.setY(i, py + fbm(px * 0.02 + sd, pz * 0.02, 2) * hh * 0.06 * Math.sin(yn * Math.PI));
+        const line = 0.5 + fbm(a * 1.7 + sd, 3.1, 3) * 0.16 - ridge * 0.1, strata = 0.5 + 0.5 * Math.sin(yn * 38 + ridge * 6);
+        cc.copy(cR).lerp(cR2, strata * 0.6);
+        if (yn > line - 0.05 && ridge < -0.15) cc.lerp(cI, 0.75);                  // un glacier dans les ravines
+        cc.lerp(cS, smooth(line - 0.03, line + 0.04, yn));
+        col[i * 3] = cc.r; col[i * 3 + 1] = cc.g; col[i * 3 + 2] = cc.b;
+      }
+      geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); geo.rotateY(R() * 3); geo.translate(ox, hh / 2 - 6, oz); parts.push(geo);
+    }
+    const m = new THREE.Mesh(mergeGeometries(parts), montM); m.position.set(x, 0, z); root.add(m);
+    // quelques sapins sur les pentes basses
+    for (let k = 0; k < 7; k++) { const a = R() * TAU, d = r * (0.85 + R() * 0.25); const t = new THREE.Mesh(new THREE.ConeGeometry(6, 18, 6), forestN); t.position.set(x + Math.cos(a) * d, 4, z + Math.sin(a) * d); root.add(t); }
+  };
+  const clearOf = (x, z, r) => x > 3950 || Math.abs(z - 70 * Math.sin(x / 3700 * TAU * 0.75)) > r * 1.6 + 130;   // jamais sur la trajectoire ni sur la caméra
+  for (let i = 0; i < 30; i++) { let x, z, r, n = 0; do { x = 2500 + R() * 2200; z = (R() < 0.5 ? -1 : 1) * (320 + R() * 1100); r = 150 + R() * 220; } while (!clearOf(x, z, r) && ++n < 40); if (clearOf(x, z, r)) mountain(x, z, r, 220 + R() * 320); }
   for (let i = 0; i < 10; i++) mountain(4400 + R() * 600, (R() - 0.5) * 1400, 140 + R() * 120, 120 + R() * 90);
   // côtes enneigées
   const snowL = M('#f2f7fa', { flatShading: true });
   for (let i = 0; i < 14; i++) { const x = 2700 + i * 120, r = 120 + R() * 120, h = 25 + R() * 40; for (const s of [-1, 1]) { const c = new THREE.Mesh(new THREE.ConeGeometry(r, h, 10, 2), snowL); c.position.set(x + R() * 60, h / 2 - 6, s * (240 + R() * 260)); root.add(c); } }
-  S.plane = makePlane(1); root.add(S.plane);
+  S.plane = makePlane(1); root.add(S.plane); if (S.plane.userData.stairs) S.plane.userData.stairs.visible = false;
   STG = S; return S;
 }
 /** fait tourner une scène image par image ; frame(t, dt) renvoie true quand c'est fini */
@@ -840,6 +882,8 @@ export async function vol() {
   if (inBattle() || ADV.lock) return;
   ADV.lock = true;
   const tr = p.trainer;
+  // ce qui se passera autour de l'avion (tiré au hasard ; les images se chargent pendant le décollage)
+  try { NS.fly = planFlight(buildFlight(), (txt, ms) => X.toast(txt, ms)); } catch (e) { NS.fly = null; console.warn(e); }
   try {
     Sound.sfx && Sound.sfx('latch', 0.6);
     await A.fade(true); await wait(250);
@@ -865,10 +909,11 @@ export async function vol() {
       return t > 10.5;
     });
     await fadeIn;
+    await tourLumibrise(pl);
     await A.fade(true); await wait(200);
-    pl.position.copy(home); pl.rotation.set(0, 0, 0); pl.userData.stairs.visible = true;
+    pl.rotation.order = 'XYZ'; pl.position.copy(home); pl.rotation.set(0, 0, 0); pl.userData.stairs.visible = true;
     // ---------- 2) le vol : mer de nuages, mer blanche, sommets enneigés ----------
-    const S = buildFlight(); S.root.visible = true; const pf = S.plane, R0 = S.root.position, DUR = 34;
+    const S = buildFlight(); S.root.visible = true; const pf = S.plane, R0 = S.root.position, DUR = 25, K0 = 0.33;
     NS.cine = { north: false, cold: 0, fog: 0, snow: false, snapCold: true }; ADV.fogD = 0.00022;
     ADV.cine = { snap: true, first: true, pos: V3(), look: V3() };
     const path = k => { const x = k * 3700, y = 150 + 270 * smooth(0, 0.3, k) - 200 * smooth(0.72, 1, k), z = 70 * Math.sin(k * TAU * 0.75); return [x, y, z]; };
@@ -876,7 +921,7 @@ export async function vol() {
       (P, k) => [_ca.copy(P).add(V3(-36, 7, -16)), _la.copy(P).add(V3(22, 1, 0))],                      // derrière, à gauche : on quitte les îles
       (P, k) => [_ca.copy(P).add(V3(4, 1.5, -40)), _la.copy(P).add(V3(2, 0, 0))],                        // de côté : l'avion et la côte verte
       (P, k) => [_ca.copy(P).add(V3(-70, 30, 26)), _la.copy(P).add(V3(40, -14, 0))],                     // au-dessus de la mer de nuages
-      (P, k) => [_ca.copy(P).add(V3(-2.5, 3.3, 2.3)), _la.copy(P).add(V3(5, 2.2, 10))],                  // par le hublot : l'aile et l'hélice
+      (P, k) => [_ca.copy(P).add(V3(-3.5, 3.8, 4.6)), _la.copy(P).add(V3(6, 1.6, 12))],                  // par le hublot : l'aile et l'hélice
       (P, k) => [_ca.copy(P).add(V3(14, 5, 48)), _la.copy(P).add(V3(0, -30, -260))],                     // de côté : les sommets enneigés derrière l'avion
       (P, k) => [_ca.copy(P).add(V3(-86, 36, 12)), _la.copy(P).add(V3(220, -50, 0))],                    // derrière, en hauteur : le Grand Nord droit devant
     ];
@@ -885,7 +930,7 @@ export async function vol() {
     const said2 = new Set(), voice2 = (k, at, txt) => { if (k > at && !said2.has(at)) { said2.add(at); X.toast(txt, 4200); } };
     const fadeIn2 = (async () => { await wait(150); await A.fade(false); })();
     await runRide((t, dt) => {
-      const k = Math.min(1, t / DUR), [x, y, z] = path(k), [x2, y2, z2] = path(Math.min(1, k + 0.002));
+      const k = Math.min(1, K0 + (1 - K0) * t / DUR), [x, y, z] = path(k), [x2, y2, z2] = path(Math.min(1, k + 0.002));
       const yaw = -Math.atan2(z2 - z, x2 - x), pitch = Math.atan2(y2 - y, Math.hypot(x2 - x, z2 - z)), roll = -Math.cos(k * TAU * 0.75) * 0.22;
       pf.position.set(x, y, z); pf.rotation.set(roll, yaw, pitch);
       spinProps(pf, dt, 60); engineVol(0.1, 1.45);
@@ -897,7 +942,8 @@ export async function vol() {
       let i = 0; while (k >= cuts[i + 1]) i++;
       const [ea, la] = shots[i](_pp, k), b = Math.min(shots.length - 1, i + 1), w = smooth(cuts[i + 1] - 0.03, cuts[i + 1], k);
       if (w > 0 && b !== i) { _cb.copy(ea); _lb.copy(la); const [eb, lb] = shots[b](_pp, k); _cb.lerp(eb, w); _lb.lerp(lb, w); camTo(_cb, _lb, dt, 6); } else camTo(ea, la, dt, 6);
-      voice2(k, 0.05, '🎙️ « Nous survolons les îles de Lumibrise. Altitude de croisière dans quelques minutes. »');
+      // les Pokémon volants et les surprises du trajet
+      if (NS.fly) NS.fly(k, t, dt, pf.position, i);
       voice2(k, 0.34, '🎙️ « Au-dessus de la mer de nuages : profitez de la vue, le soleil brille toujours ici. »');
       voice2(k, 0.6, '🎙️ « Sous nos ailes, la mer blanche : la banquise du Grand Nord. La température extérieure est de −31 °C. »');
       voice2(k, 0.7, '🎙️ « Sur votre gauche, les premiers sommets enneigés du Grand Nord. »');
@@ -946,10 +992,90 @@ export async function vol() {
   } finally {
     A.closeDialog(); ADV.lock = false; ADV.ride = null; ADV.cine = null; ADV.rideZone = null; ADV.music = null; ADV.amb = null; ADV.fogD = null; NS.cine = null;
     if (STG) STG.root.visible = false; tr.group.visible = true; engineVol(0);
-    if (NS.planeS) { NS.planeS.position.set(PARK[0], AP_Y + 0.05, PARK[1]); NS.planeS.rotation.set(0, 0, 0); NS.planeS.userData.stairs.visible = true; }
+    if (NS.planeS) { NS.planeS.rotation.order = 'XYZ'; NS.planeS.position.set(PARK[0], AP_Y + 0.05, PARK[1]); NS.planeS.rotation.set(0, 0, 0); NS.planeS.userData.stairs.visible = true; }
     if (NS.planeN) { NS.planeN.position.set(NPARK[0], 5.05, NPARK[1]); NS.planeN.rotation.set(0, -Math.PI / 2, 0); NS.planeN.userData.stairs.visible = true; }
   }
 }
+/* =====================================================================
+   LE TOUR PANORAMIQUE : après le décollage, l'avion survole les vraies
+   villes de Lumibrise (Port-Brume, Mont-Éclair, Castelmijot, Bourg-Pépère,
+   Lacsérène), puis monte vers les nuages, cap au nord.
+   ===================================================================== */
+const TOUR_SPOTS = [
+  [112, -652, 180, '🎙️ « En contrebas : Port-Brume, son port, sa plage… et l\'Arène Eau ! »'],
+  [-82, -190, 150, '🎙️ « Au centre de l\'île, Galetville, la ville au cœur de pierre. »'],
+  [-250, -362, 190, '🎙️ « Voici Mont-Éclair et son téléphérique : la ville de l\'électricité ! »'],
+  [-338, 14, 180, '🎙️ « Sous nos ailes, Castelmijot, le village gourmand. Ça sent la crêpe jusqu\'ici ! »'],
+  [28, 163, 170, '🎙️ « Et voici Bourg-Pépère… la ville natale de notre jeune dresseur à bord ! »'],
+  [196, 50, 150, '🎙️ « Un dernier regard sur Lacsérène, ses jardins et son dojo… Cap au nord ! »'],
+];
+const _tq = new THREE.Vector3(), _tp = new THREE.Vector3(), _tg = new THREE.Vector3(), _fw = new THREE.Vector3(), _sd = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
+async function tourLumibrise(pl) {
+  const X = A.X(), ADV = A.ADV, p = A.P();
+  const P0 = pl.position.clone();
+  const pts = [[P0.x, P0.y, P0.z], [400, 80, -330], [450, 115, -520], [310, 125, -700], [112, 130, -700], [-90, 140, -575], [-250, 150, -400], [-335, 150, -180], [-338, 140, 14], [-170, 140, 150], [28, 135, 175], [175, 140, 95], [300, 165, 240], [290, 230, 600], [210, 300, 900]];
+  const curve = new THREE.CatmullRomCurve3(pts.map(([x, y, z]) => new THREE.Vector3(x, y, z)), false, 'centripetal'), L = curve.getLength();
+  ADV.fogD = 0.0005; NS.cine = { north: false, cold: 0, fog: 0, snow: false, snapCold: true };
+  pl.rotation.order = 'YZX';   // roulis autour de l'axe de l'avion (virages inclinés)
+  // deux vols de Pokémon oiseaux croisés en route
+  const mats = [278, 333].map(d => new THREE.SpriteMaterial({ map: monTexture(d, false), transparent: true, alphaTest: 0.08 }));
+  const birds = []; for (let j = 0; j < 7; j++) { const sp = new THREE.Sprite(mats[0]); sp.userData.noToon = true; sp.visible = false; sp.scale.setScalar(3.4); scene.add(sp); birds.push({ sp, fo: 0, so: (j % 2 ? 1 : -1) * (11 + j * 2.6), uo: 3 + (j * 1.9) % 7, ph: j * 1.3 }); }
+  const flocks = [[0.18, 0.34, 0], [0.56, 0.72, 1]];
+  const said = new Set(), seen = new Set();
+  let nowT = 0, lastT = -9;
+  const say = (key, txt) => { if (said.has(key) || nowT - lastT < 4.6) return false; said.add(key); lastT = nowT; X.toast(txt, 4200); return true; };
+  // plans de caméra, dans le repère de l'avion (devant f, côté s, haut)
+  const shot = (n, P, f, sd) => {
+    const e = _ca.copy(P), l = _la.copy(P);
+    if (n === 0) { e.addScaledVector(f, -40).addScaledVector(_up, 12).addScaledVector(sd, 10); l.addScaledVector(f, 30).addScaledVector(_up, -8); }
+    else if (n === 1) { e.addScaledVector(f, -55).addScaledVector(_up, 48).addScaledVector(sd, -20); l.addScaledVector(f, 70).addScaledVector(_up, -95); }
+    else if (n === 2) { e.addScaledVector(sd, 34).addScaledVector(_up, 4).addScaledVector(f, -8); l.addScaledVector(sd, -10).addScaledVector(_up, -40).addScaledVector(f, 25); }
+    else if (n === 3) { e.addScaledVector(f, -3.5).addScaledVector(_up, 3.8).addScaledVector(sd, 4.6); l.addScaledVector(f, 6).addScaledVector(_up, -4).addScaledVector(sd, 10); }
+    else { e.addScaledVector(f, -46).addScaledVector(_up, 16).addScaledVector(sd, -12); l.addScaledVector(f, 40).addScaledVector(_up, 4); }
+    return [e, l];
+  };
+  const seq = [0, 1, 2, 3, 1, 4], cuts = [0, 0.13, 0.33, 0.5, 0.66, 0.84, 1.01];
+  let dist = 0, alt = P0.y, roll = 0, yawP = null;
+  try {
+    await runRide((t, dt) => {
+      nowT = t; const v = lerp(38, 104, smooth(0, 4, t)); dist += v * dt; const u = Math.min(1, dist / L);
+      curve.getPointAt(u, _tp); curve.getTangentAt(u, _tg);
+      // jamais sous le relief : on regarde un peu devant
+      let hm = -1e9; for (const a of [0, 0.012, 0.025, 0.04]) { curve.getPointAt(Math.min(1, u + a), _tq); hm = Math.max(hm, H(_tq.x, _tq.z)); }
+      const want = Math.max(_tp.y, hm + 55); alt += (want - alt) * (1 - Math.exp(-dt * 1.6));
+      const yaw = -Math.atan2(_tg.z, _tg.x), pitch = clamp(Math.atan2(_tg.y, Math.hypot(_tg.x, _tg.z)) * 0.7 + (want - alt) * 0.004, -0.15, 0.3);
+      if (yawP == null) yawP = yaw; let dy = yaw - yawP; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); yawP = yaw;
+      roll += (clamp(-dy / Math.max(dt, 1e-3) * 0.6, -0.42, 0.42) - roll) * (1 - Math.exp(-dt * 2.5));
+      pl.position.set(_tp.x, alt, _tp.z); pl.rotation.set(roll, yaw, pitch);
+      spinProps(pl, dt, 60); engineVol(0.12, 1.4);
+      _pp.set(A.RX + _tp.x, alt, A.RZ + _tp.z); p.tpos.copy(_pp);
+      _fw.set(_tg.x, 0, _tg.z).normalize(); _sd.set(-_fw.z, 0, _fw.x);
+      // caméra (fondus enchaînés entre deux plans)
+      let i = 0; while (u >= cuts[i + 1]) i++;
+      const [ea, la] = shot(seq[i], _pp, _fw, _sd), w = smooth(cuts[i + 1] - 0.03, cuts[i + 1], u);
+      if (w > 0 && i + 1 < seq.length) { _cb.copy(ea); _lb.copy(la); const [eb, lb] = shot(seq[i + 1], _pp, _fw, _sd); _cb.lerp(eb, w); _lb.lerp(lb, w); camTo(_cb, _lb, dt, 5); } else camTo(ea, la, dt, 5);
+      // les oiseaux
+      for (const [a, b, m] of flocks) {
+        const on = u > a && u < b;
+        birds.forEach((q, j) => {
+          if (on && !q.sp.visible) { q.sp.visible = true; q.sp.material = mats[m]; q.fo = 70 + j * 7; }
+          if (!on && q.sp.visible && q.m === m) q.sp.visible = false;
+          if (on) { q.m = m; q.fo -= 16 * dt; q.sp.position.copy(_pp).addScaledVector(_fw, q.fo).addScaledVector(_sd, q.so).addScaledVector(_up, q.uo + Math.sin(t * 7 + q.ph) * 0.7); }
+        });
+      }
+      // la voix du capitaine
+      if (t > 0.6) say('tour', '🎙️ « Pour ce vol inaugural, le Capitaine Aldo vous offre un tour panoramique de Lumibrise ! Regardez bien par les hublots. »');
+      if (t > 5) for (const [sx, sz, rr, txt] of TOUR_SPOTS) if (!seen.has(sx) && Math.hypot(_tp.x - sx, _tp.z - sz) < rr && say('s' + sx, txt)) seen.add(sx);
+      if (u > 0.2 && u < 0.3) say('oiseaux1', '✨ Une nuée de Goélise accompagne l\'avion au-dessus de la mer !');
+      if (u > 0.58 && u < 0.68) say('oiseaux2', '✨ Des Tylton planent à côté de l\'aile… on dirait des nuages !');
+      if (u > 0.93) say('nuages', '🎙️ « Nous montons au-dessus des nuages. Direction : le Grand Nord ! »');
+      return u >= 1;
+    });
+  } finally {
+    for (const q of birds) scene.remove(q.sp); mats.forEach(m => m.dispose());
+  }
+}
+
 /** les vols suivants (aller ou retour) : un fondu, le bruit des moteurs, et on y est */
 async function volRapide(dest) {
   const X = A.X(), p = A.P(), ADV = A.ADV;
@@ -983,4 +1109,341 @@ export function neigeObjective(p, f, room, { npc, door }) {
   if (lz < NORD_Z) return { t: 'Retourne dans le Grand Nord', s: 'Le Capitaine Aldo t\'y ramène depuis l\'aérodrome de Lacsérène', at: npc('pilote') };
   if (lz < 1744) return { t: 'Route 6 : rejoins Cimegivre', s: 'Glace glissante, neige épaisse, rafales… garde la tête froide !', at: A.L(-50, 1750) };
   return { t: 'Défie Drake à l\'Arène de Cimegivre', s: 'Le palais de glace, au nord de la ville', at: door('arene6') };
+}
+
+/* =====================================================================
+   LE SANCTUAIRE GIVRELUNE (Route 6) : l'un des trois Pokémon libérés de
+   l'entrepôt de la Team Flichte (Suicune, Meloetta ou Sylveroy) attend ici.
+   Clairière isolée à l'est de la prairie enneigée : lac gelé, pics de glace,
+   colonne de lumière visible de très loin. Très dur à capturer ; s'il
+   s'enfuit, il revient plus tard.
+   ===================================================================== */
+const LEG_INFO = {
+  245: { name: 'Suicune', col: '#7fe8ff', size: 3.6, lift: 0,
+    intro: ['Un vent glacé balaie la clairière… Au centre du sanctuaire, sur l\'autel de glace, se tient {b}Suicune{/b}.', 'C\'est bien lui, le Pokémon que la Team Flichte retenait dans l\'entrepôt n° 7 ! Il s\'était élancé vers le Nord… Il t\'a attendu ici.', 'Son regard est calme et fier. Il ne se laissera pas attraper facilement…'],
+    leave: 'Suicune pousse un cri clair, bondit par-dessus les pics de glace et disparaît dans la tempête, rapide comme le vent du nord !' },
+  648: { name: 'Meloetta', col: '#9fffd0', size: 2.4, lift: 1.2,
+    intro: ['Une mélodie cristalline résonne entre les pics de glace… Au-dessus du lac gelé, {b}Meloetta{/b} danse en chantant.', 'C\'est la Meloetta libérée de l\'entrepôt de la Team Flichte ! Elle s\'était envolée vers l\'Est… et sa chanson t\'a guidé jusqu\'ici.', 'Elle s\'arrête et te regarde, joueuse. Elle ne se laissera pas attraper facilement…'],
+    leave: 'Meloetta lance une dernière note limpide et s\'envole en virevoltant vers les nuages…' },
+  898: { name: 'Sylveroy', col: '#d2b8ff', size: 2.8, lift: 0.6,
+    intro: ['Une aura royale emplit l\'air glacé… Au centre du sanctuaire, {b}Sylveroy{/b} médite, les yeux mi-clos.', 'C\'est le Sylveroy libéré de l\'entrepôt de la Team Flichte. Il t\'avait jeté un dernier regard grave… comme s\'il savait que vous vous reverriez.', 'Il ouvre les yeux. Il t\'attendait. Mais il ne se laissera pas attraper facilement…'],
+    leave: 'Sylveroy te salue d\'un lent signe de tête, puis s\'éloigne dans la brume, majestueux, sans se retourner…' },
+};
+// données de combat de Meloetta et Sylveroy (absentes du Pokédex local)
+function legDex() {
+  if (!DEX[648]) DEX[648] = { name: 'Meloetta', types: ['Normal', 'Psy'], stats: { pv: 100, atk: 77, def: 77, spa: 128, spd: 128, spe: 90 }, exp: 270, h: 0.6, kg: 6.5, growth: 'lent', catch: 3, gender: -1, legend: true,
+    learn: [[1, 'round'], [1, 'pound'], [1, 'sing'], [6, 'confusion'], [11, 'quick-attack'], [16, 'echoed-voice'], [21, 'teeter-dance'], [26, 'acrobatics'], [31, 'psybeam'], [36, 'hyper-voice'], [41, 'calm-mind'], [46, 'psychic'], [51, 'uproar'], [57, 'dazzling-gleam'], [64, 'perish-song']].filter(([, m]) => MOVES[m]) };
+  if (!DEX[898]) DEX[898] = { name: 'Sylveroy', types: ['Psy', 'Plante'], stats: { pv: 100, atk: 80, def: 80, spa: 80, spd: 80, spe: 80 }, exp: 250, h: 1.1, kg: 7.7, growth: 'lent', catch: 3, gender: -1, legend: true,
+    learn: [[1, 'pound'], [1, 'mega-drain'], [1, 'confusion'], [1, 'growth'], [8, 'life-dew'], [16, 'giga-drain'], [24, 'psyshock'], [32, 'helping-hand'], [40, 'aromatherapy'], [48, 'energy-ball'], [56, 'psychic'], [64, 'leech-seed'], [72, 'heal-pulse'], [80, 'solar-beam'], [88, 'future-sight']].filter(([, m]) => MOVES[m]) };
+}
+function legPick(f) { if (!f.r6leg || !LEG_INFO[f.r6leg]) f.r6leg = [245, 648, 898][Math.floor(Math.random() * 3)]; return f.r6leg; }
+
+function buildSanctuaire(g) {
+  const { x, z, r } = LEG, y = neigeH(x, z);
+  const S = { here: false, backAt: 0, dex: 0 }; NS.leg = S;
+  const ice = new THREE.MeshStandardMaterial({ color: '#cfefff', emissive: '#3aa8e0', emissiveIntensity: 0.35, roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.88 });
+  const iceDeep = new THREE.MeshStandardMaterial({ color: '#8fd8ff', emissive: '#2a90d0', emissiveIntensity: 0.6, roughness: 0.05, flatShading: true, transparent: true, opacity: 0.9 });
+  const stone = M('#8fa2b4', { roughness: 0.7 }), snow = M('#f6fafc', { roughness: 0.55 });
+  // le lac gelé et ses reflets
+  const lake = new THREE.Mesh(new THREE.CircleGeometry(9.5, 48).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#bfe8ff', emissive: '#6ac8ff', emissiveIntensity: 0.25, roughness: 0.05, metalness: 0.3 }));
+  lake.position.set(x, y + 0.12, z); lake.receiveShadow = true; g.add(lake);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(9.6, 0.45, 8, 56).rotateX(Math.PI / 2), snow); rim.position.set(x, y + 0.12, z); g.add(rim);
+  // l'autel hexagonal au centre
+  const alt = new THREE.Mesh(new THREE.CylinderGeometry(2.8, 3.3, 0.9, 6), stone); alt.position.set(x, y + 0.5, z); alt.castShadow = alt.receiveShadow = true; g.add(alt);
+  const alt2 = new THREE.Mesh(new THREE.CylinderGeometry(2.3, 2.5, 0.25, 6), iceDeep); alt2.position.set(x, y + 1.05, z); g.add(alt2);
+  const rune = new THREE.Mesh(new THREE.RingGeometry(1.4, 2.1, 6).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#bff4ff', transparent: true, opacity: 0.7, depthWrite: false, blending: THREE.AdditiveBlending })); rune.position.set(x, y + 1.2, z); rune.userData.noToon = true; g.add(rune);
+  colL(x, z, 3.2);
+  // la couronne de pics de glace
+  const spikes = [];
+  for (let i = 0; i < 11; i++) {
+    const a = i / 11 * TAU + 0.2, rr = 12.5 + (i % 2) * 2.5, px = x + Math.cos(a) * rr, pz = z + Math.sin(a) * rr;
+    if (Math.abs(Math.atan2(Math.sin(a - Math.PI), Math.cos(a - Math.PI))) < 0.35) continue;   // l'entrée, à l'ouest
+    const h = 5 + (i * 37 % 5) + (i % 2 ? 0 : 3), py = neigeH(px, pz);
+    const sp = new THREE.Group(); sp.position.set(px, py - 0.3, pz); sp.rotation.set((Math.random() - 0.5) * 0.25, a, -0.18 + (Math.random() - 0.5) * 0.15); g.add(sp);
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 1.05, h, 6), iceDeep); body.position.y = h / 2; sp.add(body);
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.75, 2.2, 6), iceDeep); tip.position.y = h + 1.1; sp.add(tip);
+    for (let k = 0; k < 3; k++) { const sm = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.45, 1.6 + k * 0.6, 6), iceDeep); sm.position.set(Math.cos(k * 2.1) * 1.1, 0.6 + k * 0.3, Math.sin(k * 2.1) * 1.1); sm.rotation.set(Math.cos(k * 2.1) * 0.5, 0, -Math.sin(k * 2.1) * 0.5); sp.add(sm); }
+    spikes.push(glow(g, px, py + h * 0.6, pz, '#8fe4ff', 4.5, 0.45)); colL(px, pz, 1.4);
+  }
+  // l'arche de glace de l'entrée (côté ouest, au bout du sentier)
+  { const ax = x - r - 1, az = z;
+    for (const s of [-1, 1]) { const py = neigeH(ax, az + s * 3.4); const p = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.75, 6.5, 6), iceDeep); p.position.set(ax, py + 3.1, az + s * 3.4); g.add(p); colL(ax, az + s * 3.4, 0.8); }
+    const arch = new THREE.Mesh(new THREE.TorusGeometry(3.4, 0.45, 8, 24, Math.PI), iceDeep); arch.position.set(ax, neigeH(ax, az) + 6.3, az); arch.rotation.y = Math.PI / 2; g.add(arch);
+    const sg = fancySign(['Sanctuaire Givrelune', '???'], 'arene_eau', 6.2); sg.position.set(ax - 0.4, neigeH(ax, az) + 10.6, az); sg.rotation.y = -Math.PI / 2; g.add(sg); }
+  // la colonne de lumière, visible de toute la Route 6
+  const beamT = canvasTex(4, 128, (c, W, H) => { const gr = c.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.4, 'rgba(190,240,255,0.55)'); gr.addColorStop(0.9, 'rgba(160,230,255,0.95)'); gr.addColorStop(1, 'rgba(160,230,255,0)'); c.fillStyle = gr; c.fillRect(0, 0, W, H); });
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 3.4, 190, 24, 1, true), new THREE.MeshBasicMaterial({ map: beamT, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false }));
+  beam.position.set(x, y + 95, z); beam.userData.noToon = true; g.add(beam);
+  const beam2 = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 1.2, 190, 16, 1, true), beam.material.clone()); beam2.material.opacity = 0.8; beam2.position.copy(beam.position); beam2.userData.noToon = true; g.add(beam2);
+  const crown = glow(g, x, y + 20, z, '#bff4ff', 26, 0.5);
+  // des paillettes qui montent dans la lumière
+  const motes = []; for (let i = 0; i < 26; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: sparkTex, color: '#dff8ff', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); s.userData.noToon = true; s.scale.setScalar(0.6); g.add(s); motes.push({ s, t: Math.random(), a: Math.random() * TAU, rr: 0.5 + Math.random() * 3.5 }); }
+  // le légendaire (image), son aura, son ombre
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: monTexture(245, false), transparent: true, alphaTest: 0.08 })); sp.userData.noToon = true; g.add(sp);
+  const aura = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: '#7fe8ff', transparent: true, opacity: 0.6, depthWrite: false, blending: THREE.AdditiveBlending })); aura.userData.noToon = true; g.add(aura);
+  // le panneau d'interaction (on le déplace très loin quand le légendaire n'est pas là)
+  const sign = { x: 1e9, z: 1e9, prompt: 'Approcher du Pokémon légendaire', act: () => legFight() }; A.ADV.signs.push(sign);
+  Object.assign(S, { sp, aura, sign, beam, beam2, crown, motes, spikes, rune, y: y + 1.15 });
+  NS.fx.push((dt, t) => {
+    if (!NS.north || !NS.north.visible) return;
+    const pp = A.P(), dn = pp ? Math.hypot(pp.tpos.x - A.RX - x, pp.tpos.z - A.RZ - z) : 99;
+    const on = (S.here ? 1 : 0.25) * (S.anim ? 0.08 : 0.3 + 0.7 * smooth(14, 40, dn));   // on atténue la colonne quand on est tout près
+    beam.material.opacity = (0.4 + Math.sin(t * 1.3) * 0.12) * on; beam2.material.opacity = (0.65 + Math.sin(t * 2.1) * 0.15) * on; crown.material.opacity = 0.45 * on;
+    beam.rotation.y += dt * 0.2; rune.rotation.y -= dt * 0.5; rune.material.opacity = 0.5 + Math.sin(t * 2) * 0.2;
+    for (const q of S.motes) { q.t = (q.t + dt * 0.08) % 1; q.s.position.set(x + Math.cos(q.a + t * 0.3) * q.rr, y + 1 + q.t * 30, z + Math.sin(q.a + t * 0.3) * q.rr); q.s.material.opacity = Math.sin(q.t * Math.PI) * on; }
+    for (let i = 0; i < S.spikes.length; i++) S.spikes[i].material.opacity = 0.35 + Math.sin(t * 1.7 + i) * 0.15;
+    if (S.here && !S.anim) { const I = LEG_INFO[S.dex], k = I.size; sp.visible = aura.visible = true; sp.position.set(x, S.y + k * 0.5 + I.lift + Math.sin(t * 1.6) * (I.lift ? 0.35 : 0.05), z); sp.scale.set(k, k * (1 + Math.sin(t * 2.2) * 0.02), 1); aura.position.copy(sp.position); aura.scale.setScalar(k * 2.2 + Math.sin(t * 2) * 0.3); }
+    else if (!S.anim) { sp.visible = aura.visible = false; }
+  });
+}
+/** le légendaire revient-il ? (au chargement, ou quand on revient après s'être éloigné) */
+function legSync(lx, lz) {
+  const S = NS.leg, f = A.F(); if (!S || !f) return;
+  if (f.r6legPris || !f.nord) { S.here = false; S.sign.x = 1e9; return; }
+  if (!S.dex) { S.dex = legPick(f); const I = LEG_INFO[S.dex]; S.sp.material.map = monTexture(S.dex, false); S.sp.material.needsUpdate = true; S.aura.material.color.set(I.col); S.sign.prompt = `Approcher de ${I.name}`; }
+  if (!S.here && Date.now() > S.backAt && Math.hypot(lx - LEG.x, lz - LEG.z) > 70) S.here = true;
+  if (S.here) { S.sign.x = A.RX + LEG.x - 4.6; S.sign.z = A.RZ + LEG.z; } else S.sign.x = 1e9;
+}
+/** vidéos d'apparition des légendaires (fichiers du jeu) */
+const LEG_VIDEO = { 245: 'video/legendaire-suicune.mp4' };
+/** petit flou + fondu au noir, puis la vidéo (si src) ; renvoie la fonction qui ré-ouvre l'image */
+async function legCinema(src) {
+  const cv = renderer.domElement, ov = document.createElement('div');
+  ov.style.cssText = 'position:fixed;inset:0;z-index:9000;background:#000;opacity:0;transition:opacity .85s ease;display:flex;align-items:center;justify-content:center';
+  document.body.appendChild(ov);
+  cv.style.transition = 'filter .8s ease'; cv.style.filter = 'blur(9px) brightness(1.3) saturate(1.2)';
+  Sound.cry && Sound.cry(true);
+  await wait(40); ov.style.opacity = '1'; await wait(900);
+  const mb = Sound.musicBus, ctx = Sound.ctx;
+  if (src) {
+    if (mb && ctx) mb.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.15);   // la vidéo a sa propre bande-son
+    const v = document.createElement('video'); v.src = src; v.playsInline = true; v.preload = 'auto';
+    v.style.cssText = 'width:100%;height:100%;object-fit:contain;opacity:0;transition:opacity .6s ease';
+    const skip = document.createElement('div'); skip.textContent = 'Passer ▶  (Espace)';
+    skip.style.cssText = 'position:absolute;right:24px;bottom:20px;color:#fff;font:600 15px system-ui,sans-serif;opacity:.75;cursor:pointer;padding:6px 12px;border:1px solid #fff8;border-radius:8px;background:#0007';
+    ov.append(v, skip);
+    await new Promise(res => {
+      let done = false;
+      const key = e => { if (['Space', 'Enter', 'Escape', 'KeyE'].includes(e.code)) { e.preventDefault(); e.stopPropagation(); end(); } };
+      const end = () => { if (done) return; done = true; window.removeEventListener('keydown', key, true); res(); };
+      v.addEventListener('ended', end); v.addEventListener('error', end); skip.addEventListener('click', end); window.addEventListener('keydown', key, true);
+      setTimeout(end, 15000);
+      v.play().then(() => { v.style.opacity = '1'; }).catch(() => { v.muted = true; v.play().then(() => { v.style.opacity = '1'; }).catch(end); });
+    });
+    v.style.opacity = '0'; skip.remove(); await wait(550); v.pause(); v.removeAttribute('src'); v.load(); v.remove();
+    if (mb && ctx) mb.gain.setTargetAtTime(Sound.musicVol, ctx.currentTime, 0.4);
+  } else { Sound.sfx2 && Sound.sfx2('hitBig', 0.4); await wait(250); }
+  return () => { cv.style.filter = ''; ov.style.opacity = '0'; setTimeout(() => { ov.remove(); cv.style.transition = ''; }, 950); };
+}
+async function legFight() {
+  const S = NS.leg, f = A.F(), ADV = A.ADV; if (!S || !S.here || ADV.lock || inBattle()) return;
+  const I = LEG_INFO[S.dex], p = A.P(); legDex();
+  ADV.lock = true;
+  if (!S.vidSeen && LEG_VIDEO[S.dex]) { S.vidSeen = true; const back = await legCinema(LEG_VIDEO[S.dex]); back(); await wait(700); }
+  for (const l of I.intro) await A.say(null, l);
+  const i = await A.ask(null, `Que fais-tu face à ${I.name} ?`, [`⚔️ Affronter ${I.name} et tenter de le capturer`, 'Le laisser tranquille pour l\'instant']);
+  A.closeDialog(); ADV.lock = false;
+  if (i !== 0) { A.X().toast(`${I.name} te regarde t'éloigner. Il ne bouge pas du sanctuaire.`, 3000); return; }
+  // le combat (Pokémon sauvage légendaire, niveau 50, très dur à capturer)
+  const pos = V3(A.RX + LEG.x, S.y + 0.05, A.RZ + LEG.z), spec = { dex: S.dex, name: I.name, types: DEX[S.dex].types, size: 'l', rarity: 'legend', w: 1, lv: [50, 50] };
+  const w = makeWild(A.REGION, spec, pos, true); w.hard = 0.3; w.noWander = true; w.temper = 'calm'; w.legendBoss = true;   // musique épique
+  const reveal = await legCinema(null);
+  S.sp.visible = S.aura.visible = false; S.anim = true;
+  f.r6legTry = (f.r6legTry || 0) + 1;
+  startBattle(w); setTimeout(reveal, 250);
+  await wait(400); while (inBattle()) await wait(250);
+  await wait(300);
+  if (!w.gone) captureDone(w);   // on retire le « sauvage » du monde : le sanctuaire reprend la main
+  if (w.caught) {
+    f.r6legPris = true; S.here = false; S.anim = false; S.sign.x = 1e9; A.X().saveGame();
+    ADV.lock = true; await A.say(null, `Le sanctuaire s'apaise… La colonne de lumière s'éteint doucement. ${I.name} a choisi de te suivre !`); A.closeDialog(); ADV.lock = false;
+    return;
+  }
+  // il s'enfuit : petite animation, puis il reviendra plus tard
+  S.here = false; S.sign.x = 1e9; S.vidSeen = false; S.backAt = Date.now() + 3 * 60 * 1000; A.X().saveGame();
+  const near = Math.hypot(p.tpos.x - A.RX - LEG.x, p.tpos.z - A.RZ - LEG.z) < 45;
+  if (near) {
+    ADV.lock = true; const sp = S.sp, au = S.aura, k = I.size; sp.visible = au.visible = true; sp.material.opacity = 1;
+    ADV.cine = { snap: false, pos: V3(A.RX + LEG.x - 11, S.y + 4.5, A.RZ + LEG.z), look: V3(A.RX + LEG.x + 10, S.y + 4, A.RZ + LEG.z - 3) };
+    Sound.cry && Sound.cry(true);
+    const trail = []; for (let j = 0; j < 12; j++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: I.col, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); s.userData.noToon = true; NS.north.add(s); trail.push(s); }
+    const hist = [], pSay = A.say(null, I.leave);
+    await new Promise(res => { let t = 0; NS.anims.push(dt => {
+      t += dt; const q = Math.min(1, t / 2.6), e = q * q;
+      const dx = S.dex === 898 ? 18 * q : 60 * e, dy = S.dex === 648 ? 30 * e : S.dex === 245 ? Math.sin(q * Math.PI) * 9 : Math.abs(Math.sin(q * 14)) * 0.3, dz = S.dex === 898 ? 14 * q : -20 * e;
+      sp.position.set(LEG.x + dx, S.y + k * 0.5 + I.lift + dy, LEG.z + dz); sp.scale.set(-k, k, 1); au.position.copy(sp.position);
+      sp.material.opacity = au.material.opacity = 1 - smooth(0.7, 1, q);
+      hist.unshift(sp.position.clone()); hist.length = Math.min(hist.length, 24);
+      trail.forEach((s, j) => { const h = hist[Math.min(hist.length - 1, j * 2)]; s.position.copy(h); s.scale.setScalar(k * 1.4 * (1 - j / 13)); s.material.opacity = (1 - j / 12) * 0.6 * (1 - smooth(0.8, 1, q)); });
+      if (q >= 1) { res(); return true; } return false; }); });
+    trail.forEach(s => { NS.north.remove(s); s.material.dispose(); }); sp.visible = au.visible = false; sp.material.opacity = 1; au.material.opacity = 0.6;
+    await pSay;
+    await A.say(null, `${I.name} est parti… mais tu sens qu'il reviendra au Sanctuaire Givrelune. Tu pourras retenter ta chance une prochaine fois ! (Affaiblis-le, endors-le ou gèle-le : ça aide beaucoup à le capturer.)`);
+    A.closeDialog(); ADV.cine = null; ADV.lock = false;
+  } else A.X().toast(`${I.name} a quitté le sanctuaire… Il y reviendra. Tu pourras retenter ta chance !`, 4200);
+  S.anim = false;
+}
+
+/* =====================================================================
+   L'AÉRODROME VIVANT : grande entrée vitrée, jardinières, fontaine,
+   drapeaux, taxi, voyageurs, Pokémon, avions qui décollent
+   ===================================================================== */
+const _pl = new THREE.Vector3();
+function vieAeroport(g) {
+  const Y = AP_Y, [x0, x1, , z1] = TERM, cx = (x0 + x1) / 2;
+  const steel = M('#c9d0d8', { metalness: 0.6, roughness: 0.3 }), dark = M('#2b3138', { metalness: 0.4 }), wood = M('#8a5a32'), soil = M('#5a3d28'), planter = M('#e8e2d6', { roughness: 0.7 });
+  const leaf = M('#4f9a3a', { flatShading: true }), leaf2 = M('#3d8a34', { flatShading: true });
+  // ---- la grande entrée : portique d'acier, portes vitrées qui s'ouvrent toutes seules, tapis rouge, enseigne lumineuse ----
+  const glassM = new THREE.MeshStandardMaterial({ color: '#bfe6ff', roughness: 0.05, metalness: 0.4, transparent: true, opacity: 0.45, side: THREE.DoubleSide }); glassM.userData.noToon = true;
+  const fz = z1 + 0.25;
+  bx(g, 9.2, 0.5, 0.6, steel, cx, Y + 4.4, fz); for (const s of [-1, 1]) bx(g, 0.5, 4.4, 0.6, steel, cx + s * 4.35, Y + 2.2, fz);
+  const doors = []; for (const s of [-1, 1]) { const d = new THREE.Mesh(new THREE.BoxGeometry(4, 4.05, 0.12), glassM); d.position.set(cx + s * 2, Y + 2.1, fz + 0.1); g.add(d); bx(d, 0.12, 4.05, 0.16, steel, -s * 1.95, 0, 0); bx(d, 4, 0.12, 0.16, steel, 0, 0.6, 0); doors.push({ d, s }); }
+  const carpet = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 11).rotateX(-Math.PI / 2), M('#c0392b', { roughness: 0.95 })); carpet.position.set(cx, Y + 0.07, z1 + 5.8); carpet.receiveShadow = true; g.add(carpet);
+  for (const s of [-1, 1]) { const tr = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 11).rotateX(-Math.PI / 2), M('#e8c060', { metalness: 0.6 })); tr.position.set(cx + s * 2.2, Y + 0.075, z1 + 5.8); g.add(tr); }
+  const ent = new THREE.Mesh(new THREE.PlaneGeometry(7.4, 1.1), new THREE.MeshBasicMaterial({ map: canvasTex(512, 76, (c, W, H) => { c.fillStyle = '#10243a'; c.fillRect(0, 0, W, H); c.fillStyle = '#ffd23a'; c.font = 'bold 40px Fredoka, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('✈  ENTRÉE · HALL DES DÉPARTS', W / 2, H / 2 + 2); }) }));
+  ent.position.set(cx, Y + 4.4, fz + 0.32); ent.userData.noToon = true; g.add(ent);
+  for (const s of [-1, 1]) glow(g, cx + s * 4.35, Y + 4.9, fz + 0.6, '#fff1c8', 2.2, 0.85);
+  // poteaux et cordons rouges le long du tapis
+  for (const s of [-1, 1]) for (let k = 0; k < 4; k++) { cyl(g, 0.07, 0.09, 1, M('#e8c060', { metalness: 0.7, roughness: 0.3 }), cx + s * 2.9, Y + 0.5, z1 + 2 + k * 3, 8); if (k < 3) { const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 3, 6).rotateX(Math.PI / 2), M('#a01818')); rope.position.set(cx + s * 2.9, Y + 0.82, z1 + 3.5 + k * 3); g.add(rope); } }
+  NS.fx.push((dt) => {
+    if (!NS.south || NS.cine) return;
+    const p = A.P(); if (!p) return; const near = Math.hypot(p.tpos.x - A.RX - cx, p.tpos.z - A.RZ - (z1 + 2)) < 7.5 ? 1 : 0;
+    NS.doorK = (NS.doorK || 0) + (near - (NS.doorK || 0)) * Math.min(1, dt * 5);
+    for (const o of doors) o.d.position.x = cx + o.s * (2 + NS.doorK * 3.4);
+  });
+  // ---- jardinières fleuries, arbres ronds, haies ----
+  const flowerCols = ['#ff5a8a', '#ffd23a', '#ff8a2a', '#ffffff', '#b86aff', '#ff3b3b'];
+  const flowers = (px, pz, w, d, n) => { for (let i = 0; i < n; i++) { const f = new THREE.Mesh(new THREE.IcosahedronGeometry(0.16, 0), M(flowerCols[i % flowerCols.length], { flatShading: true })); f.position.set(px + (Math.random() - 0.5) * w, Y + 0.95 + Math.random() * 0.15, pz + (Math.random() - 0.5) * d); g.add(f); } };
+  const box = (px, pz, w, d) => { bx(g, w, 0.8, d, planter, px, Y + 0.4, pz); bx(g, w - 0.3, 0.1, d - 0.3, soil, px, Y + 0.82, pz); for (let i = 0; i < Math.round(w * 1.4); i++) { const b = new THREE.Mesh(new THREE.IcosahedronGeometry(0.32 + Math.random() * 0.12, 0), i % 2 ? leaf : leaf2); b.position.set(px - w / 2 + 0.4 + i * (w - 0.8) / Math.max(1, Math.round(w * 1.4) - 1), Y + 1.0, pz + (Math.random() - 0.5) * (d - 0.6)); b.scale.y = 0.75; g.add(b); } flowers(px, pz, w - 0.5, d - 0.4, Math.round(w * 3)); A.solid(px, pz, w + 0.2, d + 0.2); };
+  for (const [px, pz] of [[178, -214], [189, -214], [215, -214], [226, -214]]) box(px, pz, 5, 1.4);
+  for (const [px, w] of [[187, 20], [217, 20]]) { bx(g, w, 0.5, 1, planter, px, Y + 0.25, z1 + 0.9); for (let i = 0; i < w * 1.2; i++) { const b = new THREE.Mesh(new THREE.IcosahedronGeometry(0.4, 0), i % 2 ? leaf : leaf2); b.position.set(px - w / 2 + 0.5 + i * (w - 1) / (w * 1.2), Y + 0.75, z1 + 0.9); b.scale.y = 0.7; g.add(b); } flowers(px, z1 + 0.9, w - 1, 0.7, w * 2); }
+  const tree = (px, pz, s) => { cyl(g, 1.5, 1.7, 0.9, planter, px, Y + 0.45, pz, 10); cyl(g, 1.3, 1.3, 0.1, soil, px, Y + 0.92, pz, 10); cyl(g, 0.18 * s, 0.26 * s, 3.2 * s, wood, px, Y + 0.9 + 1.6 * s, pz, 8);
+    for (let k = 0; k < 6; k++) { const b = new THREE.Mesh(new THREE.IcosahedronGeometry((1.1 + Math.random() * 0.5) * s, 1), k % 2 ? leaf : leaf2); b.position.set(px + Math.cos(k * 1.1) * 0.9 * s, Y + 0.9 + (3.4 + Math.sin(k * 2.3) * 0.6) * s, pz + Math.sin(k * 1.1) * 0.9 * s); b.castShadow = true; g.add(b); }
+    colL(px, pz, 1.7); };
+  for (const [px, pz] of [[172, -222], [232, -222], [172, -196], [236, -196]]) tree(px, pz, 1);
+  // bancs
+  const bench = (px, pz, ry) => { const b = new THREE.Group(); b.position.set(px, Y, pz); b.rotation.y = ry; g.add(b); bx(b, 2.6, 0.12, 0.7, wood, 0, 0.55, 0); bx(b, 2.6, 0.5, 0.1, wood, 0, 0.9, -0.32); for (const s of [-1, 1]) bx(b, 0.12, 0.55, 0.6, dark, s * 1.1, 0.28, 0); colL(px, pz, 1.1); };
+  bench(178, -209.5, Math.PI); bench(226, -209.5, Math.PI); bench(196, -196, 0); bench(208, -196, 0);
+  // ---- la fontaine (jets qui retombent) ----
+  { const fx = 184, fzz = -204, r = 3.2;
+    cyl(g, r, r + 0.3, 0.7, planter, fx, Y + 0.35, fzz, 24); const water = new THREE.Mesh(new THREE.CircleGeometry(r - 0.25, 24).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#4aa8e0', roughness: 0.1, metalness: 0.2, emissive: '#1a5a8a', emissiveIntensity: 0.3 })); water.position.set(fx, Y + 0.62, fzz); g.add(water);
+    cyl(g, 0.4, 0.6, 1.6, planter, fx, Y + 1.1, fzz, 12); cyl(g, 1.1, 0.5, 0.3, planter, fx, Y + 1.95, fzz, 16);
+    const drops = []; const dm = new THREE.SpriteMaterial({ map: softTex, color: '#cfeeff', transparent: true, opacity: 0.85, depthWrite: false });
+    for (let i = 0; i < 36; i++) { const s = new THREE.Sprite(dm); s.userData.noToon = true; s.scale.setScalar(0.35); g.add(s); drops.push({ s, t: i / 36, a: i * 2.4 }); }
+    NS.fx.push((dt) => { if (NS.cine) return; for (const q of drops) { q.t = (q.t + dt * 0.7) % 1; const rr = 0.2 + q.t * 2.2, h = 2.1 + 2.6 * q.t - 4.4 * q.t * q.t; q.s.position.set(fx + Math.cos(q.a) * rr, Y + Math.max(0.65, h + 0.3), fzz + Math.sin(q.a) * rr); } });
+    colL(fx, fzz, r + 0.3); }
+  // ---- les drapeaux (ils flottent au vent) ----
+  const flagTex = [['#2a75bb', '#ffd23a', 'LumiAir'], ['#e3350d', '#ffffff', 'Lumibrise'], ['#4fbf5a', '#ffffff', 'Lacsérène']].map(([b, f, t]) => canvasTex(256, 160, (c, W, H) => { c.fillStyle = b; c.fillRect(0, 0, W, H); c.fillStyle = f; c.fillRect(0, H * 0.72, W, H * 0.1); c.font = 'bold 44px Fredoka, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(t, W / 2, H * 0.42); }));
+  const flags = [];
+  flagTex.forEach((tx, i) => { const px = 240 + i * 3.4, pz = -200; cyl(g, 0.09, 0.11, 9, steel, px, Y + 4.5, pz, 8); const geo = new THREE.PlaneGeometry(3, 1.9, 14, 1); const f = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: tx, side: THREE.DoubleSide, roughness: 0.8 })); f.position.set(px + 1.55, Y + 7.9, pz); g.add(f); flags.push({ f, base: Float32Array.from(geo.attributes.position.array), ph: i }); colL(px, pz, 0.3); });
+  NS.fx.push((dt, t) => { if (NS.cine) return; for (const q of flags) { const p = q.f.geometry.attributes.position; for (let j = 0; j < p.count; j++) { const x = q.base[j * 3] + 1.5; p.setZ(j, Math.sin(x * 2.2 - t * 5 + q.ph) * 0.22 * x / 3); } p.needsUpdate = true; } });
+  // ---- le taxi qui dépose des voyageurs ----
+  { const taxi = new THREE.Group(); g.add(taxi); const yel = M('#f2c21a', { roughness: 0.4, metalness: 0.2 });
+    bx(taxi, 4.2, 0.9, 1.9, yel, 0, 0.75, 0); bx(taxi, 2.4, 0.75, 1.7, yel, -0.2, 1.55, 0); bx(taxi, 2.3, 0.6, 1.75, glassM, -0.2, 1.55, 0);
+    bx(taxi, 4.25, 0.18, 1.95, M('#1d1d1d'), 0, 1.0, 0); const sgn = bx(taxi, 0.8, 0.3, 0.4, M('#ffffff', { emissive: '#ffe08a', emissiveIntensity: 0.6 }), -0.2, 2.08, 0);
+    for (const [dx, dz] of [[-1.4, -0.95], [1.4, -0.95], [-1.4, 0.95], [1.4, 0.95]]) { const w = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.3, 14).rotateX(Math.PI / 2), M('#1d1d1d')); w.position.set(dx, 0.38, dz); taxi.add(w); }
+    for (const s of [-1, 1]) glow(taxi, 2.12, 0.8, s * 0.65, '#fff6d0', 0.8, 0.9);
+    let tt = 0; NS.fx.push((dt) => { if (NS.cine) { taxi.visible = false; return; } taxi.visible = true; tt = (tt + dt) % 26;
+      const x = tt < 7 ? lerp(130, cx - 6, smooth(0, 7, tt)) : tt < 12 ? cx - 6 : lerp(cx - 6, 300, smooth(12, 20, tt)); taxi.position.set(x, Y, -188.6); }); }
+  // ---- les Pokémon du parvis (ils se promènent) et des Papilusion au-dessus des fleurs ----
+  const pm = [];
+  for (const [dex, k, fly] of [[25, 1.1, 0], [133, 1.1, 0], [52, 1.1, 0], [39, 1.1, 0], [12, 1.3, 1], [12, 1.2, 1], [16, 1.1, 1], [417, 1.0, 0]]) {
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: monTexture(dex, false), transparent: true, alphaTest: 0.08 })); s.userData.noToon = true; g.add(s);
+    pm.push({ s, k, fly, x: 180 + Math.random() * 44, z: -224 + Math.random() * 30, tx: 0, tz: 0, t: 0, face: 1, ph: Math.random() * 6 });
+  }
+  NS.fx.push((dt, t) => { if (NS.cine) return; for (const m of pm) {
+    m.t -= dt; if (m.t <= 0) { m.t = 2 + Math.random() * 4; m.tx = 174 + Math.random() * 56; m.tz = m.fly ? -226 + Math.random() * 34 : -207 + Math.random() * 15; }
+    const dx = m.tx - m.x, dz = m.tz - m.z, d = Math.hypot(dx, dz), sp = m.fly ? 2.6 : 1.6;
+    if (d > 0.3) { const st = Math.min(d, sp * dt); m.x += dx / d * st; m.z += dz / d * st; if (Math.abs(dx) > 0.2) m.face = dx > 0 ? -1 : 1; }
+    const yy = Y + (m.fly ? 2.4 + Math.sin(t * 2 + m.ph) * 0.6 : m.k / 2 + Math.abs(Math.sin(t * 7 + m.ph)) * (d > 0.3 ? 0.22 : 0.03));
+    m.s.position.set(m.x, yy, m.z); m.s.scale.set(m.k * m.face, m.k * (m.fly ? 0.75 + Math.abs(Math.sin(t * 10 + m.ph)) * 0.3 : 1), 1);
+  } });
+  // ---- un avion de ligne décolle de temps en temps (on l'entend, on le voit monter vers la mer) ----
+  { const pl = makePlane(1); pl.scale.setScalar(0.8); pl.visible = false; g.add(pl); if (pl.userData.stairs) pl.userData.stairs.visible = false; let tt = 18;
+    NS.fx.push((dt) => { if (NS.cine) { pl.visible = false; return; } tt += dt; const T = 55, q = tt % T;
+      if (q > 22) { pl.visible = false; return; } pl.visible = true;
+      const x = RWS.x0 - 20 + 2.6 * q * q + 2 * q, lift = Math.max(0, x - 210), y = Y + 0.05 + lift * 0.28 * smooth(0, 40, lift) + Math.max(0, x - 260) * 0.12;
+      pl.position.set(x, y, RWS.z); pl.rotation.set(0, 0, 0.18 * smooth(200, 230, x)); spinProps(pl, dt, 60); }); }
+}
+
+/* =====================================================================
+   CIMEGIVRE, LA CITÉ DES GLACES ET DES DRAGONS : rues pavées, arches de
+   glace, statues de dragons, cristaux, bannières, aurore, dragons en vol
+   ===================================================================== */
+function iceStatue(g, x, z, ry, dex, size) {
+  const y = neigeH(x, z), s = new THREE.Group(); s.position.set(x, y, z); s.rotation.y = ry; g.add(s);
+  const base = M('#8fa9bd', { roughness: 0.6 }), snow = M('#f6fafc', { roughness: 0.55 });
+  bx(s, size * 0.8, 1.8, size * 0.55, base, 0, 0.9, 0); bx(s, size * 0.8 + 0.4, 0.3, size * 0.55 + 0.4, snow, 0, 1.95, 0);
+  const mat = new THREE.MeshStandardMaterial({ map: monTexture(dex, false), transparent: true, alphaTest: 0.4, side: THREE.DoubleSide, color: '#bfeaff', metalness: 0.3, roughness: 0.15, emissive: '#5ac8ff', emissiveIntensity: 0.35 });
+  mat.onBeforeCompile = sh => { sh.uniforms.uTime = G.uTime; sh.fragmentShader = 'uniform float uTime;\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+      float lum = dot(sampledDiffuseColor.rgb, vec3(0.299, 0.587, 0.114));
+      diffuseColor.rgb = vec3(0.55 + lum * 0.7) * diffuse;
+      float band = smoothstep(0.1, 0.0, abs(fract(vMapUv.x * 0.6 + vMapUv.y * 0.4 - uTime * 0.15) - 0.5)); diffuseColor.rgb += band * 0.45;`); };
+  mat.customProgramCacheKey = () => 'icestatue';
+  // plusieurs couches très proches : la statue a de l'épaisseur
+  for (let i = 0; i < 5; i++) { const p = new THREE.Mesh(new THREE.PlaneGeometry(size, size), mat); p.position.set(0, 2.1 + size / 2, (i - 2) * 0.06); s.add(p); }
+  glow(s, 0, 2.1 + size * 0.5, 0.8, '#9fe8ff', size * 1.3, 0.25);
+  colL(x, z, size * 0.45);
+  return s;
+}
+function crystalCluster(g, x, z, s, mat) {
+  const y = neigeH(x, z), c = new THREE.Group(); c.position.set(x, y - 0.2, z); c.rotation.y = Math.random() * TAU; g.add(c);
+  for (let i = 0; i < 6; i++) { const h = (1.4 + Math.random() * 2.6) * s, r = (0.28 + Math.random() * 0.2) * s; const b = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.9, r, h, 6), mat); const tip = new THREE.Mesh(new THREE.ConeGeometry(r * 0.9, r * 2.2, 6), mat); tip.position.y = h / 2 + r * 1.1; b.add(tip);
+    const a = i / 6 * TAU, lean = i ? 0.35 + Math.random() * 0.3 : 0; b.position.set(Math.cos(a) * (i ? 0.5 * s : 0), h / 2 * Math.cos(lean), Math.sin(a) * (i ? 0.5 * s : 0)); b.rotation.set(Math.sin(a) * lean, 0, -Math.cos(a) * lean); c.add(b); }
+  glow(c, 0, 1.6 * s, 0, '#8fe4ff', 4 * s, 0.4); colL(x, z, 1.1 * s);
+}
+function embellirCimegivre(g) {
+  const [px, pz, pr] = PLAZA;
+  // ---- rues pavées et place dallée, qui épousent le relief (légèrement givrées) ----
+  const paveT = canvasTex(256, 256, (c, W, H) => { c.fillStyle = '#7d7f86'; c.fillRect(0, 0, W, H); for (let yy = 0; yy < 8; yy++) for (let xx = 0; xx < 8; xx++) { const o = yy % 2 ? 16 : 0, l = 0.42 + Math.random() * 0.14; c.fillStyle = `hsl(215, 8%, ${l * 100}%)`; c.beginPath(); c.roundRect(xx * 32 + o + 2, yy * 32 + 2, 28, 28, 6); c.fill(); } for (let i = 0; i < 220; i++) { c.fillStyle = `rgba(255,255,255,${0.25 + Math.random() * 0.5})`; c.beginPath(); c.arc(Math.random() * W, Math.random() * H, 1 + Math.random() * 5, 0, TAU); c.fill(); } });
+  paveT.wrapS = paveT.wrapT = THREE.RepeatWrapping;
+  const paveM = new THREE.MeshStandardMaterial({ map: paveT, roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  const strip = (a, b, w) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.ceil(L / 2), geo = new THREE.PlaneGeometry(w, L, 4, n).rotateX(-Math.PI / 2), p = geo.attributes.position, uv = geo.attributes.uv, ang = Math.atan2(b[0] - a[0], b[1] - a[1]), mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
+    for (let i = 0; i < p.count; i++) { const lx = p.getX(i), lz = p.getZ(i), wx = mx + lx * Math.cos(ang) + (-lz) * Math.sin(ang), wz = mz - lx * Math.sin(ang) + (-lz) * Math.cos(ang); p.setXYZ(i, wx, neigeH(wx, wz) + 0.06, wz); uv.setXY(i, uv.getX(i) * w / 4, uv.getY(i) * L / 4); }
+    geo.computeVertexNormals(); const m = new THREE.Mesh(geo, paveM); m.receiveShadow = true; g.add(m); };
+  for (const [a, b] of STREETS) strip(a, b, 7);
+  { const geo = new THREE.RingGeometry(7.2, pr - 1, 64, 6).rotateX(-Math.PI / 2), p = geo.attributes.position, uv = geo.attributes.uv; for (let i = 0; i < p.count; i++) { const wx = px + p.getX(i), wz = pz + p.getZ(i); p.setXYZ(i, wx, neigeH(wx, wz) + 0.08, wz); uv.setXY(i, wx / 4, wz / 4); } geo.computeVertexNormals(); const m = new THREE.Mesh(geo, paveM); m.receiveShadow = true; g.add(m); }
+  // ---- statues de dragons de glace : à l'entrée de la ville et autour de la place ----
+  iceStatue(g, -61, 1752, 0, 149, 6.5); iceStatue(g, -39, 1752, 0, 373, 6.5);
+  iceStatue(g, px - 16, pz - 12, 0.7, 334, 4.6); iceStatue(g, px + 16, pz - 12, -0.7, 445, 4.6);
+  iceStatue(g, -80, 1872, 0.4, 131, 4.6); iceStatue(g, -20, 1872, -0.4, 715, 4.6);
+  // ---- arches de glace au-dessus de la grand-rue, avec stalactites ----
+  const iceA = new THREE.MeshStandardMaterial({ color: '#cfefff', emissive: '#3aa8e0', emissiveIntensity: 0.45, roughness: 0.05, metalness: 0.15, transparent: true, opacity: 0.86, flatShading: true });
+  for (const az of [1768, 1856]) { const y = neigeH(-50, az);
+    const arch = new THREE.Mesh(new THREE.TorusGeometry(6.6, 0.55, 8, 28, Math.PI), iceA); arch.position.set(-50, y, az); g.add(arch);
+    for (let i = 1; i < 12; i++) { const a = i / 12 * Math.PI, icl = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.8 + (i % 3) * 0.45, 5).rotateX(Math.PI), iceA); icl.position.set(-50 + Math.cos(a) * 6.1, y + Math.sin(a) * 6.1 - 0.6, az); g.add(icl); }
+    const crest = new THREE.Mesh(new THREE.OctahedronGeometry(0.9, 0), iceA); crest.scale.y = 1.6; crest.position.set(-50, y + 7.9, az); g.add(crest); glow(g, -50, y + 7.9, az, '#9fe8ff', 5, 0.5);
+    for (const s of [-1, 1]) colL(-50 + s * 6.6, az, 0.7); }
+  // ---- grappes de cristaux de glace lumineux ----
+  const crys = new THREE.MeshStandardMaterial({ color: '#a8e6ff', emissive: '#3ab0ff', emissiveIntensity: 0.9, roughness: 0.05, flatShading: true, transparent: true, opacity: 0.92 });
+  for (const [x, z, s] of [[-160, 1756, 1.4], [62, 1756, 1.3], [-166, 1840, 1.2], [66, 1832, 1.2], [-162, 1922, 1.5], [62, 1922, 1.4], [-120, 1880, 1], [20, 1880, 1], [-88, 1752, 0.9], [-12, 1752, 0.9], [-30, 1925, 1.1], [-70, 1925, 1.1]]) crystalCluster(g, x, z, s, crys);
+  // ---- bannières du dragon de glace sur les lanternes de la grand-rue ----
+  const banT = canvasTex(128, 256, (c, W, H) => { const gr = c.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, '#1d3f6a'); gr.addColorStop(1, '#0b1a33'); c.fillStyle = gr; c.fillRect(0, 0, W, H); c.strokeStyle = '#bfe9ff'; c.lineWidth = 6; c.strokeRect(6, 6, W - 12, H - 30); c.fillStyle = '#bfe9ff'; for (let i = 0; i < 4; i++) { c.beginPath(); c.moveTo(i * 32, H - 24); c.lineTo(i * 32 + 16, H); c.lineTo(i * 32 + 32, H - 24); c.fill(); } c.font = '64px serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('🐉', W / 2, 80); c.font = '46px serif'; c.fillText('❄', W / 2, 160); c.font = 'bold 20px Fredoka, sans-serif'; c.fillText('CIMEGIVRE', W / 2, 205); });
+  const banM = new THREE.MeshStandardMaterial({ map: banT, side: THREE.DoubleSide, roughness: 0.8 });
+  const bans = [];
+  for (const zz of [1756, 1770, 1784, 1846, 1860, 1874]) for (const s of [-1, 1]) { const x = -50 + s * 6.5, y = neigeH(x, zz); const b = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 2.4, 1, 6), banM); b.position.set(x - s * 0.75, y + 3.2, zz); b.rotation.y = Math.PI / 2; g.add(b); bx(g, 1.5, 0.08, 0.08, M('#2b2f36'), x - s * 0.7, y + 4.42, zz); bans.push({ b, base: Float32Array.from(b.geometry.attributes.position.array), ph: zz * 0.1 + s }); }
+  NS.fx.push((dt, t) => { if (!NS.north.visible) return; for (const q of bans) { const p = q.b.geometry.attributes.position; for (let j = 0; j < p.count; j++) { const yy = 1.2 - q.base[j * 3 + 1]; p.setZ(j, Math.sin(t * 2.4 + q.ph + yy) * 0.12 * yy); } p.needsUpdate = true; } });
+  // ---- la cascade gelée derrière le palais de glace ----
+  { const fx = -50, fzz = 1968, top = neigeH(fx, fzz + 10) + 6, bot = neigeH(fx, fzz - 14);
+    const geo = new THREE.CylinderGeometry(7, 10, Math.max(12, top - bot), 18, 6, true, -Math.PI * 0.45, Math.PI * 0.9), p = geo.attributes.position; for (let i = 0; i < p.count; i++) p.setX(i, p.getX(i) * (1 + Math.sin(p.getY(i) * 0.8 + i) * 0.04));
+    geo.computeVertexNormals(); const fall = new THREE.Mesh(geo, iceA); fall.position.set(fx, (top + bot) / 2, fzz); fall.rotation.y = Math.PI; g.add(fall);
+    for (let i = 0; i < 14; i++) { const ic = new THREE.Mesh(new THREE.ConeGeometry(0.5 + Math.random() * 0.6, 3 + Math.random() * 5, 6).rotateX(Math.PI), iceA); const a = -0.4 + i / 13 * 0.8; ic.position.set(fx + Math.sin(a) * 9, bot + 2 + Math.random() * 3, fzz - Math.cos(a) * 9); g.add(ic); }
+    glow(g, fx, (top + bot) / 2, fzz - 8, '#9fe8ff', 18, 0.3); }
+  // ---- l'aurore boréale au-dessus de la ville ----
+  const auT = canvasTex(256, 64, (c, W, H) => { const gr = c.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, 'rgba(120,255,200,0)'); gr.addColorStop(0.55, 'rgba(110,255,190,0.85)'); gr.addColorStop(0.8, 'rgba(90,200,255,0.55)'); gr.addColorStop(1, 'rgba(160,100,255,0)'); c.fillStyle = gr; c.fillRect(0, 0, W, H); for (let x = 0; x < W; x += 3) { c.fillStyle = `rgba(255,255,255,${Math.random() * 0.25})`; c.fillRect(x, 0, 1, H); } });
+  auT.wrapS = THREE.RepeatWrapping; const aur = [];
+  for (let i = 0; i < 3; i++) { const geo = new THREE.PlaneGeometry(520, 70, 48, 1), p = geo.attributes.position; for (let j = 0; j < p.count; j++) { const x = p.getX(j); p.setZ(j, Math.sin(x * 0.012 + i) * 50 + Math.sin(x * 0.03 + i * 2) * 14); }
+    const t = auT.clone(); t.needsUpdate = true; t.repeat.set(2, 1); const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: t, transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+    m.position.set(-50 + (i - 1) * 60, 150 + i * 22, 1880 + i * 40); m.rotation.x = -0.35; m.userData.noToon = true; g.add(m); aur.push(m); }
+  NS.fx.push((dt, t) => { if (!NS.north.visible) return; aur.forEach((m, i) => { m.material.map.offset.x = t * 0.015 * (i % 2 ? 1 : -1); m.material.opacity = 0.38 + Math.sin(t * 0.6 + i) * 0.14; }); });
+  // ---- des Pokémon Dragon et Glace : en vol au-dessus de la ville, et en balade dans les rues ----
+  const fl = [];
+  for (const [dex, k, r, h, sp] of [[149, 5, 70, 46, 0.18], [373, 5.4, 90, 58, 0.13], [334, 3.6, 50, 36, 0.22], [715, 4, 110, 66, 0.11], [144, 5, 140, 80, 0.07]]) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: monTexture(dex, false), transparent: true, alphaTest: 0.08, fog: false })); s.userData.noToon = true; g.add(s); fl.push({ s, k, r, h, sp, ph: Math.random() * TAU }); }
+  const wk = [];
+  for (const [dex, k] of [[371, 1.3], [613, 1.2], [582, 1.0], [220, 1.1], [712, 1.3], [459, 1.5], [147, 1.6], [443, 1.3]]) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: monTexture(dex, false), transparent: true, alphaTest: 0.08 })); s.userData.noToon = true; g.add(s); wk.push({ s, k, x: -130 + Math.random() * 170, z: 1760 + Math.random() * 120, tx: 0, tz: 0, t: 0, face: 1, ph: Math.random() * 6 }); }
+  NS.fx.push((dt, t) => { if (!NS.north.visible) return;
+    for (const f of fl) { const a = t * f.sp + f.ph, x = -50 + Math.cos(a) * f.r, z = 1830 + Math.sin(a) * f.r * 0.7; f.s.position.set(x, f.h + Math.sin(t * 0.9 + f.ph) * 4, z); const vx = -Math.sin(a); f.s.scale.set(f.k * (vx > 0 ? -1 : 1), f.k * (0.82 + Math.abs(Math.sin(t * 4 + f.ph)) * 0.22), 1); }
+    for (const m of wk) { m.t -= dt; if (m.t <= 0) { m.t = 2 + Math.random() * 5; const st = STREETS[Math.random() < 0.5 ? 0 : 1], q = Math.random(); m.tx = lerp(st[0][0], st[1][0], q) + (Math.random() - 0.5) * 6; m.tz = lerp(st[0][1], st[1][1], q) + (Math.random() - 0.5) * 6; }
+      const dx = m.tx - m.x, dz = m.tz - m.z, d = Math.hypot(dx, dz); if (d > 0.3) { const s2 = Math.min(d, 1.5 * dt); m.x += dx / d * s2; m.z += dz / d * s2; if (Math.abs(dx) > 0.2) m.face = dx > 0 ? -1 : 1; }
+      m.s.position.set(m.x, neigeH(m.x, m.z) + m.k / 2 + Math.abs(Math.sin(t * 6 + m.ph)) * (d > 0.3 ? 0.18 : 0.02), m.z); m.s.scale.set(m.k * m.face, m.k, 1); } });
 }

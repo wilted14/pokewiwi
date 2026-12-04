@@ -801,6 +801,22 @@ function bamboo(st, x, z, n = 9) {
     for (let k = 1; k < 4; k++) { const lf = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.3), lm); lf.position.set(bx2 + 0.5, y + h * k / 4, bz); lf.rotation.set(R(), R() * 3, 0.4); st.add(lf); } }
   colW(x, z, 1.6);
 }
+/** tuiles bleu ardoise : rangées parallèles à l'égout */
+const roofTiles = once(() => { const t = canvasTex(128, 128, (c, W, H) => { for (let y = 0; y < H; y += 16) { const g = c.createLinearGradient(0, y, 0, y + 16); g.addColorStop(0, '#5a6b82'); g.addColorStop(0.75, '#3a475a'); g.addColorStop(1, '#232c3a'); c.fillStyle = g; c.fillRect(0, y, W, 16); } c.fillStyle = 'rgba(0,0,0,.28)'; for (let x = 0; x < W; x += 12) c.fillRect(x, 0, 3, H); }); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; });
+/** toit japonais à quatre pans : profil creusé, coins relevés, dessous en bois, bordure épaisse (origine à l'égout) */
+function curvedRoof(w, d, h, lift, nu = 44, nv = 32) {
+  const hw = w / 2, hd = d / 2, rl = Math.max(0, hw - hd), TH = 0.38;
+  const f = (u, v) => { const x = u * hw, z = v * hd, t = Math.min(1, Math.max(Math.max(0, Math.abs(x) - rl) / hd, Math.abs(z) / hd)); return [x, h * Math.pow(1 - t, 1.55) + lift * Math.pow(Math.abs(u * v), 4), z, t]; };
+  const surf = dy => { const geo = new THREE.PlaneGeometry(2, 2, nu, nv), p = geo.attributes.position, uv = geo.attributes.uv; for (let i = 0; i < p.count; i++) { const [x, y, z, t] = f(p.getX(i), -p.getY(i)); p.setXYZ(i, x, y + dy, z); uv.setXY(i, x / 3, t * hd / 1.1); } geo.computeVertexNormals(); return geo; };
+  const g = new THREE.Group();
+  const topM = new THREE.MeshStandardMaterial({ map: roofTiles(), roughness: 0.5 }), under = new THREE.MeshStandardMaterial({ color: '#5a3a22', roughness: 0.8, side: THREE.BackSide }), edgeM = new THREE.MeshStandardMaterial({ color: '#2a1c12', roughness: 0.7, side: THREE.DoubleSide });
+  const top = new THREE.Mesh(surf(0), topM); top.castShadow = top.receiveShadow = true; g.add(top);
+  const bot = new THREE.Mesh(surf(-TH), under); bot.receiveShadow = true; g.add(bot);
+  const ring = []; for (let i = 0; i < nu; i++) ring.push([-1 + 2 * i / nu, -1]); for (let i = 0; i < nv; i++) ring.push([1, -1 + 2 * i / nv]); for (let i = 0; i < nu; i++) ring.push([1 - 2 * i / nu, 1]); for (let i = 0; i < nv; i++) ring.push([-1, 1 - 2 * i / nv]);
+  const pos = [], idx = []; ring.forEach(([u, v], i) => { const [x, y, z] = f(u, v); pos.push(x, y + 0.05, z, x, y - TH - 0.05, z); const a = i * 2, b = ((i + 1) % ring.length) * 2; idx.push(a, a + 1, b, b, a + 1, b + 1); });
+  const eg = new THREE.BufferGeometry(); eg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); eg.setIndex(idx); eg.computeVertexNormals(); g.add(new THREE.Mesh(eg, edgeM));
+  return g;
+}
 function hipRoof(w, d, h, m, flat = false) {
   // toit à quatre pans : pyramide (ou tronc de pyramide) à base carrée, étirée sur le rectangle
   const geo = flat ? new THREE.CylinderGeometry(0.42, 1, 1, 4, 1) : new THREE.ConeGeometry(1, 1, 4, 1); geo.rotateY(Math.PI / 4);
@@ -868,30 +884,104 @@ function buildLac(group) {
   for (const [x, z, s] of [[176, -118, 1.1], [236, -116, 1.2], [172, -150, 1.0], [242, -150, 1.1], [186, -176, 0.9], [228, -178, 1.0]]) cherry(st, x, z, s);
   for (const [x, z] of [[170, -134], [170, -168], [244, -134], [244, -166]]) bamboo(st, x, z, 10);
   { const DY = A.heightLocal(DJ.x, DJ.z), dy = new THREE.Group(); dy.position.set(DJ.x, DY, DJ.z); g.add(dy); const ds = new THREE.Group(); dy.add(ds);
-    const { w, d } = DJ, base = 0.5, wallH = 6.2, wl = M('#fbf3de', { roughness: 0.8 }), pil = M('#a8302a', { roughness: 0.5 }), roofM = M('#3a4250', { roughness: 0.55 }), gold = M('#e0b030', { metalness: 0.6, roughness: 0.3 }), plank = M('#7a4a2a', { roughness: 0.6 });
+    const { w, d } = DJ, base = 0.5, P = 1.1, wallH = 5.6, T0 = base + P, EAVE = T0 + wallH + 0.7;
+    const stoneM = M('#b9b2a4', { roughness: 0.85 }), capM = M('#ddd6c6', { roughness: 0.55 }), pil = M('#b8322a', { roughness: 0.45 }), timber = M('#3b2618', { roughness: 0.7 }), plank = M('#8a5a32', { roughness: 0.6 }), gold = M('#e0b030', { metalness: 0.65, roughness: 0.3 }), plaster = M('#f7f0de', { roughness: 0.85 }), dark = M('#1d1d22', { roughness: 0.6 });
+    const shoji = len => new THREE.MeshStandardMaterial({ map: rep(shojiTex(), Math.max(1, len / 2.4), 1), emissive: '#ffe2a8', emissiveMap: rep(shojiTex(), Math.max(1, len / 2.4), 1), emissiveIntensity: 0.55, roughness: 0.9 });
     bx(ds, w + 10, base, d + 12, M('#e6dfcf', { roughness: 0.3, metalness: 0.05 }), 0, base / 2 - 0.05, 1);   // dalle de pierre polie
     floorRect(DJ.x - w / 2 - 5, DJ.x + w / 2 + 5, DJ.z - d / 2 - 5, DJ.z + d / 2 + 7, DY + base - 0.05);
-    bx(ds, w + 3.6, 0.35, d + 3.6, plank, 0, base + 0.15, 0);   // véranda en bois
-    const sj = new THREE.MeshStandardMaterial({ map: rep(shojiTex(), w / 3, 1), emissive: '#fff0c8', emissiveMap: rep(shojiTex(), w / 3, 1), emissiveIntensity: 0.35, roughness: 0.9 });
-    const sj2 = new THREE.MeshStandardMaterial({ map: rep(shojiTex(), d / 3, 1), emissive: '#fff0c8', emissiveMap: rep(shojiTex(), d / 3, 1), emissiveIntensity: 0.35, roughness: 0.9 });
-    const body = new THREE.Mesh(new THREE.BoxGeometry(w, wallH, d), [sj2, sj2, wl, wl, sj, sj]); body.position.y = base + 0.3 + wallH / 2; body.castShadow = body.receiveShadow = true; ds.add(body);
-    for (let x = -w / 2 - 1.5; x <= w / 2 + 1.51; x += (w + 3) / 8) for (const s of [-1, 1]) cyl(ds, 0.3, 0.3, wallH + 0.6, pil, x, base + (wallH + 0.6) / 2, s * (d / 2 + 1.5), 10);
-    for (let z = -d / 2 - 1.5 + (d + 3) / 5; z < d / 2 + 1.4; z += (d + 3) / 5) for (const s of [-1, 1]) cyl(ds, 0.3, 0.3, wallH + 0.6, pil, s * (w / 2 + 1.5), base + (wallH + 0.6) / 2, z, 10);
-    bx(ds, w + 3.6, 0.5, d + 3.6, plank, 0, base + wallH + 0.6, 0);
-    const r1 = hipRoof(w + 9, d + 9, 3.6, roofM, true); r1.position.set(0, base + wallH + 0.85 + 1.8, 0); ds.add(r1);
-    bx(ds, w * 0.62, 2.6, d * 0.6, wl, 0, base + wallH + 3.9 + 1.3, 0);
-    const r2 = hipRoof(w * 0.62 + 6, d * 0.6 + 6, 4.6, roofM); r2.position.set(0, base + wallH + 6.5 + 2.3, 0); ds.add(r2);
-    for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const tip = new THREE.Mesh(new THREE.ConeGeometry(0.35, 1.6, 6), gold); tip.position.set(sx * (w + 9) / 2 * 0.98, base + wallH + 1.2, sz * (d + 9) / 2 * 0.98); tip.rotation.set(sz * 0.9, 0, -sx * 0.9); ds.add(tip); }
-    const orn = new THREE.Mesh(new THREE.OctahedronGeometry(0.9, 0), gold); orn.position.set(0, base + wallH + 11.4, 0); ds.add(orn);
-    // l'entrée : grandes portes coulissantes lumineuses et rideau noren
-    { const fz = d / 2 + 0.05, op = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 4.6), new THREE.MeshBasicMaterial({ color: '#fff1c8' })); op.position.set(0, base + 0.3 + 2.3, fz + 0.02); op.userData.noToon = true; dy.add(op);
-      const nr = new THREE.Mesh(new THREE.PlaneGeometry(5.4, 1.6), new THREE.MeshStandardMaterial({ map: canvasTex(256, 80, c => { c.fillStyle = '#1d2a5a'; c.fillRect(0, 0, 256, 80); c.fillStyle = '#fbf3de'; for (let i = 1; i < 4; i++) c.fillRect(i * 64 - 1, 40, 2, 40); c.font = 'bold 30px Fredoka, sans-serif'; c.textAlign = 'center'; c.fillText('DOJO', 128, 34); }), side: THREE.DoubleSide })); nr.position.set(0, base + 4.1, fz + 0.08); dy.add(nr);
-      for (const s of [-1, 1]) bx(ds, 0.5, 4.8, 0.4, pil, s * 2.85, base + 0.3 + 2.4, fz + 0.1);
-      bx(ds, 7, 0.3, 2.2, M('#c9c2b2', { roughness: 0.3 }), 0, base + 0.25, d / 2 + 3.2); }
-    const sg = fancySign(['ARÈNE DE LACSÉRÈNE', 'Maître : Kinku · Combat / Électrik'], 'arene_elec', 12); sg.position.set(0, base + wallH + 2.7, d / 2 + 4.7); dy.add(sg);
+    // ---- l'estrade de pierre, sa corniche et l'escalier d'honneur
+    const PW = w + 1.6, PD = d + 1.6;
+    bx(ds, PW, P, PD, stoneM, 0, base + P / 2, 0); bx(ds, PW + 0.4, 0.18, PD + 0.4, capM, 0, T0 - 0.05, 0);
+    for (let x = -PW / 2 + 2; x < PW / 2 - 1; x += 2.6) for (const s of [-1, 1]) bx(ds, 0.05, P - 0.3, 0.04, M('#8f887b'), x, base + P / 2, s * (PD / 2 + 0.01));   // joints des pierres
+    for (let k = 0; k < 3; k++) bx(ds, 9 + k * 0.3, P * (3 - k) / 3, 0.38, capM, 0, base + P * (3 - k) / 6, PD / 2 + 0.19 + k * 0.36);
+    // ---- la galerie (engawa) en bois et sa balustrade vermillon
+    bx(ds, PW - 0.4, 0.22, PD - 0.4, plank, 0, T0 + 0.11, 0);
+    const rail = (x0, z0, x1, z1) => { const L = Math.hypot(x1 - x0, z1 - z0); const b = bx(ds, L, 0.14, 0.14, pil, (x0 + x1) / 2, T0 + 0.95, (z0 + z1) / 2); b.rotation.y = -Math.atan2(z1 - z0, x1 - x0); const b2 = bx(ds, L, 0.08, 0.08, pil, (x0 + x1) / 2, T0 + 0.5, (z0 + z1) / 2); b2.rotation.y = b.rotation.y; };
+    const ex = PW / 2 - 0.35, ez = PD / 2 - 0.35;
+    rail(-ex, -ez, ex, -ez); rail(-ex, -ez, -ex, ez); rail(ex, -ez, ex, ez); rail(-ex, ez, -4.8, ez); rail(4.8, ez, ex, ez);
+    // ---- le corps du dojo : soubassement en bois sombre, shoji lumineux, poutres apparentes
+    const HW = (w - 2) / 2, HD = (d - 2) / 2, up = T0 + 1.1, top = T0 + wallH - 0.6, sh = top - up;
+    const wall = (len, x, z, ry, gapW = 0) => {   // un pan de mur centré en (x, z), tourné de ry (face vers l'extérieur)
+      const seg = gapW ? [[-len / 2, -gapW / 2], [gapW / 2, len / 2]] : [[-len / 2, len / 2]];
+      const grp = new THREE.Group(); grp.position.set(x, 0, z); grp.rotation.y = ry; ds.add(grp);
+      for (const [a, b] of seg) { const L = b - a, c = (a + b) / 2;
+        bx(grp, L, 1.1, 0.3, timber, c, T0 + 0.55, 0);
+        const p = new THREE.Mesh(new THREE.PlaneGeometry(L, sh), shoji(L)); p.position.set(c, up + sh / 2, 0.02); grp.add(p);
+        for (let q = a; q <= b + 0.01; q += L / Math.max(1, Math.round(L / 2.4))) bx(grp, 0.2, sh, 0.24, timber, q, up + sh / 2, 0.08); }
+      bx(grp, len, 0.6, 0.3, plaster, 0, top + 0.3, 0); bx(grp, len + 0.2, 0.22, 0.36, timber, 0, up, 0.06); bx(grp, len + 0.2, 0.26, 0.36, timber, 0, top, 0.06); bx(grp, len + 0.2, 0.26, 0.36, timber, 0, top + 0.6, 0.06);
+      return grp;
+    };
+    wall(w - 2, 0, HD, 0, 7.2); wall(w - 2, 0, -HD, Math.PI); wall(d - 2, HW, 0, Math.PI / 2); wall(d - 2, -HW, 0, -Math.PI / 2);
+    // l'entrée : portes coulissantes entrouvertes, salle éclairée au fond (tatamis), rideau noren
+    { const inside = new THREE.Mesh(new THREE.PlaneGeometry(7.2, wallH - 0.6), new THREE.MeshBasicMaterial({ color: '#ffe3a6' })); inside.position.set(0, T0 + (wallH - 0.6) / 2, HD - 0.6); inside.userData.noToon = true; ds.add(inside);
+      const tat = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 2).rotateX(-Math.PI / 2), M('#cbbf7a', { roughness: 0.9 })); tat.position.set(0, T0 + 0.25, HD - 0.1); ds.add(tat);
+      for (const s of [-1, 1]) { const dr = new THREE.Mesh(new THREE.PlaneGeometry(1.9, wallH - 0.6), shoji(1.9)); dr.position.set(s * 3.55, T0 + (wallH - 0.6) / 2, HD + 0.2); ds.add(dr); bx(ds, 0.24, wallH - 0.6, 0.3, timber, s * 3.65, T0 + (wallH - 0.6) / 2, HD + 0.08); }
+      const nr = new THREE.Mesh(new THREE.PlaneGeometry(7, 1.7), new THREE.MeshStandardMaterial({ map: canvasTex(320, 80, c => { c.fillStyle = '#1d2a5a'; c.fillRect(0, 0, 320, 80); c.fillStyle = '#fbf3de'; for (let i = 1; i < 5; i++) c.fillRect(i * 64 - 1, 36, 2, 44); c.font = 'bold 30px Fredoka, sans-serif'; c.textAlign = 'center'; c.fillText('⚡ DOJO KINKU ⚡', 160, 30); }), side: THREE.DoubleSide })); nr.position.set(0, top - 0.75, HD + 0.32); dy.add(nr);
+      GS.fx.push((dt, t) => { nr.rotation.x = Math.sin(t * 1.3) * 0.05; }); }
+    // ---- les piliers vermillon, leurs socles, les consoles dorées et la poutre de ceinture
+    const PX = PW / 2 - 0.7, PZ = PD / 2 - 0.7;
+    const posts = []; for (let i = 0; i <= 8; i++) for (const s of [-1, 1]) posts.push([-PX + i * PX / 4, s * PZ]); for (let i = 1; i < 5; i++) for (const s of [-1, 1]) posts.push([s * PX, -PZ + i * PZ / 2.5]);
+    for (const [x, z] of posts) { if (z > 0 && Math.abs(x) < 4.8) continue; cyl(ds, 0.3, 0.33, wallH + 0.5, pil, x, T0 + (wallH + 0.5) / 2, z, 12); cyl(ds, 0.45, 0.5, 0.35, capM, x, T0 + 0.18, z, 12); bx(ds, 0.9, 0.35, 0.9, gold, x, T0 + wallH + 0.35, z); }
+    for (const s of [-1, 1]) { bx(ds, PW - 1, 0.42, 0.42, pil, 0, T0 + wallH + 0.15, s * PZ); bx(ds, 0.42, 0.42, PD - 1, pil, s * PX, T0 + wallH + 0.15, 0); }
+    // ---- le grand toit courbe, coins relevés, tuiles bleu ardoise
+    const R1 = curvedRoof(w + 11, d + 11, 5, 1.6); R1.position.y = EAVE; ds.add(R1);
+    { const rl = (w + 11) / 2 - (d + 11) / 2; bx(ds, rl * 2 + 1.2, 0.55, 0.7, dark, 0, EAVE + 5.15, 0); for (const s of [-1, 1]) { bx(ds, 0.8, 1.1, 0.9, dark, s * (rl + 0.7), EAVE + 5.4, 0); } }
+    // ---- l'étage : petite salle lumineuse, puis second toit et la flèche dorée
+    const B2 = EAVE + 2.3, w2 = 16, d2 = 11, h2 = 3.6;
+    bx(ds, w2, h2, d2, plaster, 0, B2 + h2 / 2, 0);
+    for (const [len, x, z, ry] of [[w2, 0, d2 / 2, 0], [w2, 0, -d2 / 2, Math.PI], [d2, w2 / 2, 0, Math.PI / 2], [d2, -w2 / 2, 0, -Math.PI / 2]]) { const g2 = new THREE.Group(); g2.position.set(x, 0, z); g2.rotation.y = ry; ds.add(g2); const p = new THREE.Mesh(new THREE.PlaneGeometry(len - 1.2, 1.6), shoji(len - 1.2)); p.position.set(0, B2 + h2 - 1.3, 0.03); g2.add(p); bx(g2, len + 0.1, 0.22, 0.2, timber, 0, B2 + h2 - 0.4, 0.06); bx(g2, len + 0.1, 0.22, 0.2, timber, 0, B2 + h2 - 2.2, 0.06); }
+    for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) cyl(ds, 0.28, 0.28, h2, pil, sx * w2 / 2, B2 + h2 / 2, sz * d2 / 2, 10);
+    const R2 = curvedRoof(w2 + 8, d2 + 8, 3.8, 1.2); R2.position.y = B2 + h2 + 0.2; ds.add(R2);
+    { const yt = B2 + h2 + 0.2 + 3.8, rl = (w2 + 8 - d2 - 8) / 2; bx(ds, rl * 2 + 1, 0.5, 0.6, dark, 0, yt + 0.15, 0);
+      for (const s of [-1, 1]) { const fish = new THREE.Group(); fish.position.set(s * (rl + 0.5), yt + 0.5, 0); fish.rotation.y = s < 0 ? Math.PI : 0; ds.add(fish);   // shachihoko dorés
+        const body = new THREE.Mesh(new THREE.SphereGeometry(0.55, 12, 8), gold); body.scale.set(0.8, 1.3, 0.7); body.position.y = 0.6; fish.add(body);
+        const tail = new THREE.Mesh(new THREE.ConeGeometry(0.42, 1.1, 8), gold); tail.position.set(-0.45, 1.45, 0); tail.rotation.z = 0.9; fish.add(tail); }
+      cyl(ds, 0.12, 0.12, 4.2, gold, 0, yt + 2.2, 0, 8); for (let k = 0; k < 7; k++) { const ring = new THREE.Mesh(new THREE.TorusGeometry(0.42 - k * 0.03, 0.08, 6, 16).rotateX(Math.PI / 2), gold); ring.position.y = yt + 0.9 + k * 0.42; ds.add(ring); }
+      const jewel = new THREE.Mesh(new THREE.OctahedronGeometry(0.55, 0), new THREE.MeshStandardMaterial({ color: '#ffe680', emissive: '#ffb020', emissiveIntensity: 0.8, metalness: 0.6, roughness: 0.25 })); jewel.position.y = yt + 4.6; ds.add(jewel); glow(dy, 0, yt + 4.6, 0, '#ffd870', 4); }
+    // ---- le porche d'entrée au fronton arrondi (karahafu)
+    { const pz = PD / 2 - 0.2, py = T0 + wallH - 0.4;
+      for (const s of [-1, 1]) { cyl(ds, 0.32, 0.36, wallH - 0.4, pil, s * 4.4, T0 + (wallH - 0.4) / 2, pz, 12); cyl(ds, 0.5, 0.55, 0.35, capM, s * 4.4, T0 + 0.18, pz, 12); }
+      bx(ds, 9.6, 0.4, 0.4, pil, 0, py + 0.1, pz); bx(ds, 0.4, 0.4, 4, pil, -4.4, py + 0.1, pz - 2); bx(ds, 0.4, 0.4, 4, pil, 4.4, py + 0.1, pz - 2);
+      const arch = new THREE.CylinderGeometry(5.4, 5.4, 4.6, 28, 1, true, -Math.PI / 2, Math.PI); arch.rotateX(Math.PI / 2); const roofT = new THREE.MeshStandardMaterial({ map: roofTiles(), roughness: 0.55, side: THREE.DoubleSide });
+      const am = new THREE.Mesh(arch, roofT); am.scale.y = 0.42; am.position.set(0, py + 0.35, pz - 1.6); am.castShadow = true; ds.add(am);
+      const face = new THREE.Mesh(new THREE.CircleGeometry(5.3, 28, 0, Math.PI), plaster); face.scale.y = 0.42; face.position.set(0, py + 0.35, pz + 0.66); ds.add(face);
+      const board = new THREE.Mesh(new THREE.TorusGeometry(5.45, 0.2, 6, 28, Math.PI), dark); board.scale.y = 0.42; board.position.set(0, py + 0.35, pz + 0.72); ds.add(board);
+      const crest = new THREE.Mesh(new THREE.CircleGeometry(0.8, 24), gold); crest.position.set(0, py + 1.3, pz + 0.72); ds.add(crest);
+      // corde sacrée (shimenawa) et papiers en zigzag
+      const curve = new THREE.CatmullRomCurve3([V3(-4.2, py - 0.5, pz + 0.3), V3(-2, py - 1.15, pz + 0.35), V3(0, py - 1.3, pz + 0.35), V3(2, py - 1.15, pz + 0.35), V3(4.2, py - 0.5, pz + 0.3)]);
+      const rope = new THREE.Mesh(new THREE.TubeGeometry(curve, 30, 0.2, 8), M('#d8c38a', { roughness: 0.9 })); rope.castShadow = true; ds.add(rope);
+      const paper = new THREE.MeshStandardMaterial({ color: '#ffffff', side: THREE.DoubleSide, roughness: 0.7 });
+      for (const k of [0.2, 0.4, 0.6, 0.8]) { const q = curve.getPoint(k); for (let j = 0; j < 4; j++) { const pp = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.3), paper); pp.position.set(q.x + (j % 2 ? 0.12 : -0.12), q.y - 0.32 - j * 0.28, q.z + 0.05); ds.add(pp); } } }
+    // ---- l'enseigne de l'Arène
+    const sg = fancySign(['ARÈNE DE LACSÉRÈNE', 'Maître : Kinku · Combat / Électrik'], 'arene_elec', 12); sg.position.set(0, EAVE + 4.2, d / 2 + 5.2); dy.add(sg);
+    // ---- lanternes rouges suspendues sous l'avant-toit (elles se balancent)
+    { const lm = new THREE.MeshStandardMaterial({ color: '#ff5a2a', emissive: '#ff3a10', emissiveIntensity: 0.9, roughness: 0.6 });
+      for (const x of [-14, -10, -6.5, 6.5, 10, 14]) { const pv = new THREE.Group(); pv.position.set(x, EAVE - 0.3, PD / 2 + 1.6); dy.add(pv);
+        const body = new THREE.Mesh(new THREE.SphereGeometry(0.5, 14, 10), lm); body.scale.y = 1.35; body.position.y = -1.2; pv.add(body);
+        for (const yy of [-0.55, -1.85]) { const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.14, 12), dark); cap.position.y = yy; pv.add(cap); }
+        const str = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.5, 4), dark); str.position.y = -0.25; pv.add(str);
+        const gl = glow(pv, 0, -1.2, 0, '#ff8a4a', 2.6); pv.userData.noToon = true; body.userData.noToon = true;
+        GS.fx.push((dt, t) => { pv.rotation.z = Math.sin(t * 1.1 + x) * 0.06; pv.rotation.x = Math.sin(t * 0.8 + x * 0.3) * 0.04; gl.material.opacity = 0.7 + Math.sin(t * 2 + x) * 0.15; }); } }
+    // ---- bannières nobori, tambour taiko, pins taillés, jardin zen
+    for (const s of [-1, 1]) { const x = s * 6.6, z = PD / 2 + 3.0; cyl(dy, 0.09, 0.09, 6.6, dark, x, base + 3.3, z, 8); bx(dy, 1.4, 0.08, 0.08, dark, x + s * 0.65, base + 6.4, z);
+      const cloth = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 4.6, 1, 6), new THREE.MeshStandardMaterial({ map: canvasTex(96, 320, c => { c.fillStyle = s < 0 ? '#ffd23a' : '#2a5fbb'; c.fillRect(0, 0, 96, 320); c.fillStyle = s < 0 ? '#1d2a5a' : '#ffd23a'; c.font = 'bold 64px sans-serif'; c.textAlign = 'center'; c.fillText(s < 0 ? '⚡' : '✊', 48, 80); c.font = 'bold 30px Fredoka, sans-serif'; for (const [i, ch] of [...'KINKU'].entries()) c.fillText(ch, 48, 140 + i * 36); c.fillStyle = '#c0392b'; c.fillRect(0, 0, 96, 12); c.fillRect(0, 308, 96, 12); }), side: THREE.DoubleSide, roughness: 0.8 }));
+      cloth.position.set(x + s * 0.68, base + 4.1, z); dy.add(cloth); GS.fx.push((dt, t) => { cloth.rotation.y = Math.sin(t * 1.7 + s) * 0.18; });
+      colW(DJ.x + x, DJ.z + z, 0.4); }
+    { const tx = 10.6, tz = PD / 2 + 2.4, tk = new THREE.Group(); tk.position.set(tx, base, tz); tk.rotation.y = -0.5; dy.add(tk);
+      for (const s of [-1, 1]) { const leg = bx(tk, 0.18, 2.2, 0.18, timber, s * 0.75, 1.1, 0); leg.rotation.z = s * 0.25; }
+      const drum = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.0, 1.2, 24).rotateZ(Math.PI / 2), M('#7a3a1e', { roughness: 0.5 })); drum.position.y = 2.0; tk.add(drum);
+      for (const s of [-1, 1]) { const skin = new THREE.Mesh(new THREE.CircleGeometry(0.95, 24), new THREE.MeshStandardMaterial({ map: canvasTex(128, 128, c => { c.fillStyle = '#f3e6c4'; c.fillRect(0, 0, 128, 128); c.fillStyle = '#c0392b'; c.beginPath(); c.arc(64, 64, 26, 0, TAU); c.fill(); c.fillStyle = '#f3e6c4'; c.beginPath(); c.arc(64, 64, 9, 0, TAU); c.fill(); }) })); skin.position.set(s * 0.61, 2.0, 0); skin.rotation.y = s * Math.PI / 2; tk.add(skin); }
+      colW(DJ.x + tx, DJ.z + tz, 1.3); }
+    const pine = (x, z, k) => { const pg = new THREE.Group(); pg.position.set(x, base, z); pg.scale.setScalar(k); dy.add(pg); const tr = cyl(pg, 0.18, 0.28, 2.6, M('#5a3a22'), 0, 1.3, 0, 7); tr.rotation.z = 0.25;
+      for (const [px, py, pz, r] of [[0.5, 2.6, 0, 1.3], [-0.4, 2.1, 0.5, 0.95], [0.9, 3.3, -0.3, 0.9], [0.2, 3.7, 0.3, 0.7]]) { const cl = new THREE.Mesh(new THREE.SphereGeometry(r, 9, 6), M('#2f6a3a', { roughness: 0.8, flatShading: true })); cl.scale.y = 0.45; cl.position.set(px, py, pz); pg.add(cl); }
+      colW(DJ.x + x, DJ.z + z, 0.8 * k); };
+    pine(-10.5, PD / 2 + 3.4, 1.1); pine(15.5, PD / 2 + 3.6, 0.95); pine(-PW / 2 - 2.6, -2, 1.2); pine(PW / 2 + 2.6, 3, 1.1);
+    { const gm = new THREE.MeshStandardMaterial({ map: rep(canvasTex(128, 128, c => { c.fillStyle = '#e9e2d0'; c.fillRect(0, 0, 128, 128); c.strokeStyle = '#cfc6b0'; c.lineWidth = 3; for (let y = 4; y < 128; y += 10) { c.beginPath(); c.moveTo(0, y); for (let x = 0; x <= 128; x += 8) c.lineTo(x, y + Math.sin(x / 20) * 1.5); c.stroke(); } }), 3, 2), roughness: 0.95 });
+      for (const s of [-1, 1]) { const gz = new THREE.Mesh(new THREE.PlaneGeometry(9, 4).rotateX(-Math.PI / 2), gm); gz.position.set(s * -12.5, base + 0.02, PD / 2 + 3.4); gz.receiveShadow = true; dy.add(gz);
+        for (const [rx, rz, rs] of [[-1.5, 0.3, 0.9], [1.8, -0.6, 0.6], [0.4, 1, 0.45]]) { const rk = new THREE.Mesh(new THREE.DodecahedronGeometry(rs, 0), M('#7d776c', { flatShading: true })); rk.scale.y = 0.6; rk.position.set(s * -12.5 + rx, base + rs * 0.3, PD / 2 + 3.4 + rz); dy.add(rk); } } }
     merge(dy, ds);
     A.solid(DJ.x, DJ.z, w + 3.8, d + 3.8);
-    A.addDoor(DJ.x, DJ.z, 0, d / 2 + 1.9, 'arene5', { none: true });
+    A.addDoor(DJ.x, DJ.z, 0, d / 2 + 1.9, 'arene5', { none: true, labelY: 6.1, labelDist: -1.7 });
     // rayons de lumière dorée entre les arbres, poussières qui scintillent
     const sm = new THREE.MeshBasicMaterial({ map: shaftTex(), transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }); sm.userData.noToon = true;
     for (const [x, z, a] of [[-20, 8, 0.5], [18, 10, -0.4], [-14, 22, 0.3], [22, 20, -0.6]]) { const p = new THREE.Mesh(new THREE.PlaneGeometry(4, 18), sm); p.position.set(x, 8, z); p.rotation.set(0, a, 0.35); dy.add(p); }
@@ -1250,6 +1340,8 @@ export function gareNpcs(C) {
     { id: 'joelle5', name: 'Infirmière Iluna', look: C.joelle2, room: 'centre5', at: [0, -8.6, 0], talk: A.talkJoelle },
     { id: 'capa5', name: 'Mémoria', title: 'Maîtresse des Capacités', look: C.capa, room: 'centre5', at: [-5, -8.6, 0], talk: A.talkCapa },
     { id: 'vendeur5', name: 'Sora', title: 'Vendeuse', look: C.vendeuse, room: 'boutique5', at: [5.6, -7.4, 0], talk: async n => { await A.talk(n, ['Bienvenue à la Boutique de Lacsérène ! Ici, tout est calme… sauf les clients qui sortent du dojo.']); A.X().openShop({ role: 'balls', only: 'balls', name: 'Sora', title: 'Vendeuse de Lacsérène', icon: '🛒', line: 'Une Hyper Ball pour un Pokémon hyper rare !' }); } },
+    { id: 'rev6', name: 'Gaétan', title: 'Revendeur', look: { model: 'man', colors: { Shirt: '#c9a04a', Pants: '#3a2a1a', Hair: '#2b1d14' } }, at: [208, 26, 0.3], talk: n => A.talkRevendeur(n) },
+    { id: 'flic5', name: 'Ulrike', title: 'Ex-sbire Flichte', look: { model: 'worker', colors: { Worker_Vest: '#6b2fa0', Worker_Yellow: '#b6ff3a', Worker_Orange: '#ff7a1a' } }, at: [194, 24, 0.2], talk: async n => { await A.talk(n, ["Halt ! … Pardon, vieux réflexe. Je suis Ulrike, ancienne sbire de la Team Flichte.","Depuis que Wolfgang s'est fait battre, je me suis reconvertie : je vends des Balls aux dresseurs. C'est moins fatigant que de garder un entrepôt."]); A.X().openShop({ role: 'balls', name: 'Ulrike', title: 'Ex-sbire Flichte · marchand ambulant', icon: '🟣', line: "Des Balls de qualité allemande ! Enfin… de qualité." }); } },
     { id: 'soin5', name: 'Kaede', title: 'Pharmacienne', look: C.vendeur, room: 'boutique5', at: [10.4, -7.4, 0], talk: async n => { await A.talk(n, ['Rayon soins de Lacsérène ! Après un combat au dojo, tout le monde passe ici. Tout le monde.']); A.X().openShop({ role: 'balls', only: 'heal', name: 'Kaede', title: 'Pharmacienne · rayon soins', icon: '🧪', line: 'Un Pokémon en forme est un Pokémon qui gagne.' }); } },
     // ---------- le dojo du Maître Kinku (5e Arène) ----------
     { id: 'guide5', name: 'Guide de l\'Arène', look: C.guide, room: 'arene5', at: [14, 30, -0.9], talk: n => A.talk(n, f().badge5 ? ['Le Badge Harmonie ! Tu as trouvé la vérité du combat. Moi, je cherche encore mes clés.', 'Pour le Grand Nord, c\'est l\'avion : l\'aérodrome est juste derrière le dojo, plein sud.'] : !f().puz_arene5 ? ['Bienvenue au dojo de Lacsérène ! Pour entrer, il faut frapper les mannequins dans l\'ordre des {b}ceintures{/b}.', 'Un indice ? Au karaté, on commence avec une ceinture toute claire… et on finit avec la plus foncée de toutes. Osu !'] : ['Bienvenue au dojo de Lacsérène ! Le {b}Maître Kinku{/b} y enseigne la vérité du combat.', 'Ses Pokémon sont de type {b}Combat{/b} et {b}Électrik{/b}. Le {b}Sol{/b}, le {b}Psy{/b} et le {b}Vol{/b} te seront précieux… et méfie-toi de son Pohmarmotte !']) },
