@@ -1984,14 +1984,14 @@ function openTrainerCard() {
 
 /* ---------- options ---------- */
 const OPT_KEY = 'pokewiwi-options';
-const OPT = Object.assign({ music: 70, sfx: 90, text: 1, cam: 1, shake: 1, quality: 'basse', village: 'nouveau' }, (() => { try { return JSON.parse(localStorage.getItem(OPT_KEY) || '{}'); } catch { return {}; } })());
+const OPT = Object.assign({ music: 70, sfx: 90, amb: 100, coups: 100, text: 1, cam: 1, shake: 1, quality: 'basse', village: 'nouveau' }, (() => { try { return JSON.parse(localStorage.getItem(OPT_KEY) || '{}'); } catch { return {}; } })());
 // v2 : le jeu s'ouvre en graphismes « Basse » (léger pour tous les PC). Les anciennes options enregistraient « Ultra » d'office :
 // on repasse en Basse une fois ; ensuite, le choix fait dans Menu → Options est gardé.
 if ((OPT.qv || 1) < 2) { OPT.quality = 'basse'; OPT.qv = 2; OPT.qualityTip = true; }
 setVillageStyle(OPT.village); setQuality(OPT.quality);   // la qualité choisie (Basse par défaut) s'applique dès le lancement
 function applyOptions() {
   Sound.musicVol = 0.42 * OPT.music / 70; if (Sound.musicBus) Sound.musicBus.gain.value = Sound.musicVol;
-  if (Sound.sfxBus) Sound.sfxBus.gain.value = 0.9 * OPT.sfx / 90; DLG.speed = OPT.text; FEEL.strength = OPT.shake;
+  Object.assign(Sound.lvl, { sfx: OPT.sfx / 90, amb: OPT.amb / 100, punch: OPT.coups / 100 }); Sound.applyLevels(); DLG.speed = OPT.text; FEEL.strength = OPT.shake;
   try { localStorage.setItem(OPT_KEY, JSON.stringify(OPT)); } catch { }
 }
 function openOptions() {
@@ -2000,6 +2000,8 @@ function openOptions() {
   const choice = (label, key, opts, onSet) => { const r = el('div', 'opt-row'); r.appendChild(el('span', 'opt-lbl', label)); const g = el('div', 'opt-choices'); for (const [v, t] of opts) { const b = el('button', 'chip' + (OPT[key] === v ? ' on' : ''), t); b.addEventListener('click', () => { OPT[key] = v; applyOptions(); onSet && onSet(v); Sound.blip(); openOptions(); }); g.appendChild(b); } r.appendChild(g); box.appendChild(r); };
   slider('🎵 Volume de la musique', 'music', 0, 100, 5, v => v + ' %');
   slider('🔊 Volume des sons', 'sfx', 0, 100, 5, v => v + ' %');
+  slider('🌿 Ambiances (oiseaux, vent, vagues…)', 'amb', 0, 150, 10, v => v + ' %');
+  slider('💥 Sons de combat', 'coups', 0, 150, 10, v => v + ' %');
   choice('💬 Vitesse du texte', 'text', [[0.5, 'Lente'], [1, 'Normale'], [2.2, 'Rapide']]);
   slider('🖱️ Sensibilité de la caméra', 'cam', 0.4, 2, 0.1, v => '×' + (+v).toFixed(1));
   choice('📳 Secousses de l’écran', 'shake', [[1, 'Normales'], [0.5, 'Douces'], [0, 'Aucune']], v => { FEEL.strength = v; });

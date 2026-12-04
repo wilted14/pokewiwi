@@ -333,11 +333,19 @@ Object.assign(Sound, {
     if (!this.ctx || this.sfx3Loaded || !this.sfxBus) return; this.sfx3Loaded = true;
     const ctx = this.ctx, comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -16; comp.knee.value = 6; comp.ratio.value = 5; comp.attack.value = 0.002; comp.release.value = 0.16;
-    this.punchBus = ctx.createGain(); this.punchBus.gain.value = 1.3; this.punchBus.connect(comp); comp.connect(this.sfxBus);
-    this.ambBus = ctx.createGain(); this.ambBus.gain.value = 0.55; this.ambBus.connect(this.sfxBus);
+    this.punchBus = ctx.createGain(); this.punchBus.connect(comp); comp.connect(this.sfxBus);
+    this.ambBus = ctx.createGain(); this.ambBus.connect(this.sfxBus);
+    this.applyLevels();
     this.lieu = { key: null, layers: [], buf: {}, spotT: 0 };
     // les bruitages sont petits (2 Mo) : on les charge un peu après le démarrage, sans gêner le reste
     setTimeout(() => { for (const list of Object.values(SFX3)) for (const n of list) fetch(`assets/audio/sfx3/${n}.ogg`).then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(a => ctx.decodeAudioData(a)).then(b => { this.buf['3:' + n] = b; }).catch(() => {}); }, 1200);
+  },
+  /** réglages du joueur (Options), de 0 à 1,5 : sons, ambiances, coups de combat */
+  lvl: { sfx: 1, amb: 1, punch: 1 },
+  applyLevels() {
+    if (this.sfxBus) this.sfxBus.gain.value = 0.9 * this.lvl.sfx;
+    if (this.ambBus) this.ambBus.gain.value = 0.55 * this.lvl.amb;
+    if (this.punchBus) this.punchBus.gain.value = 1.3 * this.lvl.punch;
   },
   /** un son du lot 3 dans le bus « punch » ; delay en secondes, pan de -1 à 1 */
   p3(kind, vol = 0.8, rate = 1, delay = 0, pan = 0, bus) {
