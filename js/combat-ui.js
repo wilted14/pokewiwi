@@ -569,6 +569,11 @@ export function startTrainerBattle(tr) {
     for (const f of foes) p.dexSeen.add(f.dex);
     const npcPos = tr.npc ? tr.npc.group.position : p.tpos.clone().add(new THREE.Vector3(0, 0, 10));
     const dir = new THREE.Vector3(npcPos.x - p.tpos.x, 0, npcPos.z - p.tpos.z); const dist = Math.max(4, dir.length()); dir.normalize();
+    if (!tr.stay && !(p.island && p.island.interior)) {
+      const ok = d => { const L = Math.max(7.5, dist * 0.9), m = p.tpos.clone().addScaledVector(d, L), rx = -d.z, rz = d.x, ow = [m.x - d.x * 5.6 - rx * 3.2, m.z - d.z * 5.6 - rz * 3.2];
+        return [[m.x, m.z], [m.x + d.x * 2.6, m.z + d.z * 2.6], [(m.x + p.tpos.x) / 2, (m.z + p.tpos.z) / 2], ow, [ow[0] - d.x * 1.6 - rx * 1.8, ow[1] - d.z * 1.6 - rz * 1.8]].every(([x, z]) => freeSpot(p.island, x, z)); };
+      if (!ok(dir)) for (const a of [0.5, -0.5, 1.0, -1.0, 1.57, -1.57, 2.1, -2.1, Math.PI]) { const d = dir.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), a); if (ok(d)) { dir.copy(d); break; } }
+    }
     const mpos = inRoom(p.tpos.clone().addScaledVector(dir, Math.max(7.5, dist * 0.9)), 3); mpos.y = terrainHeightAt(mpos.x, mpos.z);
     const w = fakeWild(foes[0], mpos, p.island);
     const B = new Battle({ name: p.cfg.pseudo, mons: team, active: lead }, { name: tr.title ? tr.title + ' ' + tr.name : tr.name, wild: false, mons: foes, active: 0 });
@@ -577,8 +582,9 @@ export function startTrainerBattle(tr) {
     p.tyaw = Math.atan2(dir.x, dir.z);
     S.wTexN = w.sprite.material.map; S.wTexF = flippedTex(foes[0].dex, false);
     computeLayout(); S.hiddenWilds = []; clearArena(); S.rings = [makeRing('#5ab4ff'), makeRing('#ff6a5a')]; S.shake = 0;
-    placeTrainer();
-    if (tr.npc && !tr.stay) { S.npcHome = tr.npc.group.position.clone(); const np = inRoom(mpos.clone().addScaledVector(dir, 2.6), 1.2); np.y = terrainHeightAt(np.x, np.z); tr.npc.group.position.copy(np); tr.npc.lookAt(p.tpos.x, p.tpos.z); }
+    S.p0 = p.tpos.clone(); placeTrainer();
+    if (tr.npc && !tr.stay) { S.npcHome = tr.npc.group.position.clone(); const np = inRoom(mpos.clone().addScaledVector(dir, 2.6), 1.2); np.y = terrainHeightAt(np.x, np.z); tr.npc.group.position.copy(np); tr.npc.lookAt(p.tpos.x, p.tpos.z);
+      if (tr.npc2) { S.npc2Home = tr.npc2.group.position.clone(); const q = inRoom(np.clone().add(new THREE.Vector3(-dir.z * 1.9, 0, dir.x * 1.9)).addScaledVector(dir, 0.6), 1.2); q.y = terrainHeightAt(q.x, q.z); tr.npc2.group.position.copy(q); tr.npc2.lookAt(p.tpos.x, p.tpos.z); } }
     else if (tr.npc && !tr.still) tr.npc.lookAt(p.tpos.x, p.tpos.z);
     X.onStart(S);
     document.body.classList.add('in-battle');
@@ -663,9 +669,11 @@ async function chooseMode(fight) {
   menu();
 }
 /** Le dresseur se place derrière son Pokémon, face au sauvage */
+/** sol où l'on peut se tenir : praticable ET pas interdit (voies ferrées, quais d'en face, eau…) */
+function freeSpot(isl, x, z) { if (!isl || !isl.walkable) return terrainHeightAt(x, z) > 0.4; if (!isl.walkable(x, z)) return false; return !(isl.blocked && isl.blocked(x, z)); }
 function placeTrainer() {
   const p = S.p, L = S.layout, tp = L.trainer;
-  const isl = p.island, okSpot = isl && isl.walkable ? isl.walkable(tp.x, tp.z) : terrainHeightAt(tp.x, tp.z) > 0.4;
+  const isl = p.island, okSpot = freeSpot(isl, tp.x, tp.z);   // sinon on reste où l'on est (jamais coincé sur des rails)
   if (okSpot) { p.tpos.x = tp.x; p.tpos.z = tp.z; p.tpos.y = Math.max(p.tpos.y, terrainHeightAt(tp.x, tp.z)); }
   p.tyaw = Math.atan2(S.w.pos.x - p.tpos.x, S.w.pos.z - p.tpos.z);
   if (p.trainer) { p.trainer.group.visible = true; if (p.trainer.label) p.trainer.label.visible = false; }
@@ -859,6 +867,8 @@ function endInner(restore) {
   if (w.aura && w.ring2) { scene.remove(w.aura, w.ring2); w.aura.material.dispose(); w.ring2.geometry.dispose(); w.ring2.material.dispose(); w.aura = w.ring2 = null; }   // (aura du Pokémon fétiche d'un dresseur : celle des légendaires/shiny sauvages leur appartient)
   if (w.fake) { scene.remove(w.sprite, w.shadow); w.sprite.material.dispose(); w.shadow.geometry.dispose(); w.gone = true; }
   if (S.trainer && S.trainer.npc && S.npcHome) S.trainer.npc.group.position.copy(S.npcHome);
+  if (S.trainer && S.trainer.npc2 && S.npc2Home) S.trainer.npc2.group.position.copy(S.npc2Home);
+  if (S.p0 && !freeSpot(S.p.island, S.p.tpos.x, S.p.tpos.z)) S.p.tpos.copy(S.p0);   // jamais coincé après un combat
   const resolveFn = S.resolve, result = !!S.result;
   setTimeout(() => resolveFn && resolveFn(result), 0);
   if (S.wTexF) { if (!w.gone) w.sprite.material.map = S.wTexN; S.wTexF.dispose(); } if (S.rings) for (const r of S.rings) { scene.remove(r); r.geometry.dispose(); r.material.dispose(); }
@@ -965,29 +975,93 @@ function artImg(m, cls = 'lm-art') { const im = el('img', cls); im.src = monArt(
    ===================================================================== */
 export function evolveFlow(m, e) {
   return new Promise(resolve => {
-    const box = $('evoBox'), old = $('evoOld'), nw = $('evoNew'), txt = $('evoTxt'), btns = $('evoBtns');
+    const box = $('evoBox'), old = $('evoOld'), nw = $('evoNew'), txt = $('evoTxt'), btns = $('evoBtns'), stage = box.querySelector('.evo-stage');
     const sp = DEX[e.to], before = UP(m.name);
+    const tOld = ((DEX[m.dex] && DEX[m.dex].types) || ['Normal'])[0], tNew = (sp.types || ['Normal'])[0];
+    const c1 = typeColor(tOld), c2 = typeColor(tNew);
+    box.style.setProperty('--evo-c', c1); box.style.setProperty('--evo-c2', c2);
     old.src = monArt(m.dex, m.shiny); nw.src = monArt(e.to, m.shiny);
-    box.className = 'ov evo'; box.classList.remove('hidden'); btns.innerHTML = '';
-    txt.textContent = `Quoi ? ${before} évolue !`; X.Sound.cry(false);
-    let cancelled = false, t0 = performance.now(), raf = 0;
+    // décor : toile de particules, rayons de lumière, flash
+    let cv = box.querySelector('canvas.evo-fx'); if (!cv) { cv = document.createElement('canvas'); cv.className = 'evo-fx'; box.prepend(cv); }
+    if (!stage.querySelector('.evo-rays')) stage.prepend(el('div', 'evo-rays'));
+    let flash = box.querySelector('.evo-flash'); if (!flash) { flash = el('div', 'evo-flash'); box.appendChild(flash); } flash.classList.remove('go');
+    box.className = 'ov evo intro'; box.classList.remove('hidden'); btns.innerHTML = '';
+    txt.textContent = `Quoi ? ${before} évolue !`; txt.classList.remove('evo-txt-in'); void txt.offsetWidth; txt.classList.add('evo-txt-in');
+    old.style.opacity = 1; nw.style.opacity = 0; old.style.transform = nw.style.transform = '';
+    X.Sound.cry(false);
+    const song = X.Sound.evoSong ? X.Sound.evoSong(e.to, tNew) : null;
+    let cancelled = false, phase = 'build', t0 = performance.now(), tEnd = 0, raf = 0, live = true, ph = 0, last = t0;
     const stop = el('button', 'btn btn-big', '✋ Arrêter l\'évolution'); stop.addEventListener('click', () => { cancelled = true; }); btns.appendChild(stop);
-    box.classList.add('running');
-    const DUR = 5200;
-    const step = () => {
-      const t = performance.now() - t0, k = Math.min(1, t / DUR);
-      const freq = 1.2 + k * k * 14, ph = Math.sin(t / 1000 * freq * Math.PI * 2);
-      old.style.opacity = ph > 0 ? 1 : 0; nw.style.opacity = ph > 0 ? 0 : 1;
-      const s = 1 + Math.sin(t / 1000 * freq * Math.PI) * 0.06; old.style.transform = nw.style.transform = `scale(${s})`;
-      if (cancelled) { cancelAnimationFrame(raf); box.classList.remove('running'); old.style.opacity = 1; nw.style.opacity = 0; old.style.transform = ''; txt.textContent = `Hein ? ${before} n'a pas évolué !`; m.evoCancel = m.level; return finish(false); }
-      if (k >= 1) { box.classList.remove('running'); box.classList.add('done'); old.style.opacity = 0; nw.style.opacity = 1; nw.style.transform = ''; X.Sound.evolve(); X.confetti && X.confetti();
-        const learn = evolve(m, e.to); m.evoCancel = null; X.onEvolved && X.onEvolved(m);
-        txt.textContent = `Félicitations ! Ton ${before} a évolué en ${UP(sp.name)} !`; return finish(true, learn); }
+    const g = cv.getContext('2d'), dpr = Math.min(2, window.devicePixelRatio || 1);
+    const rgb = h => { const n = parseInt(h.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; };
+    const C1 = rgb(c1), C2 = rgb(c2), GOLD = [255, 226, 140], WHITE = [255, 255, 255];
+    const motes = [], spiral = [], burst = [], rings = [];
+    const W = () => cv.width / dpr, Hh = () => cv.height / dpr;
+    const resize = () => { const r = box.getBoundingClientRect(); cv.width = Math.max(1, r.width * dpr); cv.height = Math.max(1, r.height * dpr); };
+    resize();
+    for (let i = 0; i < 70; i++) motes.push({ x: Math.random() * W(), y: Math.random() * Hh(), r: 0.8 + Math.random() * 2.4, v: 8 + Math.random() * 22, ph: Math.random() * 7, c: Math.random() < 0.5 ? C1 : WHITE });
+    const center = () => { const a = stage.getBoundingClientRect(), b = box.getBoundingClientRect(); return [a.left - b.left + a.width / 2, a.top - b.top + a.height / 2, a.width / 2]; };
+    let ringT = 0;
+    const DUR = 8200;
+    const step = now => {
+      if (!live) return;
+      const dt = Math.min(0.05, (now - last) / 1000); last = now;
+      const t = now - t0, k = Math.min(1, t / DUR);
+      if (cv.width !== Math.round(box.clientWidth * dpr)) resize();
+      const [cx, cy, rad] = center();
+      // --- les Pokémon ---
+      if (phase === 'build') {
+        if (t > 1300 && !box.classList.contains('running')) { box.classList.remove('intro'); box.classList.add('running'); }
+        if (t > 1300) {
+          const u = Math.min(1, (t - 1300) / (DUR - 1300 - 700)), freq = 0.45 + u * u * 4.6; ph += dt * freq * Math.PI * 2;
+          let w = 0.5 + 0.5 * Math.cos(ph); if (t > DUR - 700) w = Math.max(0, w - (t - (DUR - 700)) / 700);
+          const sq = t > DUR - 700 ? 1 - (t - (DUR - 700)) / 700 * 0.35 : 1;
+          old.style.opacity = w; nw.style.opacity = 1 - w;
+          old.style.transform = `scale(${(0.82 + 0.18 * w) * sq})`; nw.style.transform = `scale(${(0.82 + 0.18 * (1 - w)) * sq})`;
+          song && song.setIntensity(u);
+        } else { const s = 1 + Math.sin(t / 260) * 0.03; old.style.transform = `scale(${s})`; }
+        // des lumières qui tournent en spirale vers le Pokémon
+        if (t > 1000) { const n = Math.random() < 0.2 + k * 1.6 ? (k > 0.6 ? 3 : 1) : 0; for (let i = 0; i < n; i++) spiral.push({ a: Math.random() * Math.PI * 2, d: rad * (1.6 + Math.random() * 1.4), s: 0.6 + Math.random() * 0.8, c: Math.random() < 0.35 ? GOLD : Math.random() < 0.5 ? C1 : WHITE, r: 1.5 + Math.random() * 2.5 }); }
+        ringT += dt; if (t > 1300 && ringT > 1.4 - k * 0.9) { ringT = 0; rings.push({ r: rad * 0.4, a: 0.55, c: C1, v: 160 }); }
+        if (cancelled) {
+          phase = 'cancel'; box.classList.remove('running', 'intro'); old.style.opacity = 1; nw.style.opacity = 0; old.style.transform = ''; nw.style.transform = '';
+          txt.textContent = `Hein ? ${before} n'a pas évolué !`; m.evoCancel = m.level; song && song.sad(); spiral.length = 0; finish(false);
+        } else if (t >= DUR) {
+          phase = 'done'; tEnd = now; box.classList.remove('running', 'intro'); box.classList.add('done');
+          flash.classList.remove('go'); void flash.offsetWidth; flash.classList.add('go');
+          old.style.opacity = 0; nw.style.opacity = 1; spiral.length = 0;
+          for (let i = 0; i < 140; i++) { const a = Math.random() * Math.PI * 2, v = 90 + Math.random() * 420; burst.push({ x: cx, y: cy, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 60, life: 1.6 + Math.random() * 2.2, max: 0, rot: Math.random() * 6, vr: (Math.random() - 0.5) * 8, petal: Math.random() < 0.55, r: 3 + Math.random() * 5, c: [C2, WHITE, GOLD, C2][i % 4] }); burst[burst.length - 1].max = burst[burst.length - 1].life; }
+          for (let i = 0; i < 3; i++) rings.push({ r: rad * 0.5, a: 0.9 - i * 0.2, c: i ? C2 : WHITE, v: 380 - i * 90 });
+          X.Sound.evolve && !song && X.Sound.evolve(); song && song.finale();
+          const learn = evolve(m, e.to); m.evoCancel = null; X.onEvolved && X.onEvolved(m);
+          txt.textContent = `Félicitations ! Ton ${before} a évolué en ${UP(sp.name)} !`; txt.classList.remove('evo-txt-in'); void txt.offsetWidth; txt.classList.add('evo-txt-in');
+          finish(true, learn);
+        }
+      } else if (phase === 'done') {
+        const u = Math.min(1, (now - tEnd) / 900), ease = 1 + 0.28 * Math.sin(u * Math.PI) * (1 - u) - 0.0;   // apparition avec un léger rebond
+        nw.style.transform = `translateY(${Math.sin((now - tEnd) / 900) * 7}px) scale(${(0.7 + 0.3 * (1 - Math.pow(1 - u, 3))) * ease})`;
+        if (Math.random() < 0.12) burst.push({ x: cx + (Math.random() - 0.5) * rad * 2, y: cy + rad * 0.9, vx: (Math.random() - 0.5) * 20, vy: -30 - Math.random() * 40, life: 3, max: 3, rot: 0, vr: 1, petal: true, r: 2.5 + Math.random() * 3, c: Math.random() < 0.5 ? C2 : GOLD });
+      }
+      // --- la toile ---
+      g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W(), Hh()); g.globalCompositeOperation = 'lighter';
+      const dot = (x, y, r, c, a) => { const gr = g.createRadialGradient(x, y, 0, x, y, r * 3); gr.addColorStop(0, `rgba(${c[0]},${c[1]},${c[2]},${a})`); gr.addColorStop(0.35, `rgba(${c[0]},${c[1]},${c[2]},${a * 0.35})`); gr.addColorStop(1, `rgba(${c[0]},${c[1]},${c[2]},0)`); g.fillStyle = gr; g.beginPath(); g.arc(x, y, r * 3, 0, Math.PI * 2); g.fill(); };
+      for (const q of motes) { q.y -= q.v * dt; q.x += Math.sin(now / 1400 + q.ph) * 0.3; if (q.y < -10) { q.y = Hh() + 10; q.x = Math.random() * W(); q.c = phase === 'done' ? (Math.random() < 0.5 ? C2 : WHITE) : q.c; } dot(q.x, q.y, q.r, q.c, 0.35 + 0.3 * Math.sin(now / 500 + q.ph)); }
+      for (let i = spiral.length - 1; i >= 0; i--) { const q = spiral[i]; q.d -= (60 + 260 * k) * q.s * dt; q.a += (1.2 + 3 * k) * dt * (rad / Math.max(20, q.d)); if (q.d < rad * 0.12) { spiral.splice(i, 1); continue; } dot(cx + Math.cos(q.a) * q.d, cy + Math.sin(q.a) * q.d * 0.85, q.r, q.c, Math.min(1, (q.d / rad - 0.12) * 1.2) * 0.9); }
+      for (let i = rings.length - 1; i >= 0; i--) { const q = rings[i]; q.r += q.v * dt; q.a -= dt * 0.45; if (q.a <= 0) { rings.splice(i, 1); continue; } g.strokeStyle = `rgba(${q.c[0]},${q.c[1]},${q.c[2]},${q.a})`; g.lineWidth = 2.5; g.beginPath(); g.arc(cx, cy, q.r, 0, Math.PI * 2); g.stroke(); }
+      g.globalCompositeOperation = 'source-over';
+      for (let i = burst.length - 1; i >= 0; i--) {
+        const q = burst[i]; q.life -= dt; if (q.life <= 0) { burst.splice(i, 1); continue; }
+        q.vx *= 1 - dt * 1.4; q.vy = q.vy * (1 - dt * 1.4) + 30 * dt; q.x += q.vx * dt + Math.sin(now / 400 + i) * 0.4; q.y += q.vy * dt; q.rot += q.vr * dt;
+        const a = Math.min(1, q.life / q.max * 2.2); g.save(); g.translate(q.x, q.y); g.rotate(q.rot); g.fillStyle = `rgba(${q.c[0]},${q.c[1]},${q.c[2]},${a})`;
+        if (q.petal) { g.beginPath(); g.ellipse(0, 0, q.r * 1.5, q.r * 0.6, 0, 0, Math.PI * 2); g.fill(); }
+        else { g.beginPath(); for (let j = 0; j < 8; j++) { const rr = j % 2 ? q.r * 0.4 : q.r * 1.3, aa = j * Math.PI / 4; g.lineTo(Math.cos(aa) * rr, Math.sin(aa) * rr); } g.closePath(); g.fill(); }
+        g.restore();
+      }
       raf = requestAnimationFrame(step);
     };
     const finish = (ok, learn = []) => {
       btns.innerHTML = ''; const b = el('button', 'btn btn-primary btn-big', 'Continuer');
-      b.addEventListener('click', async () => { box.classList.add('hidden'); for (const id of learn) await askLearn(m, id); X.saveGame(); resolve(ok); }); btns.appendChild(b);
+      b.addEventListener('click', async () => { live = false; cancelAnimationFrame(raf); song && song.stop(1.6); box.classList.add('hidden'); nw.style.transform = old.style.transform = ''; for (const id of learn) await askLearn(m, id); X.saveGame(); resolve(ok); }); btns.appendChild(b);
     };
     raf = requestAnimationFrame(step);
   });

@@ -109,7 +109,7 @@ const REGION = {
     if (Math.abs(lz - RIVER_Z) < 4.6 && lz < -380 && !onBridge(lx, lz)) return true;   // on ne nage pas (encore)
     if (lz < -262 && lx > 50) {
       if (!(f && f.badge1)) { ADV.bump = 'garde'; return true; }
-      if (!f.pflichtA && lz < -338) { ADV.bump = 'jurgen'; return true; }
+      if (!f.pflichtA && lz < -338) { ADV.bump = 'bodo'; return true; }
       if (!f.pflichtB && lz < -478) { ADV.bump = 'helga'; return true; }
     }
     if (f && !f.badge2 && lx < -36 && lz < -620) { ADV.bump = 'garde3'; return true; }
@@ -1637,13 +1637,10 @@ const NPC_DEFS = [
   // revendeurs de Pokémon (un par ville)
   { id: 'rev1', name: 'Gaston', title: 'Revendeur', look: C.revendeur, at: [20.2, 211, 0], talk: talkRevendeur },
   { id: 'rev2', name: 'Gaspard', title: 'Revendeur', look: C.revendeur, at: [28.2, -161, 0], talk: talkRevendeur },
-  { id: 'rev3', name: 'Gustave', title: 'Revendeur', look: C.revendeur, at: [66.2, -695, 0], talk: talkRevendeur },
+  { id: 'rev3', name: 'Gustave', title: 'Revendeur', look: C.revendeur, at: [32.2, -699, 0], talk: talkRevendeur },
   // ----- Route 2 : la Team Pflicht et les dresseurs -----
-  { id: 'jurgen', name: 'Jürgen', title: 'Sbire Pflicht', look: C.pflicht, at: [72, -332, 0], onWin: pflichtA, trainer: { team: [{ dex: 109, level: 9 }, { dex: 58, level: 10 }], prize: 420,
-    intro: ['HALT ! Kontrolle ! Ici, c\'est une zone de travaux officielle de la {b}Team Pflicht{/b} !', '« Pflicht », ça veut dire « devoir ». Et mon devoir, c\'est de t\'empêcher de passer. Das ist Pflicht !', 'Tu as ton formulaire B-27 de passage, en trois exemplaires, tamponné par la mairie ? … Nein ? Alors c\'est le COMBAT !'],
-    lose: ['Ach nein ! Mein Smogo ! Ce n\'était pas prévu dans le planning !'], win: 'Ordnung muss sein ! L\'ordre, toujours l\'ordre !', after: 'Je note ton nom dans mon carnet. En trois exemplaires. Avec un stylo réglementaire.' } },
   { id: 'heidi', name: 'Heidi', title: 'Sbire Pflicht', look: C.pflichtF, at: [52, -374, 0.5], trainer: { team: [{ dex: 41, level: 10 }, { dex: 88, level: 11 }], prize: 440,
-    intro: ['Achtung ! Tu marches sur la pelouse réglementaire de la Team Pflicht !', 'Amende de 50 Pokédollars… ou un combat. C\'est le règlement, article Phasenfeld-12 !'],
+    intro: ['Achtung ! Bodo et Kurt viennent de passer en courant : ils disent qu\'un dresseur a forcé la barrière du chantier… C\'est toi ?!', 'En plus, tu marches sur la pelouse réglementaire de la Team Pflicht ! Amende de 50 Pokédollars… ou un combat. Article Phasenfeld-12 !'],
     lose: ['Mein Gott… Tu es plus rapide qu\'un train allemand. Et nos trains sont TOUJOURS à l\'heure !', '… Presque toujours.'], win: 'Pünktlich und präzis ! Ponctuelle et précise !', after: 'Phasenfeld… Phasen… feld… J\'adore ce mot. Ça sonne comme un éternuement très organisé.' } },
   { id: 'bruno', name: 'Bruno', title: 'Randonneur', look: C.randonneur, at: [92, -412, -0.7], trainer: { team: [{ dex: 74, level: 10 }, { dex: 32, level: 11 }], prize: 400,
     intro: ['Tu as vu ces types en violet ? Ils ont mis des panneaux « Verboten » sur MES rochers !', 'Je suis tellement énervé que je vais me battre contre… toi. Désolé, tu passais par là.'],
@@ -1651,13 +1648,20 @@ const NPC_DEFS = [
   { id: 'coralie', name: 'Coralie', title: 'Pêcheuse', look: C.pecheuse, at: [70, -455, 0.9], trainer: { team: [{ dex: 129, level: 8 }, { dex: 129, level: 8 }, { dex: 54, level: 12 }], prize: 380,
     intro: ['Chut ! Tu fais fuir les poissons ! … Ah, c\'était déjà fait. Bon, combat ?'], lose: ['Mes Magicarpe ont fait de leur mieux. C\'est-à-dire : des éclaboussures.'], win: 'Ça mord ! Enfin… ça gagne !', after: 'Un jour je pêcherai un Léviator. En attendant, je pêche des bottes. J\'en ai 14.' } },
   { id: 'helga', name: 'Helga', title: 'Kommandantin', look: C.helga, at: [85, -472, 0], onWin: pflichtB, trainer: { team: [{ dex: 23, level: 12 }, { dex: 37, level: 13 }, { dex: 109, level: 14 }], prize: 1200,
-    intro: ['So, so, so… Le petit dresseur qui dérange nos travaux. Je suis la {b}Kommandantin Helga{/b}, de la Team Pflicht !', 'Notre plan est simple, efficace et parfaitement organisé : le {b}Phasenfeld{/b} !', 'Un champ d\'énergie qui rendra tous les Pokémon de la région… OBÉISSANTS. ET. PONCTUELS.', 'Plus de Ronflex qui dorment au milieu de la route ! Plus de Psykokwak qui oublient pourquoi ils sont venus ! Das ist Pflicht !', 'Mes Pokémon Poison et Feu vont te brûler… ET t\'intoxiquer. Schnell, schnell !'],
+    intro: ['So, so, so… Le petit dresseur qui dérange nos travaux. Bodo, Kurt, Heidi : trois rapports d\'incident en une seule matinée ! Je suis la {b}Kommandantin Helga{/b}, de la Team Pflicht !', 'Notre plan est simple, efficace et parfaitement organisé : le {b}Phasenfeld{/b} !', 'Un champ d\'énergie qui rendra tous les Pokémon de la région… OBÉISSANTS. ET. PONCTUELS.', 'Plus de Ronflex qui dorment au milieu de la route ! Plus de Psykokwak qui oublient pourquoi ils sont venus ! Das ist Pflicht !', 'Mes Pokémon Poison et Feu vont te brûler… ET t\'intoxiquer. Schnell, schnell !'],
     lose: ['Unmöglich ! Impossible ! Mon planning était parfait, au quart de seconde près !'], win: 'Pünktlichkeit ! La ponctualité gagne toujours !', after: 'Je dois remplir le rapport de ma défaite. Formulaire D-404. Il fait douze pages. Recto verso.' } },
   // ----- Port-Brume -----
-  { id: 'dieter', name: 'Dieter', title: 'Sbire Pflicht', look: C.pflicht, at: [44, -716, 0.7], trainer: { team: [{ dex: 23, level: 14 }, { dex: 37, level: 14 }], prize: 560,
-    intro: ['Ne cherche pas sur Internet : personne ne sait traduire « Flishtin fazen fuchte ». Même pas le Direktor.', 'Kein Zutritt ! Pas d\'accès ! Le Generator est en phase de chauffe. Phase… Phasenfeld ! Ha ! Jeu de mots allemand !', '… Personne ne rit jamais à mes blagues. COMBAT !'], lose: ['Ach… Même mon Goupix s\'ennuie avec moi.'], win: 'Ha ! Ça, c\'est de l\'humour allemand : efficace !', after: 'Tu sais pourquoi le Phasenfeld est violet ? Parce que… non, je n\'ai pas de chute. Pflicht.' } },
-  { id: 'klaus', name: 'Klaus', title: 'Kommandant', look: C.klaus, at: [62, -718, 0], onWin: pflichtC, trainer: { team: [{ dex: 434, level: 16 }, { dex: 240, level: 17 }, { dex: 109, level: 18 }], prize: 2000,
-    intro: ['Willkommen à Port-Brume, petit dresseur ! Je suis le {b}Kommandant Klaus{/b}, bras droit du Direktor.', 'Derrière moi : le {b}Phasenfeld-Generator 3000{/b} ! Précision allemande, notice de 400 pages, garantie deux ans.', 'Dans exactement trois minutes, tous les Pokémon de Lumibrise obéiront au règlement. JAWOHL !', 'Même le champion Toji est coincé dans son Arène : on a posé le Generator devant la porte. Très efficace. Très Pflicht.', 'Tu veux m\'arrêter ? Dann… KAMPF ! Combat !'],
+  { id: 'dieter', name: 'Dieter', title: 'Sbire Pflicht', look: C.pflicht, at: [55, -715.5, 0.25], partnerOf: 'klaus', talk: n => talkPartner(n),
+    afterLines: ['Tu sais pourquoi le Phasenfeld est violet ? Parce que… non, je n\'ai pas de chute. Pflicht.'], },
+  { id: 'klaus', name: 'Klaus', title: 'Kommandant', look: C.klaus, at: [62, -718, 0], duo: 'dieter', onWin: pflichtC, trainer: { team: [{ dex: 434, level: 16 }, { dex: 240, level: 17 }, { dex: 109, level: 18 }], prize: 2000,
+    scene: [['a', 'Willkommen à Port-Brume, petit dresseur ! Je suis le {b}Kommandant Klaus{/b}, bras droit du Direktor.'],
+      ['b', 'Kommandant ! C\'est lui ! Le dresseur du formulaire D-404 de la Kommandantin Helga ! Celui qui a battu Bodo, Kurt, Heidi… ET Helga !'],
+      ['a', 'Ruhe, Dieter ! … Derrière moi : le {b}Phasenfeld-Generator 3000{/b} ! Précision allemande, notice de 400 pages, garantie deux ans.'],
+      ['b', 'Phase… Phasenfeld ! Ha ! Jeu de mots allemand ! … (Silence.) Personne ne rit jamais à mes blagues.'],
+      ['a', 'À 15 h 00 précises, tous les Pokémon de Lumibrise obéiront au règlement. Même le champion Toji est coincé dans son Arène : on a posé le Generator devant la porte. Très efficace. Très Pflicht.'],
+      ['b', 'Je m\'occupe de lui, Kommandant ? Mon Abo et mon Goupix sont… motivés. Enfin, réveillés.'],
+      ['a', 'Nein. Celui-là, c\'est pour moi. Toi, tu tiens la notice. Dann… KAMPF ! Combat !']],
+    loseScene: [['b', 'Kommandant… le Generator fait un drôle de bruit. Ça, ce n\'est pas dans la notice.']],
     lose: ['NEIN ! Mein Moufouette ! Mein Magby ! Mein… PLANNING !'], win: 'Ordnung ! Discipline ! Phasenfeld !', after: ['Ich bin… très fatigué. Et mon casque est tout cabossé.', 'Mes hommes sont des idiots qui crient « Flishtin fazen fuchte » à tort et à travers… Mais ils ont du cœur.', 'Et surtout, personne d\'autre n\'a voulu signer le contrat.'] } },
   { id: 'direktor', name: 'Gustav von Pflicht', title: 'Direktor', look: C.direktor, at: [74, -726, -0.5], talk: n => talk(n, ['…']), when: () => false },
   { id: 'joelle2', name: 'Infirmière Iluna', look: C.joelle2, room: 'centre2', at: [0, -8.6, 0], talk: talkJoelle },
@@ -1745,22 +1749,27 @@ NPC_DEFS.push(...VILLAGERS);
 
 
 /* ---------- duos de sbires de la Team Pflicht (scènes à deux voix) ---------- */
-const DUO_A = { model: 'hoodie', colors: { Purple: '#6b2fa0', LightBlue: '#2b1240', Hair: '#b6ff3a' } };
+const DUO_A = { model: 'worker', colors: { Worker_Vest: '#4a1f6e', Worker_Yellow: '#b6ff3a', Worker_Orange: '#8b2fd0' } };   // uniforme Pflicht, variante foncée
 const talkPartner = async n => { const m = ADV.byId[n.partnerOf]; if (m && !P().adv.defeated.includes(m.id)) return runTrainer(m); await talk(n, n.afterLines); };
 const goneDuo = id => () => !(X && X.cur() && X.cur().adv && X.cur().adv.defeated.includes(id));
 const PFLICHT_DUOS = [
   // 1) Route 2 : l'embuscade ratée
-  { id: 'bodo', name: 'Bodo', title: 'Sbire Pflicht', look: C.pflicht, at: [68, -299, 0], duo: 'kurt', when: goneDuo('bodo'),
-    trainer: { battleName: 'Bodo & Kurt', battleTitle: 'Sbires Pflicht', team: [{ dex: 23, level: 8 }, { dex: 37, level: 9 }, { dex: 109, level: 9 }], prize: 520, lose: [], leave: true,
+  { id: 'bodo', name: 'Bodo', title: 'Sbire Pflicht', look: C.pflicht, at: [69, -331, 0], duo: 'kurt', onWin: pflichtA, when: f => !f.pflichtA && goneDuo('bodo')(),
+    trainer: { battleName: 'Bodo & Kurt', battleTitle: 'Sbires Pflicht', team: [{ dex: 109, level: 8 }, { dex: 37, level: 9 }, { dex: 58, level: 10 }], prize: 520, lose: [], leave: true,
       win: 'Flishtin fazen fuchte ! On a gagné ! … On a gagné, hein ?',
-      scene: [['a', 'Halte-là, minuscule dresseur ! Tu viens de pénétrer sur le territoire de la redoutable {b}Team Pflicht{/b} !'],
-        ['b', '(Il regarde ses notes.) Euh… chef ? On n\'avait pas dit qu\'on se cachait derrière le buisson ? Là, on est en plein milieu du chemin.'],
-        ['a', 'Tais-toi, tu casses l\'effet dramatique !'],
+      after: ['Le chantier est fermé. Circulez.'],
+      scene: [['a', 'HALT ! Kontrolle ! Tu es sur le chantier officiel de la redoutable {b}Team Pflicht{/b} !'],
+        ['b', '(Il regarde ses notes.) Euh… chef ? On n\'avait pas dit qu\'on se cachait derrière la barrière, pour l\'embuscade ? Là, on est en plein milieu du chemin.'],
+        ['a', 'Tais-toi, tu casses l\'effet dramatique ! … Dresseur ! As-tu ton formulaire B-27 de passage, en trois exemplaires, tamponné par la mairie ?'],
+        ['b', 'Il l\'a pas, chef. Personne l\'a. On l\'a inventé ce matin.'],
         ['a', '(Il prend une pose exagérée.) Écoute bien notre devise, car ce sera la dernière chose que tu entendras avant ta défaite : « Flishtin fazen fuchte ! »'],
         ['b', '(Très sérieux.) Flishtin fazen fuchte ! … Attends. Ça veut dire « on vole ses Pokémon » ou « j\'ai oublié mon sandwich au QG » ?'],
-        ['a', 'Ça veut dire les deux, imbécile ! C\'est une langue nuancée ! Allez, en garde !']],
-      loseScene: [['a', 'Argh ! Nos calculs étaient pourtant parfaits !'], ['b', 'Normal, t\'as compté sur tes doigts avec des moufles… Bon, bah… Flishtin fazen fuchte ?'], ['a', '(Il soupire.) Oui, oui, flishtin fazen fuchte… On dégage.']] } },
-  { id: 'kurt', name: 'Kurt', title: 'Sbire Pflicht', look: DUO_A, at: [73.5, -301.5, -0.35], partnerOf: 'bodo', when: goneDuo('bodo'), talk: talkPartner, afterLines: ['…'] },
+        ['a', 'Ça veut dire les deux, imbécile ! C\'est une langue nuancée ! Pflicht ist Pflicht : en garde !']],
+      loseScene: [['a', 'Argh ! Nos calculs étaient pourtant parfaits !'], ['b', 'Normal, t\'as compté sur tes doigts avec des moufles…'],
+        ['a', 'Bon… tu peux passer. De toute façon, ce n\'était pas un vrai chantier : c\'était une couverture. On mesurait le {b}Phasenfeld{/b} pour la Kommandantin Helga…'],
+        ['b', 'Chef ! Tu viens de tout lui raconter !'],
+        ['a', 'Ach, Mist ! Repli ! On file prévenir la Kommandantin, sur le pont ! Flishtin fazen fuchte !']] } },
+  { id: 'kurt', name: 'Kurt', title: 'Sbire Pflicht', look: DUO_A, at: [74, -332.5, -0.3], partnerOf: 'bodo', when: f => !f.pflichtA && goneDuo('bodo')(), talk: talkPartner, afterLines: ['…'] },
   // 2) Grotte : le sabotage absurde
   { id: 'gerda', name: 'Gerda', title: 'Sbire Pflicht', look: C.pflichtF, room: 'grotte1', at: [11, -11, 0.3], duo: 'otto', when: goneDuo('gerda'),
     trainer: { battleName: 'Gerda & Otto', battleTitle: 'Sbires Pflicht', team: [{ dex: 23, level: 15 }, { dex: 77, level: 16 }, { dex: 88, level: 16 }], prize: 680, lose: [], leave: true,
@@ -1790,7 +1799,7 @@ const PFLICHT_DUOS = [
     talk: n => talk(n, ['J\'ai commandé un café en disant « Flishtin fazen fuchte ». Le serveur m\'a donné un verre d\'eau tiède.', 'On manque encore d\'influence dans cette région.']) },
 ];
 NPC_DEFS.push(...PFLICHT_DUOS);
-for (const [i, at] of [[1, [-20.5, 227, 0.6]], [2, [6, -138, 2.6]], [3, [76, -704, -1.2]], [4, [-306, -382, 0.4]]].map(([i, at]) => [i, at]))
+for (const [i, at] of [[1, [-20.5, 227, 0.6]], [2, [6, -138, 2.6]], [3, [100, -684, -1.2]], [4, [-306, -382, 0.4]]].map(([i, at]) => [i, at]))
   NPC_DEFS.push({ id: 'menthe' + i, name: 'Mélissa', title: 'Fan de menthe', mint: true, look: { model: 'woman1', colors: { White: '#3ecf8e', Orange: '#e8fff2', Hair_Blond: '#1f9e54' } }, at, talk: n => talkMenthe(n) });
 NPC_DEFS.push({ id: 'teo', name: 'Téo', title: 'Téléporteur', look: { model: 'man', colors: { Shirt: '#6b2fa0', Pants: '#2b1240', Hair: '#e8e0ff' }, acc: 'moustache' }, at: [-81.5, -197.5, Math.PI / 2 + 0.4], talk: talkTeo });
 /** scène à deux voix : 'a' = le sbire principal, 'b' = son acolyte */
@@ -1804,10 +1813,9 @@ const WALKERS = [
   { id: 'w1', name: 'Joggeuse', look: { model: 'woman3', colors: {} }, path: [[-20, -112], [-20, -196], [30, -196], [30, -112]], speed: 9, lines: ['Je cours 10 km par jour ! … Enfin, 10 tours de fontaine. C\'est pareil, non ?'] },
   { id: 'w2', name: 'Monsieur Pépin', look: { model: 'man', colors: { Shirt: '#c96f3a', Hair: '#3a2a1a' } }, path: [[-30, -160], [12, -160], [12, -204], [-30, -204]], speed: 4, lines: ['Galetville, c\'est la ville la plus solide de la région. Même nos croissants sont en pierre. Enfin, ceux de ma boulangerie.'] },
   { id: 'w3', name: 'Lily', look: { model: 'woman2', colors: {} }, path: [[-14, 214], [16, 214], [16, 274], [-14, 274]], speed: 4.5, lines: ['Bourg-Pépère est si calme… Le dernier événement, c\'était un Roucool qui a éternué. On en parle encore.'] },
-  { id: 'w5', name: 'Marinette', look: { model: 'woman2', colors: {} }, path: [[40, -650], [86, -650], [86, -700], [40, -700]], speed: 4, lines: ['Depuis que la Team Pflicht est là, il faut un ticket pour faire la queue… pour avoir un ticket.'] },
+  { id: 'w5', name: 'Marinette', look: { model: 'woman2', colors: {} }, path: [[40, -652], [86, -652], [86, -674], [40, -674]], speed: 4, lines: ['Depuis que la Team Pflicht est là, il faut un ticket pour faire la queue… pour avoir un ticket.'] },
   { id: 'w6', name: 'Petit Malo', look: { model: 'human', colors: {} }, scale: 0.8, path: [[20, -800], [100, -800], [100, -830], [20, -830]], speed: 8, lines: ['Le phare, c\'est ma cachette secrète ! … Zut, je te l\'ai dit.'] },
   { id: 'w7', name: 'Électricienne Sophie', look: { model: 'worker', colors: { Worker_Vest: '#ffd000' } }, path: [[-350, -360], [-260, -360], [-260, -410], [-350, -410]], speed: 4, lines: ['Ici, tout marche à l\'électricité de l\'Arène. Même mon grille-pain. Surtout mon grille-pain.'] },
-  { id: 'w8', name: 'Sbire en patrouille', look: C.pflicht, path: [[60, -392], [78, -428], [66, -440], [60, -392]], speed: 3.5, lines: ['Un « Flishtin » le matin, un « Fazen » à midi, et un bon gros « Fuchte » avant de dormir. La base.'] },
   { id: 'w4', name: 'Ouvrier Gégé', look: { model: 'worker', colors: {} }, path: [[60, -238], [66, -210], [52, -200]], speed: 3.5, lines: ['La Route 2 ? On y travaille ! … Là, c\'est ma pause. Elle dure depuis mardi.'] },
 ];
 const CROWD_MODELS = ['casual', 'woman1', 'man', 'hoodie', 'woman3', 'human', 'worker', 'dress', 'woman2', 'adventurer2'];
@@ -2000,7 +2008,6 @@ async function talkGuide2(npc) {
 /* --- l'histoire de la Team Pflicht --- */
 async function pflichtA(n) {
   const f = F(); f.pflichtA = true; syncWorld();
-  await talk(n, ['Tu peux passer… Le chantier est terminé. De toute façon, ce n\'était pas un vrai chantier.', 'C\'était une couverture ! Nous mesurions le {b}Phasenfeld{/b}… Ach, j\'en ai trop dit ! Ce n\'est pas Pflicht de parler !'], 'no');
   X.toast('🚧 La barrière de la Team Pflicht est levée !', 3000);
 }
 async function pflichtB(n) {
@@ -2020,13 +2027,15 @@ async function pflichtC(n) {
   await talk(d, ['Klaus. Quelle déception. Was für eine Katastrophe.', 'Je suis le {b}Direktor Gustav von Pflicht{/b}, chef suprême de la Team Pflicht.', pname() + '… tu as cassé mon Generator. Heureusement, il était sous garantie.', 'Retiens bien ceci : la Team Pflicht n\'abandonne JAMAIS. Nous avons un plan B. Et un plan C. Et un formulaire pour chaque plan.', 'Auf Wiedersehen ! Le Phasenfeld reviendra… à l\'heure prévue !']);
   sparkle(d.char.group.position.clone().add(new THREE.Vector3(0, 2, 0)), 2, '#8b2fd0', 30, 5); d.char.group.visible = false;
   face(n); await talk(n, ['Attendez-moi, Herr Direktor ! J\'ai oublié mon casque !'], 'run');
-  await walkTo(n, 62, -640, 13); n.char.group.visible = false; f.klausParti = true;
-  const dt = ADV.byId.dieter; if (dt) dt.char.group.visible = false;
+  const dt = ADV.byId.dieter;
+  await Promise.all([walkTo(n, 62, -640, 13), dt && dt.char.group.visible ? walkTo(dt, 56, -642, 13) : null]); n.char.group.visible = false; f.klausParti = true;
+  if (dt) dt.char.group.visible = false;
   X.toast('⚡ Le Phasenfeld-Generator est détruit ! L\'Arène de Port-Brume est libre.', 4000); p.money += 0;
 }
 /** Remet le monde dans l'état de l'histoire (barrière, machine, personnages partis) */
 function syncWorld() {
   const f = F() || {};
+  if (!f.pflichtA && P() && P().adv && P().adv.defeated.includes('bodo')) f.pflichtA = true;
   syncPuzzles(f);
   gareSync(f);
   if (ADV.barrier) ADV.barrier.visible = !f.pflichtA;
@@ -2150,8 +2159,8 @@ export async function buildRegion(ctx) {
   houses(group); townProps(group); river(group); chantier(group); phasenfeld(group, 62, -728); harbour(group); buildLife();
   await T('maisons', 'Le décor…');
   // étals des revendeurs de Pokémon
-  kprop(group, 'stall-green', 16, 210, 0, 4.2, 2.4); kprop(group, 'stall-red', 24, -162, 0, 4.2, 2.4); kprop(group, 'stall-red', 62, -696, 0, 4.2, 2.4);
-  for (const [lx, lz, ry] of [[16, 210, 0], [24, -162, 0], [62, -696, 0], [-300, -398, Math.PI]]) { const sg = fancySign(['Revendeur', 'Je rachète vos Pokémon !'], 'marche', 4.6); sg.position.set(RX + lx, heightLocal(lx, lz) + 6.6, RZ + lz); sg.rotation.y = ry; group.add(sg); }
+  kprop(group, 'stall-green', 16, 210, 0, 4.2, 2.4); kprop(group, 'stall-red', 24, -162, 0, 4.2, 2.4); kprop(group, 'stall-red', 28, -700, 0, 4.2, 2.4);
+  for (const [lx, lz, ry] of [[16, 210, 0], [24, -162, 0], [28, -700, 0], [-300, -398, Math.PI]]) { const sg = fancySign(['Revendeur', 'Je rachète vos Pokémon !'], 'marche', 4.6); sg.position.set(RX + lx, heightLocal(lx, lz) + 6.6, RZ + lz); sg.rotation.y = ry; group.add(sg); }
   decorateWorld(group);
   await T('decor', 'Les panneaux et les habitants…');
   signpost(group, 10, 158, ['Bourg-Pépère', 'Même les Roucool font la grasse mat\'']);
@@ -2409,7 +2418,8 @@ async function trainerSpotted(n) {
   ADV.lock = true; const p = P();
   n.char.emote('!'); Sound.jingle ? Sound.sfx('pop', 0.6) : 0; await wait(700);
   const g = n.char.group, dx = p.tpos.x - g.position.x, dz = p.tpos.z - g.position.z, d = Math.hypot(dx, dz);
-  await walkW(n, g.position.x + dx / d * (d - 3.2), g.position.z + dz / d * (d - 3.2), 7);
+  const mate = n.duo && ADV.byId[n.duo] && ADV.byId[n.duo].char.group.visible ? ADV.byId[n.duo] : null, k = (d - 3.2) / d;
+  await Promise.all([walkW(n, g.position.x + dx * k, g.position.z + dz * k, 7), mate ? walkW(mate, mate.char.group.position.x + dx * k, mate.char.group.position.z + dz * k, 7) : null]);
   await runTrainer(n);
 }
 async function runTrainer(n) {
@@ -2431,13 +2441,13 @@ async function runTrainer(n) {
     closeDialog();
     ADV.fightChar = n.char;
     const won = await startTrainerBattle({ stay: !!n.leader, still: !!n.still, leader: !!n.leader, tier: n.trainer.tier, aceLine: n.trainer.aceLine, aura: n.trainer.aura, onLine: l => { if (/OWEN/.test(l)) owenJump(); },
-      name: n.trainer.battleName || n.name, title: n.trainer.battleTitle ?? n.title, npc: n.char, team: n.trainer.team, prize: n.trainer.prize, lose: n.trainer.lose, win: n.trainer.win });
+      name: n.trainer.battleName || n.name, title: n.trainer.battleTitle ?? n.title, npc: n.char, npc2: n.duo && ADV.byId[n.duo] && ADV.byId[n.duo].char.group.visible ? ADV.byId[n.duo].char : null, team: n.trainer.team, prize: n.trainer.prize, lose: n.trainer.lose, win: n.trainer.win });
     if (won) {
       p.adv.defeated.push(n.id);
       if (n.leader) await leaderWon(n);
-      if (n.onWin) { await n.onWin(n); }
       if (n.duo) p.adv.defeated.push(n.duo);
       if (n.trainer.loseScene) await duoScene(n, n.trainer.loseScene);
+      if (n.onWin) { await n.onWin(n); }
       if (n.trainer.leave) {   // les sbires détalent
         closeDialog(); const pair = [n, ADV.byId[n.duo]].filter(Boolean);
         await Promise.race([Promise.all(pair.map(m => { const g = m.char.group.position, dx = g.x - p.tpos.x, dz = g.z - p.tpos.z, d = Math.hypot(dx, dz) || 1; return walkW(m, g.x + dx / d * 14, g.z + dz / d * 14, 11); })), wait(2200)]);
@@ -2639,7 +2649,7 @@ function objectiveNow(p) {
   if (!f.intro) return { t: 'Parle à Maman', s: 'Elle t\'attend dans le salon, à la maison', at: inRoom('maison_joueur', 'maman'), room: 'maison_joueur' };
   if (!f.starter) return { t: 'Va au Laboratoire du Prof. Fougère', s: 'Le grand bâtiment vert, au nord de Bourg-Pépère', at: inRoom('labo', 'prof'), room: 'labo' };
   if (!f.badge1) return { t: 'Bats Max, Champion de Galetville', s: 'Type Roche : les attaques Eau et Plante sont très efficaces', at: inRoom('arene', 'pierrot'), room: 'arene', badge: true };
-  if (!f.pflichtA) return { t: 'Route 2 : arrête la Team Pflicht', s: 'L\'Agent Bastien te laisse passer au nord-est de Galetville', at: npc('jurgen') };
+  if (!f.pflichtA) return { t: 'Route 2 : arrête la Team Pflicht', s: 'L\'Agent Bastien te laisse passer au nord-est de Galetville', at: npc('bodo') };
   if (!f.pflichtB) return { t: 'Pont de la Brume : affronte la Kommandantin Helga', s: 'Elle bloque le pont au-dessus de la rivière', at: npc('helga') };
   if (!f.pflichtC) return { t: 'Port-Brume : stoppe le Kommandant Klaus', s: 'Il garde le Phasenfeld-Generator devant l\'Arène', at: npc('klaus') };
   if (!f.badge2) return { t: 'Bats Toji, Champion de Port-Brume', s: 'Type Eau : les attaques Plante et Électrik sont très efficaces', at: inRoom('arene2', 'maelle'), room: 'arene2', badge: true };

@@ -274,3 +274,102 @@ Object.assign(Sound, {
     return baseSfx.call(this, kind, vol, vary, rate);
   },
 });
+
+/* =====================================================================
+   MUSIQUE D'ÉVOLUTION — une petite mélodie calme, différente pour chaque
+   Pokémon : boîte à musique + nappe douce + basse, dans une réverbération.
+   Tout est tiré du numéro du Pokédex : gamme (selon le type), tonalité,
+   tempo, suite d'accords et motif de la mélodie.
+   ===================================================================== */
+const EVO_MODES = { major: [0, 2, 4, 5, 7, 9, 11], lydian: [0, 2, 4, 6, 7, 9, 11], mixo: [0, 2, 4, 5, 7, 9, 10], dorian: [0, 2, 3, 5, 7, 9, 10], aeolian: [0, 2, 3, 5, 7, 8, 10] };
+const EVO_TYPE_MODE = { Eau: 'lydian', Glace: 'lydian', 'Fée': 'lydian', Vol: 'lydian', Feu: 'mixo', Combat: 'mixo', Sol: 'mixo', Roche: 'mixo', Psy: 'dorian', Dragon: 'dorian', Acier: 'dorian', Poison: 'aeolian', Spectre: 'aeolian', 'Ténèbres': 'aeolian' };
+const EVO_PROGS = [[0, 5, 3, 4], [0, 3, 5, 4], [5, 3, 0, 4], [0, 2, 3, 3], [0, 4, 5, 3], [3, 4, 0, 0], [0, 3, 0, 4], [5, 4, 3, 4]];
+const EVO_RHY = [[2, 2, 2, 2], [3, 1, 2, 2], [2, 1, 1, 4], [4, 2, 2], [1, 1, 2, 4], [2, 2, 4], [3, 1, 4], [4, 4]];
+function evoRng(seed) { let a = seed >>> 0; return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const hz = n => 440 * Math.pow(2, (n - 69) / 12);
+Object.assign(Sound, {
+  /** réverbération : bruit qui s'éteint doucement (calculée une seule fois) */
+  evoIR() {
+    if (this._evoIR) return this._evoIR; const ctx = this.ctx, len = Math.floor(ctx.sampleRate * 3.4), b = ctx.createBuffer(2, len, ctx.sampleRate);
+    for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.6); }
+    return (this._evoIR = b);
+  },
+  /** lance la mélodie d'évolution de l'espèce `dex` ; renvoie { setIntensity, finale, sad, stop } */
+  evoSong(dex, type = 'Normal') {
+    const ctx = this.ctx; if (!ctx) return null;
+    const R = evoRng(dex * 7919 + 17), mode = EVO_MODES[EVO_TYPE_MODE[type] || 'major'];
+    const root = 50 + Math.floor(R() * 9), bpm = 66 + Math.floor(R() * 16), beat = 60 / bpm, barLen = beat * 4, e8 = beat / 2;
+    const prog = EVO_PROGS[Math.floor(R() * EVO_PROGS.length)];
+    const deg = (d, oct = 0) => root + mode[((d % 7) + 7) % 7] + 12 * (Math.floor(d / 7) + oct);
+    // la mélodie : 4 mesures ; chaque mesure commence sur une note de l'accord, puis avance par petits pas
+    const mel = []; let d = 4 + Math.floor(R() * 3);
+    for (let b = 0; b < 4; b++) {
+      const rh = EVO_RHY[Math.floor(R() * EVO_RHY.length)], ch = prog[b]; let s = 0; const notes = [];
+      rh.forEach((len, i) => {
+        if (i === 0) { let best = 99; for (const c of [ch, ch + 2, ch + 4]) { const cc = c + 7 * Math.round((d - c) / 7); if (Math.abs(cc - d) < Math.abs(best - d)) best = cc; } d = best; }
+        else d += [-2, -1, -1, 1, 1, 2, 0][Math.floor(R() * 7)];
+        d = Math.max(2, Math.min(11, d)); notes.push([s, len, d]); s += len;
+      });
+      mel.push(notes);
+    }
+    // sorties : un peu de son direct, beaucoup de réverbération
+    const out = ctx.createGain(); out.gain.value = 0.0001; out.connect(this.master);
+    const lvl = Math.min(1.5, (this.musicVol ?? 0.42) / 0.42); out.gain.setTargetAtTime(0.95 * lvl, ctx.currentTime, 0.5);
+    const conv = ctx.createConvolver(); conv.buffer = this.evoIR(); const wet = ctx.createGain(); wet.gain.value = 0.6; conv.connect(wet); wet.connect(out);
+    const dry = ctx.createGain(); dry.gain.value = 0.75; dry.connect(out);
+    const send = n => { n.connect(dry); n.connect(conv); };
+    const bell = (f, t, dur, vol) => {
+      for (const [m, v] of [[1, 1], [2, 0.22], [3.01, 0.07]]) {
+        const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'sine'; o.frequency.value = f * m;
+        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol * v, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + dur / m);
+        o.connect(g); send(g); o.start(t); o.stop(t + dur / m + 0.05);
+      }
+    };
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 900; lp.Q.value = 0.3; send(lp);
+    const pad = (fs, t, dur, vol) => {
+      for (const f of fs) for (const det of [-5, 5]) {
+        const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'triangle'; o.frequency.value = f; o.detune.value = det;
+        g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + Math.min(0.9, dur * 0.3)); g.gain.setValueAtTime(vol, t + dur * 0.75); g.gain.linearRampToValueAtTime(0.0001, t + dur + 0.6);
+        o.connect(g); g.connect(lp); o.start(t); o.stop(t + dur + 0.7);
+      }
+    };
+    const bass = (f, t, dur, vol) => { const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'sine'; o.frequency.value = f; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.06); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); o.connect(g); g.connect(dry); o.start(t); o.stop(t + dur + 0.05); };
+    // la musique du lieu passe en retrait
+    const duckT = ctx.currentTime; if (this.duckBus) { const g = this.duckBus.gain; g.cancelScheduledValues(duckT); g.setValueAtTime(g.value, duckT); g.setTargetAtTime(0.08, duckT, 0.3); }
+    let next = ctx.currentTime + 0.3, bar = 0, alive = true, inten = 0;
+    const sched = () => {
+      if (!alive) return;
+      while (next < ctx.currentTime + 0.9) {
+        const b = bar % 4, ch = prog[b], cyc = Math.floor(bar / 4);
+        pad([deg(ch), deg(ch + 2), deg(ch + 4)].map(hz), next, barLen, 0.022);
+        bass(hz(deg(ch, -1)), next, barLen * 0.95, 0.075);
+        for (const [s, len, dd] of mel[b]) bell(hz(deg(dd, 1)), next + s * e8, Math.max(1.2, len * e8 * 1.6), 0.085);
+        // contre-chant en arpège, de plus en plus présent quand l'évolution s'emballe
+        if (cyc % 2 === 1 || inten > 0.25) { const n = inten > 0.6 ? 16 : 8, dt = barLen / n; for (let i = 0; i < n; i++) bell(hz(deg(ch + [0, 2, 4, 7][i % 4], 2)), next + i * dt, 0.9, 0.018 + inten * 0.02); }
+        next += barLen; bar++;
+      }
+    };
+    sched(); const iv = setInterval(sched, 90);
+    const H = {
+      setIntensity(x) { inten = x; },
+      /** l'évolution réussit : arpège qui monte, accord final, scintillement */
+      finale: () => {
+        if (!alive) return; const t = ctx.currentTime + 0.05, tonic = [0, 2, 4, 7, 9, 11, 14];
+        tonic.forEach((dd, i) => bell(hz(deg(dd, 1)), t + i * 0.075, 2.6, 0.07));
+        pad([deg(0), deg(2), deg(4), deg(0, 1)].map(hz), t, 3.2, 0.03); bass(hz(deg(0, -1)), t, 3.5, 0.1);
+        const s = ctx.createBufferSource(); s.buffer = this.white; const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 6000; const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.05, t + 0.05); g.gain.exponentialRampToValueAtTime(0.0001, t + 2.4); s.connect(hp); hp.connect(g); send(g); s.start(t, 0, 2.5);
+        next = t + 3.2; bar = 0; inten = 0;   // puis la mélodie reprend, tranquillement, depuis le début
+      },
+      /** l'évolution est annulée : trois notes qui redescendent */
+      sad: () => { if (!alive) return; const t = ctx.currentTime + 0.05; [4, 2, 0].forEach((dd, i) => bell(hz(deg(dd, 1)), t + i * 0.32, 1.8, 0.07)); next = t + 2; inten = 0; },
+      stop: (fade = 1.4) => {
+        if (!alive) return; alive = false; clearInterval(iv); const t = ctx.currentTime;
+        out.gain.cancelScheduledValues(t); out.gain.setValueAtTime(out.gain.value, t); out.gain.setTargetAtTime(0.0001, t, fade / 3);
+        if (this.duckBus) { const g = this.duckBus.gain; g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.setTargetAtTime(this.talkDuck ? 0.55 : 1, t + fade * 0.4, 0.6); }
+        setTimeout(() => { try { out.disconnect(); } catch { } }, fade * 1000 + 3000);
+      },
+    };
+    return H;
+  },
+});

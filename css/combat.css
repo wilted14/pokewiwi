@@ -142,18 +142,30 @@ body.in-battle #toast{top:14px}
 .lm-list{margin-bottom:12px}
 .ov-card .btn{font-family:var(--bf);font-size:22px}
 
-.ov.evo{background:radial-gradient(circle at 50% 42%,#2a3f7a 0%,#0b1024 55%,#04060d 100%);flex-direction:column;display:flex;align-items:center;justify-content:center;gap:24px;font-family:var(--bf);color:#fff}
+.ov.evo{background:radial-gradient(circle at 50% 42%,color-mix(in srgb,var(--evo-c,#2a3f7a) 38%,#0e1530) 0%,#0b1024 52%,#04060d 100%);flex-direction:column;display:flex;align-items:center;justify-content:center;gap:24px;font-family:var(--bf);color:#fff;overflow:hidden}
+.ov.evo.done{background:radial-gradient(circle at 50% 42%,color-mix(in srgb,var(--evo-c2,#2a3f7a) 50%,#141c3c) 0%,#0b1024 58%,#04060d 100%)}
 .ov.evo.hidden{display:none}
+.evo-fx{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:0}
+.ov.evo>.evo-stage,.ov.evo>#evoTxt,.ov.evo>.evo-btns{position:relative;z-index:1}
 .evo-stage{position:relative;width:min(380px,70vw);height:min(380px,70vw)}
-.evo-stage img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transition:opacity .05s}
-.evo-glow{position:absolute;inset:-30%;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.55),rgba(140,190,255,.15) 40%,transparent 70%);opacity:.4}
-.ov.evo.running .evo-stage img{filter:brightness(0) invert(1) drop-shadow(0 0 22px #9fd0ff)}
-.ov.evo.running .evo-glow{animation:pulse 0.6s infinite alternate}
-.ov.evo.done .evo-glow{opacity:1;animation:burst 1.2s ease-out}
-.ov.evo.done .evo-stage img{filter:drop-shadow(0 0 30px rgba(255,255,255,.6))}
+.evo-stage img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transition:opacity .05s,filter .9s ease}
+.evo-rays{position:absolute;inset:-75%;border-radius:50%;background:repeating-conic-gradient(from 0deg,rgba(255,255,255,.16) 0deg 5deg,transparent 5deg 15deg);-webkit-mask:radial-gradient(circle,#000 12%,transparent 62%);mask:radial-gradient(circle,#000 12%,transparent 62%);opacity:0;transition:opacity 1.6s;animation:evoSpin 60s linear infinite;pointer-events:none}
+.ov.evo.running .evo-rays{opacity:.45;animation-duration:24s}
+.ov.evo.done .evo-rays{opacity:.9;background:repeating-conic-gradient(from 0deg,color-mix(in srgb,var(--evo-c2,#fff) 45%,rgba(255,255,255,.3)) 0deg 5deg,transparent 5deg 15deg)}
+@keyframes evoSpin{to{transform:rotate(360deg)}}
+.evo-glow{position:absolute;inset:-30%;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.55),color-mix(in srgb,var(--evo-c,#8cbeff) 30%,transparent) 40%,transparent 70%);opacity:.4}
+.ov.evo.running .evo-stage img{filter:brightness(0) invert(1) drop-shadow(0 0 18px var(--evo-c,#9fd0ff)) drop-shadow(0 0 40px rgba(255,255,255,.5))}
+.ov.evo.running .evo-glow{animation:pulse 1.1s ease-in-out infinite alternate}
+.ov.evo.done .evo-glow{opacity:1;background:radial-gradient(circle,rgba(255,255,255,.6),color-mix(in srgb,var(--evo-c2,#8cbeff) 45%,transparent) 40%,transparent 70%);animation:burst 1.6s ease-out}
+.ov.evo.done .evo-stage img{filter:drop-shadow(0 0 26px color-mix(in srgb,var(--evo-c2,#fff) 70%,transparent))}
+.evo-flash{position:absolute;inset:0;background:radial-gradient(circle at 50% 42%,#fff 0%,#fff 35%,color-mix(in srgb,var(--evo-c2,#fff) 40%,#fff) 100%);opacity:0;pointer-events:none;z-index:3}
+.evo-flash.go{animation:evoFlash 1.5s ease-out}
+@keyframes evoFlash{0%{opacity:0}7%{opacity:1}100%{opacity:0}}
 @keyframes pulse{to{opacity:.9;transform:scale(1.08)}}
 @keyframes burst{from{transform:scale(.3);opacity:1}to{transform:scale(1.4);opacity:.35}}
-#evoTxt{font-size:clamp(26px,3vw,44px);font-weight:800;text-align:center;margin:0;padding:0 16px;text-shadow:0 3px 0 rgba(0,0,0,.5)}
+#evoTxt{font-size:clamp(26px,3vw,44px);font-weight:800;text-align:center;margin:0;padding:0 16px;text-shadow:0 3px 0 rgba(0,0,0,.5),0 0 24px rgba(0,0,0,.4)}
+#evoTxt.evo-txt-in{animation:evoTxt .9s cubic-bezier(.2,.8,.2,1)}
+@keyframes evoTxt{from{opacity:0;transform:translateY(14px);letter-spacing:.08em}to{opacity:1;transform:none}}
 .evo-btns .btn{font-family:var(--bf);font-size:22px}
 
 /* ---------- équipe dans le HUD ---------- */

@@ -15,6 +15,7 @@ import { ROOMS } from './interieurs.js';
 import { pickNature } from './nature.js';
 import { fancySign } from './enseignes.js';
 import { mergeByMat } from './pixel.js';
+import { makeChar } from './persos.js';
 
 let A = null;   // outils d'aventure.js
 export function initGare(api) { A = api; }
@@ -249,6 +250,8 @@ const trainMats = once(() => {
     seat: M('#2f5ea8', { roughness: 0.9 }), floor: M('#5c6068'), light: new THREE.MeshStandardMaterial({ color: '#fff6d8', emissive: '#fff1c0', emissiveIntensity: 1.2 }),
     lamp: new THREE.MeshStandardMaterial({ color: '#fffbe6', emissive: '#fff3b0', emissiveIntensity: 2 }), roof: M('#a9afb8', { metalness: 0.4, roughness: 0.45, side: THREE.DoubleSide }),
     logo: new THREE.MeshStandardMaterial({ map: logoTex(), transparent: true, alphaTest: 0.1, roughness: 0.5 }), grille: new THREE.MeshStandardMaterial({ map: grilleTex(), roughness: 0.6, metalness: 0.4 }),
+    carpet: M('#7a2430', { roughness: 1 }), curtain: M('#d9b45a', { roughness: 0.95 }),
+    screen: new THREE.MeshBasicMaterial({ map: canvasTex(256, 64, (g, W, H) => { g.fillStyle = '#10141c'; g.fillRect(0, 0, W, H); g.fillStyle = '#ffb02a'; g.font = 'bold 22px monospace'; g.fillText('EXPRESS LUMIBRISE', 10, 26); g.fillStyle = '#ffe08a'; g.font = '18px monospace'; g.fillText('▸ Prochain arrêt : Lacsérène', 10, 52); }) }),
     wood: M('#8a5a32'), ballast: M('#8b857a', { roughness: 1 }), sleeper: M('#5e4330', { roughness: 0.95 }), rail: M('#9aa0a8', { metalness: 0.8, roughness: 0.3 }),
   };
   T.wind.userData.noToon = true; return T;
@@ -275,13 +278,16 @@ function makeCar(T, num, doors, wheels) {
     }
     const mA = h - 2.6, mB = -h + 2.6, mw = mA - mB, nP = Math.round(mw / 1.95);
     const gl = new THREE.Mesh(new THREE.PlaneGeometry(mw, 1.8), T.glass); gl.position.set(0, 3.2, z); st.add(gl);
-    for (let k = 0; k <= nP; k++) bx(st, 0.3, 1.8, 0.14, T.white, mB + k * mw / nP, 3.2, z);
+    for (let k = 0; k <= nP; k++) { bx(st, 0.3, 1.8, 0.14, T.white, mB + k * mw / nP, 3.2, z); bx(st, 0.36, 1.95, 0.05, T.curtain, mB + k * mw / nP, 3.25, s * 1.95); }
     bx(st, L, 0.9, 0.12, T.white, 0, 4.55, z); bx(st, L, 0.1, 0.16, T.gold, 0, 4.12, z);
     const lg = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 0.65), T.logo); lg.position.set(-0.6, 4.6, s * 2.12); if (s < 0) lg.rotation.y = Math.PI; st.add(lg);
   }
   const roof = roofHalf(L, T); roof.position.y = 5.0; st.add(roof);
   for (const s of [-1, 1]) bx(st, 0.14, 4.2, 4.1, T.white, s * (h - 0.07), 2.95, 0);
-  bx(st, 0.7, 3.6, 2.6, T.black, h + 0.3, 2.7, 0);
+  bx(st, 0.62, 3.4, 2.3, T.grey, h + 0.31, 2.65, 0); for (let r = 0; r < 5; r++) bx(st, 0.05, 3.52, 2.42, T.dark, h + 0.08 + r * 0.12, 2.65, 0);   // soufflet en accordéon
+  bx(st, 0.05, 2.9, 1.3, T.white, h + 0.64, 2.45, 0); bx(st, 0.06, 1.0, 0.85, T.wind, h + 0.65, 3.05, 0); bx(st, 0.06, 0.12, 1.3, T.red, h + 0.66, 1.95, 0);   // porte d'intercirculation
+  bx(st, L - 1.6, 0.03, 0.9, T.carpet, 0, 0.9, 0);
+  { const sc = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 0.5).rotateY(-Math.PI / 2), T.screen); sc.position.set(h - 0.16, 4.35, 0); sc.userData.noToon = true; st.add(sc); }
   for (let x = h - 3.6, k = 0; x > -h + 2.9; x -= 1.95, k++) for (const s of [-1, 1]) seatPair(st, T, x, s * 1.25, k % 2 ? 1 : -1);
   bx(st, L - 1.4, 0.06, 0.45, T.light, 0, 4.96, 0); for (const s of [-1, 1]) bx(st, L - 5.6, 0.06, 0.6, T.grey, 0, 4.05, s * 1.6);
   for (const x of [h - 2.3, -h + 2.3]) bogie(v, st, T, x, wheels);
@@ -334,6 +340,12 @@ function resetPose(tr) { const u = tr.userData; u.veh.forEach((v, i) => { v.posi
 /** déraillement : la loco pique du nez hors des rails, les voitures se mettent en portefeuille */
 const DERAIL = [[2.6, -0.45, 5.4, 0.18, 0.46, -0.06], [0.7, -0.28, 1.7, -0.12, 0.15, 0], [-0.3, -0.1, 0.35, 0.05, -0.04, 0], [-0.7, 0, 0, 0, 0, 0]];
 function derailPose(tr, k = 1) { const u = tr.userData; u.veh.forEach((v, i) => { const d = DERAIL[Math.min(i, 3)]; v.position.set(u.base[i] + d[0] * k, d[1] * k, d[2] * k); v.rotation.set(d[3] * k, d[4] * k, d[5] * k); }); }
+function derailAnim(tr, c) {
+  derailPose(tr, smooth(0, 1, c));
+  const u = tr.userData, b = Math.sin(Math.PI * Math.min(1, c * 1.3)) * (1 - c * 0.6) * (c < 1 ? 1 : 0), lo = u.veh[0];
+  lo.position.y += b * 1.5; lo.rotation.z += b * 0.32; lo.rotation.x += Math.sin(c * 10) * 0.07 * (1 - c);
+  u.veh.slice(1).forEach((v, i) => { v.position.y += Math.abs(Math.sin(c * 15 + i)) * 0.3 * (1 - c); v.rotation.x += Math.sin(c * 12 + i * 2) * 0.06 * (1 - c); });
+}
 function animDoor(d, open, dt) {
   const k0 = d.k; d.k += ((open ? 1 : 0) - d.k) * Math.min(1, dt * 5);
   if (Math.abs(d.k - k0) < 1e-4) return;
@@ -471,7 +483,7 @@ function buildStation(group) {
   for (const [x, z, lines] of [[-12, 68.2, ['QUAI 1', 'Omnibus · Voie 1']], [-2, 79.3, ['QUAI 2 · EXPRESS', '→ Lacsérène · 5e Arène']]]) {
     const sg = fancySign(lines, 'route', 6.4); sg.position.set(x, 6.4, z); sg.rotation.y = Math.PI; g.add(sg); for (const s of [-1, 1]) bx(st, 0.06, 3.2, 0.06, steel, x + s * 2.8, 9.4, z);
   }
-  { const sg = fancySign(['→ Quai 2', 'Express Lacsérène'], 'route', 3.4); sg.position.set(-27, FY + 2.6, S.q1 - 1.4); sg.rotation.y = Math.PI; g.add(sg); bx(st, 0.14, 2.2, 0.14, steel, -27, FY + 1.1, S.q1 - 1.3); }
+  { const sg = fancySign(['→ Quai 2', 'Express Lacsérène'], 'route', 3.4); sg.position.set(-31.6, FY + 2.6, S.q1 - 1.2); sg.rotation.y = Math.PI + 0.35; g.add(sg); bx(st, 0.14, 2.2, 0.14, steel, -31.6, FY + 1.1, S.q1 - 1.1); }   // sur le côté : le passage vers la traversée reste dégagé
   // affiches sur le mur du fond (on les voit du quai 2, par-dessus le train)
   [[['LACSÉRÈNE', 'Ses jardins, son lac,', 'et le dojo de Kinku !'], '#bfe8d0', '#1d4a3a', '#ffc4da'], [['EXPRESS', 'Lumibrise', 'Confort · Vitesse'], '#1d3f7a', '#ffffff', '#d8302a'], [['ATTENTION', 'Signalez tout individu', 'en violet suspect !'], '#3a1460', '#b6ff3a', '#6b2fa0']].forEach(([l, bg, fg, ac], i) => {
     const m = new THREE.MeshStandardMaterial({ map: poster(l, bg, fg, ac), roughness: 0.6 }), pl = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 3.65), m); pl.position.set(-18 + i * 18, 8.2, S.zB - 0.05); pl.rotation.y = Math.PI; st.add(pl);
@@ -492,6 +504,143 @@ function container(st, x, y, z, ry, col, len = 12) {
   for (const s of [-1, 1]) bx(st, 0.18, 5.3, 4.9, M('#3a3a3a', { metalness: 0.5 }), x + Math.cos(ry) * s * len / 2, y + 2.6, z - Math.sin(ry) * s * len / 2, ry);
   return b;
 }
+/* ---------- l'entrepôt n° 7 : vrai bâtiment industriel (briques, bardage, toit en dents de scie, quais, bureau, cheminée) ---------- */
+const redBrickTex = once(() => canvasTex(256, 256, (g, W, H) => {
+  g.fillStyle = '#6e4a3c'; g.fillRect(0, 0, W, H);
+  for (let r = 0; r < 16; r++) for (let c = -1; c < 5; c++) { const x = c * 64 + (r % 2) * 32, y = r * 16, v = 0.85 + Math.random() * 0.3; g.fillStyle = `rgb(${150 * v | 0},${78 * v | 0},${58 * v | 0})`; g.fillRect(x + 2, y + 2, 60, 12); }
+  for (let k = 0; k < 30; k++) { g.fillStyle = `rgba(40,30,25,${0.05 + Math.random() * 0.12})`; g.fillRect(Math.random() * W, Math.random() * H, 10 + Math.random() * 40, 4 + Math.random() * 10); }
+}));
+const slatTex = once(() => canvasTex(128, 128, (g, W, H) => {
+  for (let y = 0; y < H; y += 8) { const gr = g.createLinearGradient(0, y, 0, y + 8); gr.addColorStop(0, '#9aa3a8'); gr.addColorStop(0.6, '#c9d0d4'); gr.addColorStop(1, '#6d777d'); g.fillStyle = gr; g.fillRect(0, y, W, 8); }
+}));
+const hazardTex = once(() => canvasTex(128, 32, (g, W, H) => { g.fillStyle = '#ffd23a'; g.fillRect(0, 0, W, H); g.fillStyle = '#1d1d1d'; for (let x = -32; x < W + 32; x += 32) { g.beginPath(); g.moveTo(x, H); g.lineTo(x + 16, H); g.lineTo(x + 32, 0); g.lineTo(x + 16, 0); g.fill(); } }));
+const factWinTex = once(() => canvasTex(128, 96, (g, W, H) => {
+  g.fillStyle = '#2b3a40'; g.fillRect(0, 0, W, H);
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) { const gr = g.createLinearGradient(0, r * 32, 0, r * 32 + 30); gr.addColorStop(0, '#9ec9d6'); gr.addColorStop(1, '#4f7d8c'); g.fillStyle = gr; g.fillRect(c * 32 + 3, r * 32 + 3, 26, 26); if ((r * 4 + c) % 5 === 2) { g.fillStyle = '#10161a'; g.beginPath(); g.moveTo(c * 32 + 3, r * 32 + 3); g.lineTo(c * 32 + 29, r * 32 + 18); g.lineTo(c * 32 + 12, r * 32 + 29); g.fill(); } }
+}));
+function triPanel(parent, m, x0, x1, y0, y1, z) {   // pignon triangulaire d'une dent de scie
+  const s = new THREE.Shape(); s.moveTo(x0, y0); s.lineTo(x1, y0); s.lineTo(x1, y1); s.lineTo(x0, y0);
+  const me = new THREE.Mesh(new THREE.ShapeGeometry(s), m); me.position.z = z; me.castShadow = me.receiveShadow = true; parent.add(me);
+}
+function forklift(st, x, y, z, ry) {
+  const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = ry; st.add(g);
+  const yel = M('#f2b31a', { roughness: 0.5, metalness: 0.2 }), blk = M('#1d1d1d', { roughness: 0.7 }), steel = M('#4a5258', { metalness: 0.7, roughness: 0.35 });
+  bx(g, 1.7, 1.1, 2.6, yel, 0, 1.0, 0); bx(g, 1.6, 0.9, 0.9, steel, 0, 1.0, -1.45);   // châssis + contrepoids
+  for (const [a, b] of [[-0.78, 0.9], [0.78, 0.9], [-0.78, -0.9], [0.78, -0.9]]) { const w = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.34, 14).rotateZ(Math.PI / 2), blk); w.position.set(a, 0.42, b); w.castShadow = true; g.add(w); }
+  for (const [a, b] of [[-0.75, 0.6], [0.75, 0.6], [-0.75, -0.9], [0.75, -0.9]]) bx(g, 0.08, 1.9, 0.08, blk, a, 2.5, b);   // cage
+  bx(g, 1.7, 0.1, 1.7, blk, 0, 3.45, -0.15); bx(g, 0.7, 0.5, 0.6, blk, 0, 1.8, -0.4);   // toit + siège
+  for (const s of [-0.45, 0.45]) bx(g, 0.12, 3.4, 0.14, steel, s, 1.9, 1.4);   // mât
+  bx(g, 1.1, 0.12, 0.12, steel, 0, 1.0, 1.5); for (const s of [-0.35, 0.35]) bx(g, 0.14, 0.08, 1.6, steel, s, 0.25, 2.25);   // fourches
+}
+function pallet(st, x, y, z, ry, n = 1, load = null) {
+  const w = M('#b88a55', { roughness: 0.9 });
+  for (let k = 0; k < n; k++) { const yy = y + k * 0.42; for (const s of [-0.5, 0, 0.5]) bx(st, 1.2, 0.12, 0.16, w, x + Math.sin(ry) * s, yy + 0.06, z + Math.cos(ry) * s, ry); bx(st, 1.2, 0.04, 1.2, w, x, yy + 0.38, z, ry); for (const s of [-0.5, 0, 0.5]) bx(st, 0.16, 0.24, 1.2, w, x + Math.cos(ry) * s, yy + 0.24, z - Math.sin(ry) * s, ry); }
+  if (load) bx(st, 1.1, 0.9, 1.1, load, x, y + n * 0.42 + 0.45, z, ry);
+}
+function buildWarehouse(g, T, dark, rust, conc) {
+  const { x, z, w, d, h } = WH, Yw = A.heightLocal(x, z), hw = w / 2, hd = d / 2;
+  const wh = new THREE.Group(); wh.position.set(x, Yw, z); g.add(wh); const ws = new THREE.Group(); wh.add(ws);
+  const brickM = (u, v) => new THREE.MeshStandardMaterial({ map: rep(redBrickTex(), u, v), roughness: 0.9 });
+  const cladM = (u, v) => new THREE.MeshStandardMaterial({ map: rep(corrugTex(), u, v), color: '#9fb4bd', roughness: 0.6, metalness: 0.35 });
+  const steel = M('#34424c', { metalness: 0.6, roughness: 0.4 }), trim = M('#2a6f8a', { metalness: 0.4, roughness: 0.5 }), winM = new THREE.MeshStandardMaterial({ map: factWinTex(), roughness: 0.3, metalness: 0.2 });
+  const hazM = new THREE.MeshStandardMaterial({ map: rep(hazardTex(), 2, 1), roughness: 0.6 }), slatM = new THREE.MeshStandardMaterial({ map: rep(slatTex(), 1, 2.5), roughness: 0.5, metalness: 0.4 });
+  const B = 4.2;   // hauteur du soubassement en briques
+  bx(ws, w + 1.2, 0.8, d + 1.2, conc, 0, 0.1, 0);
+  // murs : briques en bas, bardage ondulé en haut (une face = un matériau, sinon la fusion les perd)
+  for (const s of [-1, 1]) {
+    bx(ws, w, B, 0.6, brickM(w / 6, 1), 0, B / 2, s * hd); bx(ws, w, h - B, 0.4, cladM(w / 4, (h - B) / 5), 0, B + (h - B) / 2, s * hd);
+    bx(ws, 0.6, B, d, brickM(d / 6, 1), s * hw, B / 2, 0); bx(ws, 0.4, h - B, d, cladM(d / 4, (h - B) / 5), s * hw, B + (h - B) / 2, 0);
+    bx(ws, w + 0.8, 0.35, 0.8, trim, 0, B + 0.1, s * hd); bx(ws, 0.8, 0.35, d + 0.8, trim, s * hw, B + 0.1, 0);   // bandeau
+    bx(ws, w + 0.9, 0.5, 0.9, trim, 0, h, s * hd); bx(ws, 0.9, 0.5, d + 0.9, trim, s * hw, h, 0);   // acrotère
+  }
+  for (let i = -5; i <= 5; i++) for (const s of [-1, 1]) bx(ws, 0.5, h - B, 0.55, steel, i * hw / 5, B + (h - B) / 2, s * (hd + 0.1));   // poteaux apparents
+  // grandes fenêtres d'atelier (deux rangées), quelques carreaux cassés
+  for (const [yy, hh] of [[B + 4.6, 4.2], [B + 11.4, 3.4]]) for (let i = -5; i <= 4; i++) {
+    const cx = i * hw / 5 + hw / 10;
+    for (const s of [-1, 1]) {
+      if (s < 0 && (yy < 10 ? Math.abs(cx) < 6 : (cx > -21 && cx < -13) || (cx > -3 && cx < 11))) continue;   // porte, auvent, enseignes
+      bx(ws, 4.2, hh, 0.12, winM, cx, yy, s * (hd + 0.22)); bx(ws, 4.5, 0.22, 0.5, steel, cx, yy - hh / 2 - 0.1, s * (hd + 0.3)); }
+  }
+  for (const s of [-1, 1]) for (const zz of [-6, 6]) { bx(ws, 0.12, 4.2, 5.6, winM, s * (hw + 0.22), B + 4.6, zz); }
+  // toit en dents de scie : pentes en bac acier + verrières orientées au nord
+  const n = 5, tw = w / n, rH = 3.8, roofM = new THREE.MeshStandardMaterial({ map: rep(corrugTex(), 1, d / 4), color: '#7d6a5c', roughness: 0.7, metalness: 0.3 }), skyM = glassM('#bfe6ff', 0.55), gabM = M('#8fa3ab', { side: THREE.DoubleSide, roughness: 0.7 });
+  for (let i = 0; i < n; i++) {
+    const x0 = -hw + i * tw, L = Math.hypot(tw, rH), sl = bx(ws, L, 0.25, d + 0.6, roofM, x0 + tw / 2, h + rH / 2 + 0.25, 0); sl.rotation.z = Math.atan2(rH, tw);
+    bx(ws, 0.16, rH, d - 0.4, skyM, x0 + tw - 0.1, h + rH / 2 + 0.25, 0);
+    for (const zz of [-hd + 0.4, -hd / 3, hd / 3, hd - 0.4]) bx(ws, 0.2, rH, 0.25, steel, x0 + tw - 0.05, h + rH / 2 + 0.25, zz);
+    for (const s of [-1, 1]) triPanel(ws, gabM, x0, x0 + tw, h + 0.25, h + rH + 0.25, s * (hd + 0.05));
+  }
+  for (const [vx, vz] of [[-14, -5], [6, 6], [-2, -8]]) { cyl(ws, 0.55, 0.55, 1.4, steel, vx, h + 1.2, vz, 10); const c = new THREE.Mesh(new THREE.ConeGeometry(0.9, 0.6, 10), steel); c.position.set(vx, h + 2.2, vz); ws.add(c); }   // extracteurs
+  // gouttières et descentes d'eau
+  for (const s of [-1, 1]) { bx(ws, w + 1, 0.3, 0.4, steel, 0, h - 0.35, s * (hd + 0.65)); for (const xx of [-hw + 0.8, hw - 0.8]) cyl(ws, 0.14, 0.14, h, steel, xx, h / 2, s * (hd + 0.75), 8); }
+  // porte principale : roulante, à moitié levée (on entre par-dessous), cadre jaune et noir, auvent
+  { const fz = -hd - 0.35;
+    const dk = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 4.4), new THREE.MeshBasicMaterial({ color: '#050505' })); dk.position.set(0, 2.2, fz - 0.02); dk.rotation.y = Math.PI; dk.userData.noToon = true; wh.add(dk);
+    bx(ws, 5.8, 2.6, 0.16, slatM, 0, 5.7, fz - 0.05); bx(ws, 6.4, 0.8, 0.9, dark, 0, 7.4, fz - 0.2);
+    for (const s of [-1, 1]) bx(ws, 0.45, 7.0, 0.4, hazM, s * 3.1, 3.5, fz - 0.15);
+    bx(ws, 6.6, 0.45, 0.4, hazM, 0, 7.0, fz - 0.15);
+    const aw = bx(ws, 9.5, 0.25, 3.4, trim, 0, 8.6, fz - 1.6); aw.rotation.x = -0.12;
+    for (const s of [-1, 1]) { const br = bx(ws, 0.15, 0.15, 3.6, steel, s * 4.2, 9.4, fz - 1.4); br.rotation.x = 0.5; }
+    const gr = new THREE.Mesh(new THREE.PlaneGeometry(5, 0.5).rotateX(-Math.PI / 2), M('#ffd23a')); gr.position.set(0, 0.52, fz - 1.9); ws.add(gr);
+    glow(wh, 0, 8.2, fz - 0.9, '#ffd9a0', 2.2); }
+  // deux quais de chargement fermés, avec leur plateforme, butoirs et marches
+  { const fz = -hd - 0.35, dkX0 = 7, dkX1 = 23, dkD = 3.2;
+    bx(ws, dkX1 - dkX0, 1.3, dkD, conc, (dkX0 + dkX1) / 2, 0.65, fz - dkD / 2); bx(ws, dkX1 - dkX0, 0.12, 0.3, M('#ffd23a'), (dkX0 + dkX1) / 2, 1.32, fz - dkD + 0.15);
+    for (const bxX of [11, 19]) { bx(ws, 4.6, 4.2, 0.18, slatM, bxX, 3.4, fz - 0.06); for (const s of [-1, 1]) { bx(ws, 0.35, 4.6, 0.35, hazM, bxX + s * 2.5, 3.6, fz - 0.15); bx(ws, 0.5, 0.7, 0.4, M('#151515'), bxX + s * 1.6, 0.9, fz - dkD - 0.15); } bx(ws, 5.2, 0.35, 0.35, hazM, bxX, 5.8, fz - 0.15); glow(wh, bxX, 6.4, fz - 0.5, '#ffe7b0', 1.4); }
+    for (let k = 0; k < 3; k++) bx(ws, 0.6, 1.3 * (3 - k) / 3, dkD, conc, dkX0 - 0.3 - k * 0.6, 1.3 * (3 - k) / 6, fz - dkD / 2);
+    pallet(ws, 21, 1.3, fz - 1.4, 0.1, 2, M('#a8794a')); pallet(ws, 14.6, 1.3, fz - 1.6, -0.2, 1, M('#5a7a8a'));
+    A.solid(x + (dkX0 + dkX1) / 2, z + fz - dkD / 2, dkX1 - dkX0, dkD); }
+  // bureau en briques accolé au pignon ouest (fenêtres, porte, climatiseur, enseigne)
+  { const ox = -hw - 5.2, oz = -hd + 6.4, ow = 10, od = 12, oh = 7.2;
+    bx(ws, ow, oh, od, brickM(ow / 5, oh / 5), ox, oh / 2, oz); bx(ws, ow + 0.6, 0.5, od + 0.6, trim, ox, oh + 0.25, oz);
+    for (const xx of [-2.6, 2.6]) { bx(ws, 2.4, 1.8, 0.12, winM, ox + xx, 4.4, oz - od / 2 - 0.07); bx(ws, 2.7, 0.18, 0.4, steel, ox + xx, 3.4, oz - od / 2 - 0.2); }
+    for (const zz of [-3, 2]) bx(ws, 0.12, 1.8, 2.4, winM, ox - ow / 2 - 0.07, 4.4, oz + zz);
+    bx(ws, 1.6, 2.6, 0.14, M('#3a4650'), ox, 1.3, oz - od / 2 - 0.08); bx(ws, 2.4, 0.15, 1.2, steel, ox, 2.9, oz - od / 2 - 0.6);
+    bx(ws, 2.2, 1.0, 1.4, M('#c9ccd0', { metalness: 0.4 }), ox + 2, oh + 1.0, oz + 2); cyl(ws, 0.4, 0.4, 0.12, M('#2a2a2a'), ox + 2, oh + 1.56, oz + 2, 12);
+    const sg = fancySign(['BUREAU', 'Accès réservé'], 'pflicht', 3.2); sg.position.set(ox, 5.9, oz - od / 2 - 0.12); sg.rotation.y = Math.PI; wh.add(sg);
+    glow(wh, ox, 3.2, oz - od / 2 - 0.6, '#ffe2a0', 1.3);
+    A.solid(x + ox, z + oz, ow + 0.4, od + 0.4); }
+  // grande cheminée de brique (avec fumée) derrière le bâtiment
+  { const cx = hw - 6, cz = hd + 3.4, ch = 31;
+    bx(ws, 4.6, 3, 4.6, brickM(1.5, 0.6), cx, 1.5, cz);
+    const chim = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.9, ch, 18, 1, true), new THREE.MeshStandardMaterial({ map: rep(redBrickTex(), 3, 6), roughness: 0.9, side: THREE.DoubleSide })); chim.position.set(cx, 3 + ch / 2, cz); chim.castShadow = true; ws.add(chim);
+    for (const yy of [12, 22, ch + 2.2]) cyl(ws, yy > ch ? 1.45 : 1.75 - yy / ch * 0.5, yy > ch ? 1.45 : 1.75 - yy / ch * 0.5, 0.6, dark, cx, yy, cz, 18);
+    colW(x + cx, z + cz, 2.6);
+    const puffs = []; for (let i = 0; i < 10; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex, color: '#8d8882', transparent: true, depthWrite: false, opacity: 0 })); s.userData.noToon = true; wh.add(s); puffs.push({ s, t: i / 10 }); }
+    GS.fx.push(dt => { for (const q of puffs) { q.t = (q.t + dt * 0.08) % 1; const k = q.t; q.s.position.set(cx + k * 6, 3 + ch + 1 + k * 16, cz + Math.sin(k * 5 + q.t) * 1.5); q.s.scale.setScalar(2 + k * 8); q.s.material.opacity = Math.sin(k * Math.PI) * 0.42; } }); }
+  // escalier de secours en zigzag sur le pignon est, citerne sur le toit
+  for (let f = 0; f < 3; f++) { const y0 = f * 7, xs = hw + 1.8; bx(ws, 3, 0.2, 6, dark, xs, y0 + 7, -d / 4 + 1); const fl = bx(ws, 2.2, 0.2, 8.6, dark, xs, y0 + 3.5, f % 2 ? 2 : -2); fl.rotation.x = (f % 2 ? 1 : -1) * 0.95; bx(ws, 0.08, 1.1, 6, dark, xs + 1.5, y0 + 7.6, -d / 4 + 1); }
+  for (const zz of [-hd + 2, hd - 2]) bx(ws, 0.2, h, 0.2, dark, hw + 3.2, h / 2, zz);
+  { const tx = 14, tz = 4, hy = h + rH + 0.4; for (const [a, b] of [[-1.6, -1.6], [1.6, -1.6], [-1.6, 1.6], [1.6, 1.6]]) bx(ws, 0.3, 4, 0.3, dark, tx + a, hy + 2, tz + b); cyl(ws, 2.6, 2.6, 4.4, M('#8a5a3a', { roughness: 0.8 }), tx, hy + 6.2, tz, 18); const cn = new THREE.Mesh(new THREE.ConeGeometry(2.9, 1.6, 18), rust); cn.position.set(tx, hy + 9.2, tz); ws.add(cn); }
+  // lampes murales
+  for (const xx of [-16, -8, 27]) { bx(ws, 0.6, 0.3, 0.6, steel, Math.min(xx, hw - 1), 9.6, -hd - 0.5); glow(wh, Math.min(xx, hw - 1), 9.4, -hd - 0.8, '#ffe2a0', 1.6); }
+  // grand « 7 » peint, bannière de la Team Flichte
+  { const seven = canvasTex(256, 256, c => { c.clearRect(0, 0, 256, 256); c.font = 'bold 230px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#f4f1e8'; c.fillText('7', 128, 140); });
+    const s7 = new THREE.Mesh(new THREE.PlaneGeometry(6, 6), new THREE.MeshStandardMaterial({ map: seven, transparent: true, alphaTest: 0.1 })); s7.position.set(-17, 16.4, -hd - 0.5); s7.rotation.y = Math.PI; wh.add(s7);
+    const bn = fancySign(['ENTREPÔT N° 7', 'Team Flichte · Zutritt verboten !'], 'pflicht', 11); bn.position.set(4, 16.6, -hd - 0.6); bn.rotation.y = Math.PI; wh.add(bn); }
+  merge(wh, ws);
+  A.solid(x, z, w + 1.2, d + 1.2);
+  A.addDoor(x, z, Math.PI, hd + 0.3, 'entrepot0', { none: true });
+  // les abords : clôture grillagée, portail, chariot élévateur, palettes, projecteurs, herbes folles, traces au sol
+  const st = new THREE.Group(); g.add(st);
+  const fenceM = new THREE.MeshStandardMaterial({ map: canvasTex(64, 64, (c, W, H) => { c.clearRect(0, 0, W, H); c.strokeStyle = '#b9c3c8'; c.lineWidth = 2; for (let i = -64; i < 128; i += 12) { c.beginPath(); c.moveTo(i, 0); c.lineTo(i + 64, 64); c.stroke(); c.beginPath(); c.moveTo(i + 64, 0); c.lineTo(i, 64); c.stroke(); } }), transparent: true, alphaTest: 0.3, side: THREE.DoubleSide, metalness: 0.5, roughness: 0.4 });
+  fenceM.map.wrapS = fenceM.map.wrapT = THREE.RepeatWrapping;
+  const fenceRun = (ax, az, bx2, bz) => { const L = Math.hypot(bx2 - ax, bz - az), cxx = (ax + bx2) / 2, czz = (az + bz) / 2, ry = Math.atan2(-(bz - az), bx2 - ax), y = A.heightLocal(cxx, czz);
+    const p = new THREE.Mesh(new THREE.PlaneGeometry(L, 2.6), fenceM.clone()); p.material.map = fenceM.map.clone(); p.material.map.needsUpdate = true; p.material.map.repeat.set(L / 2, 1.3); p.position.set(cxx, y + 1.5, czz); p.rotation.y = ry; p.userData.noToon = true; st.add(p);
+    for (let k = 0; k <= Math.ceil(L / 3); k++) { const t = k / Math.ceil(L / 3), px = ax + (bx2 - ax) * t, pz = az + (bz - az) * t; cyl(st, 0.09, 0.09, 3, steel, px, A.heightLocal(px, pz) + 1.5, pz, 6); }
+    bx(st, L, 0.08, 0.08, steel, cxx, y + 2.85, czz, ry);
+    const n2 = Math.ceil(L / 4); for (let k = 0; k < n2; k++) { const t = (k + 0.5) / n2, px = ax + (bx2 - ax) * t, pz = az + (bz - az) * t; colW(px, pz, L / n2 / 2 + 0.1); } };
+  const L0 = x - hw - 13, R0 = x + hw + 4.5, Bz = z + hd + 9;
+  fenceRun(L0, Bz, R0, Bz); fenceRun(L0, Bz, L0, z - 4); fenceRun(R0, Bz, R0, z + 2);
+  { const gx = L0, gz = z - 4; for (const s of [0, 1]) { const gp = cyl(st, 0.22, 0.22, 3.4, M('#ffd23a'), gx, A.heightLocal(gx, gz) + 1.7, gz - s * 0.2, 8); } const gate = new THREE.Mesh(new THREE.PlaneGeometry(5, 2.4), fenceM); gate.position.set(gx - 2.2, A.heightLocal(gx, gz) + 1.4, gz - 2.4); gate.rotation.y = Math.PI / 2 + 0.6; gate.userData.noToon = true; st.add(gate); }
+  forklift(st, x + 26, A.heightLocal(x + 26, z - hd - 9), z - hd - 9, -0.6); colW(x + 26, z - hd - 9, 2.2);
+  for (const [px, pz, n2, ry] of [[x - 22, z - hd - 4, 3, 0.2], [x - 24.4, z - hd - 4.6, 1, -0.3], [x + 28, z - hd - 3, 2, 0.4], [x - 30, z + 6, 4, 0.1]]) { pallet(st, px, A.heightLocal(px, pz), pz, ry, n2, n2 > 2 ? null : M('#8a6a48')); colW(px, pz, 1.1); }
+  for (const [px, pz, ry] of [[x - 30, z - hd - 10, 0.5], [x - 28, z + hd + 5, 2.6]]) { const y = A.heightLocal(px, pz); cyl(st, 0.16, 0.22, 11, steel, px, y + 5.5, pz, 8); const hd2 = bx(st, 2.4, 0.9, 0.6, steel, px, y + 11, pz, ry); hd2.rotation.x = 0.4; glow(g, px, y + 10.8, pz - 0.6, '#fff2c8', 4.2); colW(px, pz, 0.5); }
+  const weed = M('#5d7a3a', { roughness: 1 });
+  for (let i = 0; i < 70; i++) { const a = i * 2.39996, r = 4 + (i * 37 % 29), px = x + Math.cos(a) * (hw + r * 0.6), pz = z + Math.sin(a) * (hd + r * 0.5); if (Math.abs(px - x) < hw + 1 && Math.abs(pz - z) < hd + 1) continue; const y0 = A.heightLocal(px, pz); for (let b = 0; b < 5; b++) { const hh = 0.6 + ((i + b) % 4) * 0.18, t = new THREE.Mesh(new THREE.ConeGeometry(0.07, hh, 4), weed); t.position.set(px + Math.cos(b * 1.3) * 0.18, y0 + hh / 2, pz + Math.sin(b * 1.3) * 0.18); t.rotation.set(Math.sin(b * 2.1) * 0.35, 0, Math.cos(b * 1.7) * 0.35); st.add(t); } }   // touffes d'herbes folles
+  for (const [px, pz, r] of [[x - 6, z - hd - 6, 1.6], [x + 15, z - hd - 6, 1.2], [x + 24, z - hd - 11, 1.3]]) { const o = new THREE.Mesh(new THREE.CircleGeometry(r, 16).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#1e1c1a', transparent: true, opacity: 0.55, roughness: 0.3 })); o.scale.x = 1.5; o.position.set(px, A.heightLocal(px, pz) + 0.05, pz); o.userData.noToon = true; g.add(o); }
+  merge(g, st);
+}
 function buildFriche(group) {
   const T = trainMats(), Yf = A.heightLocal(-218, FR.track), g = new THREE.Group(); g.position.set(A.RX, 0, A.RZ); group.add(g); const st = new THREE.Group(); g.add(st); GS.Yf = Yf;
   const wood = M('#8a6a48', { roughness: 0.9 }), dark = M('#3a3a3a', { metalness: 0.5, roughness: 0.6 }), rust = M('#8a4a2a', { roughness: 0.85, metalness: 0.3 }), conc = M('#8d8a84');
@@ -509,33 +658,8 @@ function buildFriche(group) {
     const rf = bx(st, 7.6, 0.2, 4.2, M('#5c3a22'), ax, PY + 3.3, z0 + 2.4); rf.rotation.x = 0.12; bench(st, ax, PY, z0 + 3.4, 0, wood, dark); boxW(ax - 1.9, ax + 1.9, z0 + 2.9, z0 + 4);
     const sg = fancySign(['ROUILLAC', 'Halte · Friche industrielle'], 'route', 5); sg.position.set(ax, PY + 4.3, z0 + 2.4); sg.rotation.y = Math.PI; g.add(sg); }
   for (const x of [-248, -226, -204]) lampPost(g, st, x, PY, z1 - 0.6, 4.6, '#ffd9a0');
-  // l'entrepôt n° 7 (trois niveaux de bardage ondulé), son escalier de secours, sa citerne
-  { const { x, z, w, d, h } = WH, wallM = new THREE.MeshStandardMaterial({ map: rep(corrugTex(), w / 4, h / 5), color: '#b8b0a8', roughness: 0.75, metalness: 0.35 }), sideM = new THREE.MeshStandardMaterial({ map: rep(corrugTex(), d / 4, h / 5), color: '#b8b0a8', roughness: 0.75, metalness: 0.35 }), Yw = A.heightLocal(x, z);
-    const wh = new THREE.Group(); wh.position.set(x, Yw, z); g.add(wh); const ws = new THREE.Group(); wh.add(ws);
-    bx(ws, w + 0.6, 1.2, d + 0.6, conc, 0, 0.4, 0);
-    const m6 = [sideM, sideM, M('#5a5a5a'), M('#5a5a5a'), wallM, wallM]; const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m6); body.position.y = h / 2; body.castShadow = body.receiveShadow = true; ws.add(body);
-    for (let f = 0; f < 3; f++) { const y = 3.6 + f * 7; bx(ws, w + 0.2, 0.3, d + 0.2, dark, 0, f * 7, 0);
-      for (let i = -5; i <= 5; i++) { if (f === 0 && Math.abs(i) < 1) continue; const broken = (i * 7 + f * 3) % 5 === 0; bx(ws, 2.6, 1.9, 0.1, broken ? M('#0a0a0e') : T.wind, i * 4.2, y, -d / 2 - 0.03); bx(ws, 2.6, 1.9, 0.1, T.wind, i * 4.2, y, d / 2 + 0.03); } }
-    const rf = bx(ws, w + 1.4, 0.4, d + 1.4, rust, 0, h + 0.2, 0); rf.rotation.z = 0.03;
-    // porte roulante à moitié levée (on entre par-dessous)
-    { const dk = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 4.6), new THREE.MeshBasicMaterial({ color: '#060606' })); dk.position.set(0, 2.3, -d / 2 - 0.06); dk.rotation.y = Math.PI; dk.userData.noToon = true; wh.add(dk);
-      const sh = new THREE.MeshStandardMaterial({ map: rep(corrugTex(), 1.5, 0.6), color: '#7a6a5a', metalness: 0.4, roughness: 0.6 }); bx(ws, 4.8, 2.0, 0.14, sh, 0, 5.1, -d / 2 - 0.12); bx(ws, 5.6, 0.6, 0.8, dark, 0, 6.4, -d / 2 - 0.3);
-      for (const s of [-1, 1]) bx(ws, 0.3, 6.6, 0.3, M('#ffd23a'), s * 2.6, 3.3, -d / 2 - 0.2);
-      const gr = new THREE.Mesh(new THREE.PlaneGeometry(4, 0.4).rotateX(-Math.PI / 2), M('#ffd23a')); gr.position.set(0, 0.05, -d / 2 - 1.8); ws.add(gr); }
-    // grand « 7 » peint, bannière de la Team Flichte
-    { const seven = canvasTex(256, 256, c => { c.fillStyle = 'rgba(0,0,0,0)'; c.clearRect(0, 0, 256, 256); c.font = 'bold 230px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#f4f1e8'; c.fillText('7', 128, 140); });
-      const s7 = new THREE.Mesh(new THREE.PlaneGeometry(6, 6), new THREE.MeshStandardMaterial({ map: seven, transparent: true, alphaTest: 0.1 })); s7.position.set(-17, 14.6, -d / 2 - 0.08); s7.rotation.y = Math.PI; wh.add(s7);
-      const bn = fancySign(['ENTREPÔT N° 7', 'Team Flichte · Zutritt verboten !'], 'pflicht', 11); bn.position.set(8, 15, -d / 2 - 0.2); bn.rotation.y = Math.PI; wh.add(bn); }
-    // escalier de secours (zigzag) sur le pignon est
-    for (let f = 0; f < 3; f++) { const y0 = f * 7, xs = w / 2 + 1.6; bx(ws, 3, 0.2, 6, dark, xs, y0 + 7, -d / 4 + 1); const flight = bx(ws, 2.2, 0.2, 8.6, dark, xs, y0 + 3.5, f % 2 ? 2 : -2); flight.rotation.x = (f % 2 ? 1 : -1) * 0.95;
-      bx(ws, 0.08, 1.1, 6, dark, xs + 1.5, y0 + 7.6, -d / 4 + 1); }
-    for (const zz of [-d / 2 + 2, d / 2 - 2]) bx(ws, 0.2, h, 0.2, dark, w / 2 + 3, h / 2, zz);
-    // citerne d'eau sur le toit
-    { const tx = 14, tz = 4, hy = h + 0.4; for (const [a, b] of [[-1.6, -1.6], [1.6, -1.6], [-1.6, 1.6], [1.6, 1.6]]) bx(ws, 0.3, 4, 0.3, dark, tx + a, hy + 2, tz + b); cyl(ws, 2.6, 2.6, 4.4, M('#8a5a3a', { roughness: 0.8 }), tx, hy + 6.2, tz, 18); const cn = new THREE.Mesh(new THREE.ConeGeometry(2.9, 1.6, 18), rust); cn.position.set(tx, hy + 9.2, tz); ws.add(cn); }
-    merge(wh, ws);
-    A.solid(x, z, w + 0.6, d + 0.6);
-    A.addDoor(x, z, Math.PI, d / 2 + 0.3, 'entrepot0', { none: true });
-  }
+  // l'entrepôt n° 7 : voir buildWarehouse
+  buildWarehouse(g, T, dark, rust, conc);
   // conteneurs, wagon rouillé, caisses, fûts, flaques, clôture cassée
   container(st, -258, Yf, 140, Math.PI / 2, '#c0392b'); container(st, -258, Yf, 154, Math.PI / 2, '#2a75bb'); container(st, -258, Yf + 5.2, 147, Math.PI / 2, '#3d8a4a');
   boxW(-260.6, -255.4, 133.8, 160.2);
@@ -745,6 +869,25 @@ function buildStage() {
   S2.pony = [77, 78, 77].map((dex, i) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: monTexture(dex, false), transparent: true, alphaTest: 0.08 })); s.userData.noToon = true; const k = dex === 78 ? 2.6 : 1.9; s.scale.set(k, k, 1); s.userData.k = k; root.add(s); return s; });
   S2.birds = [16, 17, 396, 16, 21].map(dex => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: monTexture(dex, false), transparent: true, alphaTest: 0.08 })); s.userData.noToon = true; s.scale.setScalar(1.4); root.add(s); return s; });
   S2.sparks = []; for (let i = 0; i < 30; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: '#ffcf60', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); s.userData.noToon = true; s.visible = false; root.add(s); S2.sparks.push({ s, v: new THREE.Vector3(), life: 0 }); }
+  // le piège de la Team Flichte posé sur la voie (un « Phasen-Klemme » qui clignote en violet)
+  { const c = new THREE.Group(), pm = new THREE.MeshStandardMaterial({ color: '#5a2390', emissive: '#7a28c0', emissiveIntensity: 0.35, roughness: 0.4, metalness: 0.5 }), lime = new THREE.MeshStandardMaterial({ color: '#b6ff3a', emissive: '#7aff1a', emissiveIntensity: 1.2 });
+    bx(c, 1.4, 0.22, 2.4, T.dark, 0, 0.62, 0); for (const s of [-1, 1]) { bx(c, 0.9, 0.7, 0.9, pm, 0, 1.08, s * 0.78); bx(c, 0.92, 0.1, 0.92, lime, 0, 1.2, s * 0.78); bx(c, 0.95, 0.06, 0.95, T.black, 0, 1.46, s * 0.78); }
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.07, 8, 24), lime); ring.position.set(0, 1.2, 0); ring.rotation.y = Math.PI / 2; c.add(ring);
+    cyl(c, 0.04, 0.04, 1.2, T.grey, 0.3, 1.9, 0.78, 6); const tip = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 6), lime); tip.position.set(0.3, 2.55, 0.78); c.add(tip);
+    c.userData.glow = glow(c, 0, 1.4, 0, '#b04aff', 3.2); c.userData.ring = ring; c.visible = false; root.add(c); S2.clamp = c;
+    S2.flash = glow(root, 0, 1.5, 0, '#c070ff', 1); S2.flash.visible = false; }
+  S2.dust = []; for (let i = 0; i < 40; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex, color: '#a8916c', transparent: true, depthWrite: false, opacity: 0 })); s.userData.noToon = true; s.visible = false; root.add(s); S2.dust.push({ s, v: new THREE.Vector3(), life: 0, max: 1 }); }
+  // des passagers : des Pokémon sur les sièges, et quelques voyageurs assis
+  S2.pass = [];
+  const seatAt = (car, k, side) => { const x = CAR / 2 - 3.6 - k * 1.95, dir = k % 2 ? 1 : -1; return { x, z: side * 1.25, dir, car }; };
+  for (const [ci, k, side, dex, sc] of [[1, 1, -1, 35, 1.1], [1, 2, 1, 54, 1.2], [2, 0, -1, 39, 1.0], [2, 3, 1, 52, 1.0], [3, 1, 1, 25, 0.9]]) {
+    const car = S2.train.userData.veh[ci]; if (!car) continue; const q = seatAt(car, k, side);
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: monTexture(dex, false), transparent: true, alphaTest: 0.08 })); s.userData.noToon = true; s.scale.setScalar(sc); s.position.set(q.x, 1.62 + sc / 2, q.z); car.add(s); S2.pass.push({ s, y: s.position.y, ph: S2.pass.length * 1.7 });
+  }
+  for (const [ci, k, side, look] of [[1, 0, 1, LOOK.voyageuse], [1, 3, -1, LOOK.voyageur], [2, 1, 1, LOOK.gamin], [2, 2, -1, { model: 'dress', colors: {} }]]) {
+    const car = S2.train.userData.veh[ci]; if (!car) continue; const q = seatAt(car, k, side);
+    makeChar(look).then(ch => { ch.setBase('sit'); car.add(ch.group); ch.group.position.set(q.x - q.dir * 0.73, 0.8, q.z); ch.group.rotation.y = -q.dir * Math.PI / 2; }).catch(() => {});
+  }
   GS.stage = S2; return S2;
 }
 const STATIONS = {
@@ -764,22 +907,41 @@ export async function rideTrain(from, to, opts = {}) {
     const S2 = buildStage(); S2.root.visible = true; S2.root.updateMatrixWorld(true); resetPose(S2.train); S2.train.visible = !opts.draisine;
     let drai = null; if (opts.draisine) { drai = makeDraisine(); drai.position.y = 0.55; S2.root.add(drai); }
     const tr = p.trainer; tr.setBase && tr.setBase('idle');
-    const DUR = opts.derail ? 17000 : opts.draisine ? 12000 : 21000, V = opts.draisine ? 14 : 36;
+    const DUR = opts.derail ? 21000 : opts.draisine ? 12000 : 21000, V = opts.draisine ? 14 : 36, KH = 0.6, KC = 0.24, TL = trainMats().light;
+    let slow = 1, hit = false;
     ADV.rideZone = opts.draisine ? 'Draisine de secours' : 'Express Lumibrise'; ADV.music = opts.derail ? 'aventure2' : 'aventure1';
     const said = new Set(), voice = (k, at, txt) => { if (k > at && !said.has(at)) { said.add(at); X.toast(txt, 3800); } };
     const seat = new THREE.Vector3(), eye = new THREE.Vector3(), look = new THREE.Vector3(), R0 = S2.root.position;
     let crash = 0, shake = 0, braked = false, boom = false;
+    if (S2.clamp) S2.clamp.visible = false; S2.dust.forEach(q => { q.life = 0; q.s.visible = false; });
+    const puff = (x, y, z, vx, vy, vz, life, col) => { const q = S2.dust.find(d => d.life <= 0); if (!q) return; q.life = q.max = life; q.s.position.set(x, y, z); q.v.set(vx, vy, vz); q.s.material.color.set(col); q.s.visible = true; };
     const frame = (t, dt) => {
       const k = Math.min(1, t * 1000 / DUR);
       // vitesse : départ en douceur, freinage à l'arrivée (ou freinage d'urgence)
       let v = V * Math.min(1, t / 3.5) * (opts.derail ? 1 : 1 - smooth(0.85, 1, k));
-      if (opts.derail && k > 0.62) { crash = clamp((k - 0.62) / 0.2, 0, 1); v = V * (1 - crash) ** 1.4; shake = crash < 1 ? 0.5 * Math.sin(crash * Math.PI) + 0.12 : 0; }
+      if (opts.derail && k > KH) { crash = clamp((k - KH) / KC, 0, 1); v = V * (1 - crash) ** 1.4; shake = crash < 1 ? 0.6 * Math.sin(crash * Math.PI) + 0.1 : 0; }
+      slow = opts.derail && crash > 0.28 && crash < 0.72 ? 0.42 : 1;   // ralenti au moment où la loco quitte les rails
       for (const [tx, per] of S2.tex) tx.offset.x += v * dt / per;
       for (const m of S2.movers) { m.o.position.x -= v * dt; if (m.o.position.x < -m.span / 2) m.o.position.x += m.span; }
       for (const w of S2.train.userData.wheels) w.rotation.z -= v * dt / 0.45;
       if (drai) { drai.userData.wheels.forEach(w => { w.rotation.z -= v * dt / 0.4; }); drai.userData.lever.rotation.x = Math.sin(t * 5) * 0.4; }
       // le train oscille un peu sur les rails ; en cas d'accident, il sort des rails
-      if (opts.derail && crash > 0) derailPose(S2.train, smooth(0, 1, crash)); else S2.train.userData.veh.forEach((vh, i) => { vh.position.y = Math.sin(t * 9 + i) * 0.03 * Math.min(1, v / 10); vh.rotation.x = Math.sin(t * 2.3 + i * 0.7) * 0.012; });
+      if (opts.derail) {
+        // le piège violet sur la voie, qui se rapproche… puis l'impact
+        const ahead = (KH - k) * DUR / 1000 * V;
+        if (S2.clamp) { S2.clamp.visible = k > 0.44 && !hit; S2.clamp.position.x = 7.6 + Math.max(0, ahead); S2.clamp.userData.ring.rotation.x = t * 6; S2.clamp.userData.glow.scale.setScalar(2.6 + Math.sin(t * 14) * 0.8); }
+        if (k >= KH && !hit) { hit = true; S2.flash.visible = true; S2.flash.position.set(8, 1.5, 0); Sound.sfx2 && Sound.sfx2('magic', 0.9); Sound.sfx2 && Sound.sfx2('metal', 0.9); for (let i = 0; i < 10; i++) puff(8, 0.8, (Math.random() - 0.5) * 2, 4 + Math.random() * 4, 2 + Math.random() * 3, (Math.random() - 0.5) * 6, 0.9, '#b070ff'); }
+        if (S2.flash.visible) { const fk = clamp((k - KH) / 0.03, 0, 1); S2.flash.scale.setScalar(2 + fk * 16); S2.flash.material.opacity = 1 - fk; if (fk >= 1) S2.flash.visible = false; }
+        // les lumières de la voiture clignotent, puis s'éteignent (panne)
+        if (crash > 0) TL.emissiveIntensity = crash < 0.4 ? (Math.random() < 0.45 ? 0.08 : 1.5) : 0.12;
+        // poussière et terre soulevées par la loco, puis fumée
+        const lo = S2.train.userData.veh[0];
+        if (crash > 0.12 && crash < 0.95) for (let i = 0; i < 3; i++) puff(lo.position.x + 4 - Math.random() * 12, 0.4, lo.position.z + (Math.random() - 0.5) * 4, -2 + Math.random() * 3, 1.2 + Math.random() * 2.2, (Math.random() - 0.3) * 3, 1.6 + Math.random() * 1.2, '#a8916c');
+        if (crash >= 1 && Math.random() < 0.25) puff(lo.position.x + 2, 4.6, lo.position.z, -0.4, 1.6, 0.2, 3, '#5d5a57');
+        if (crash > 0) derailAnim(S2.train, crash);
+        else S2.train.userData.veh.forEach((vh, i) => { vh.position.y = Math.sin(t * 9 + i) * 0.03 * Math.min(1, v / 10); vh.rotation.x = Math.sin(t * 2.3 + i * 0.7) * 0.012; });
+        for (const q of S2.pass) q.s.position.y = q.y + (crash > 0 && crash < 0.6 ? Math.abs(Math.sin(t * 13 + q.ph)) * 0.45 : 0);
+      } else S2.train.userData.veh.forEach((vh, i) => { vh.position.y = Math.sin(t * 9 + i) * 0.03 * Math.min(1, v / 10); vh.rotation.x = Math.sin(t * 2.3 + i * 0.7) * 0.012; });
       // le dresseur, debout dans la première voiture (on le voit derrière la vitre)
       const car = S2.train.userData.veh[1];
       if (drai) seat.set(R0.x - 0.4, R0.y + 1.75, R0.z + 0.2); else { car.updateMatrixWorld(true); seat.set(-1.5, 0.87, 0.6).applyMatrix4(car.matrixWorld); }
@@ -790,16 +952,20 @@ export async function rideTrain(from, to, opts = {}) {
       S2.birds.forEach((s, i) => { const ph = t * 1.3 + i; s.visible = k > 0.08 && k < 0.5; s.position.set(-30 + i * 6 + Math.sin(ph) * 3, 9 + Math.sin(ph * 1.7) * 1.5 + i % 2 * 2, 10 + i * 1.5); s.scale.set(1.4, 1.4 * (0.7 + Math.abs(Math.sin(t * 9 + i)) * 0.5), 1); });
       // étincelles sous les roues pendant le freinage d'urgence
       if (opts.derail && crash > 0 && crash < 1) for (const sp of S2.sparks) { if (sp.life <= 0 && Math.random() < 0.4) { sp.life = 0.4 + Math.random() * 0.4; sp.s.position.set(-4 - Math.random() * 30, 0.5, (Math.random() < 0.5 ? -1 : 1) * 0.9); sp.v.set(-6 - Math.random() * 6, 2 + Math.random() * 4, (Math.random() - 0.5) * 6); } }
+      for (const q of S2.dust) { if (q.life <= 0) continue; q.life -= dt; const a = 1 - q.life / q.max; q.v.multiplyScalar(1 - dt * 0.8); q.s.position.addScaledVector(q.v, dt); q.s.scale.setScalar(1.2 + a * 6); q.s.material.opacity = Math.sin(Math.min(1, a) * Math.PI) * 0.75; if (q.life <= 0) q.s.visible = false; }
       for (const sp of S2.sparks) { if (sp.life > 0) { sp.life -= dt; sp.s.visible = true; sp.v.y -= 14 * dt; sp.s.position.addScaledVector(sp.v, dt); sp.s.scale.setScalar(0.25 + sp.life * 0.4); } else sp.s.visible = false; }
       if (opts.derail && crash > 0 && !braked) { braked = true; Sound.noise && Sound.noise(3200, 2, 2.6, 0.12); Sound.tone && Sound.ctx && Sound.tone(1900, Sound.now(), 2.4, 'sawtooth', 0.025, 1300); Sound.sfx2 && Sound.sfx2('metal', 0.8); X.toast('🚨 Freinage d\'urgence ! Accrochez-vous !', 2600); }
       if (opts.derail && crash > 0.7 && !boom) { boom = true; Sound.sfx2 && Sound.sfx2('hitBig', 0.9); Sound.sfx2 && Sound.sfx2('metal', 0.9); }
       // plans de caméra
       const lead = new THREE.Vector3(R0.x, R0.y, R0.z);
       if (drai) { if (k < 0.5) { eye.set(lead.x - 9, lead.y + 3.2, lead.z - 6); look.set(lead.x + 2, lead.y + 1.5, lead.z); } else { eye.set(lead.x + 12, lead.y + 2.4, lead.z + 5); look.set(lead.x, lead.y + 1.6, lead.z); } }
-      else if (opts.derail && crash > 0) { eye.set(lead.x + 16, lead.y + 3.4, lead.z - 13); look.set(lead.x - 12, lead.y + 2, lead.z + 1); }
+      else if (opts.derail && k > 0.47 && k < KH) { const cx = S2.clamp.position.x; eye.set(lead.x + cx + 7, lead.y + 1.0, lead.z - 2.8); look.set(lead.x + cx - 8, lead.y + 1.7, lead.z + 0.4); }   // au ras des rails : le piège, et le train qui arrive
+      else if (opts.derail && crash > 0 && crash < 0.2) { car.updateMatrixWorld(true); eye.set(5.2, 3.0, -0.3).applyMatrix4(car.matrixWorld); look.set(-4, 2.2, 0.5).applyMatrix4(car.matrixWorld); }   // dans la voiture : secousses, lumières qui clignotent
+      else if (opts.derail && crash > 0 && crash < 1) { const lo = S2.train.userData.veh[0].position; eye.set(lead.x + lo.x + 15, lead.y + 3.6, lead.z - 14); look.set(lead.x + lo.x - 6, lead.y + 2, lead.z + lo.z * 0.5); }
+      else if (opts.derail && crash >= 1) { const lo = S2.train.userData.veh[0].position, a = -0.9 + (k - KH - KC) / (1 - KH - KC) * 1.3; eye.set(lead.x + lo.x - 4 + Math.cos(a) * 24, lead.y + 8, lead.z + lo.z + Math.sin(a) * 24); look.set(lead.x + lo.x - 6, lead.y + 1.6, lead.z + lo.z * 0.5); }   // l'épave, en tournant lentement autour
       else if (k < 0.12) { eye.set(lead.x - 66, lead.y + 2.6, lead.z - 8.5); look.set(lead.x - 10, lead.y + 2.6, lead.z); }
       else if (k < 0.34) { eye.set(lead.x - 22 + (k - 0.12) * 30, lead.y + 4.2, lead.z - 15); look.set(lead.x - 22, lead.y + 2.4, lead.z); }
-      else if (k < 0.55) { car.updateMatrixWorld(true); eye.set(3.6, 3.1, 1.25).applyMatrix4(car.matrixWorld); look.set(-4, 2.2, -6).applyMatrix4(car.matrixWorld); }
+      else if (k < 0.55 && !(opts.derail && k > 0.47)) { car.updateMatrixWorld(true); eye.set(5.2, 3.05, -0.35).applyMatrix4(car.matrixWorld); look.set(-4, 2.3, 0.45).applyMatrix4(car.matrixWorld); }
       else if (k < 0.78) { eye.set(lead.x + 50, lead.y + 24, lead.z - 34); look.set(lead.x - 18, lead.y, lead.z); }
       else { eye.set(lead.x + 18, lead.y + 2.8, lead.z - 9); look.set(lead.x - 6, lead.y + 2.2, lead.z); }
       if (shake) { eye.x += (Math.random() - 0.5) * shake; eye.y += (Math.random() - 0.5) * shake; }
@@ -810,13 +976,13 @@ export async function rideTrain(from, to, opts = {}) {
         voice(k, 0.04, `🎙️ « Bienvenue à bord de l'Express Lumibrise. Prochain arrêt : ${STATIONS[to].name}. »`);
         voice(k, 0.27, '🎙️ « Sur votre droite, un troupeau de Ponyta sauvages fait la course avec nous. Merci de ne pas les encourager. »');
         if (!opts.derail) voice(k, 0.8, `🎙️ « Nous arrivons à ${STATIONS[to].name}. Pensez à reprendre vos bagages… et vos Poké Balls. »`);
-        else voice(k, 0.5, '🎙️ « Mesdames et messieurs, nous traversons la Friche de Rouillac. Nous… — hein ? Quel est ce bruit ? »');
+        else { voice(k, 0.4, '🎙️ « Mesdames et messieurs, nous traversons la Friche de Rouillac. Nous… — hein ? Quel est ce bruit ? »'); voice(k, 0.5, '⚠️ Un engin violet clignote sur la voie, droit devant !'); }
       }
       return k;
     };
     ADV.cine = { snap: true, pos: new THREE.Vector3(), look: new THREE.Vector3() };
     let rt = 0, run = false, done = null;
-    ADV.ride = dt => { const d = Math.min(dt, 0.05); if (run) rt += d; const k = frame(rt, run ? d : 0); if (run && k >= 1 && done) { run = false; done(); } };
+    ADV.ride = dt => { const d = Math.min(dt, 0.05) * slow; if (run) rt += d; const k = frame(rt, run ? d : 0); if (run && k >= 1 && done) { run = false; done(); } };
     ADV.ride(0); X.snapCam && X.snapCam();
     await wait(150); await A.fade(false);
     await new Promise(res => { done = res; run = true; });
@@ -829,7 +995,7 @@ export async function rideTrain(from, to, opts = {}) {
     if (opts.derail) await afterDerail();
     else { Sound.jingle && Sound.jingle('item', 0.5); X.toast(`🚉 Bienvenue à ${st.name} !`, 3000); }
     X.saveGame();
-  } finally { A.closeDialog(); ADV.lock = false; ADV.ride = null; ADV.rideZone = null; ADV.music = null; if (GS.stage) GS.stage.root.visible = false; }
+  } finally { A.closeDialog(); ADV.lock = false; ADV.ride = null; ADV.rideZone = null; ADV.music = null; if (GS.stage) GS.stage.root.visible = false; trainMats().light.emissiveIntensity = 1.2; }
 }
 function chime() { if (!Sound.ctx) return; Sound.melody([[659, 0, 0.32], [523, 0.34, 0.32], [784, 0.68, 0.5]], 'sine', 0.06); }
 async function afterDerail() {
@@ -967,7 +1133,7 @@ export function gareNpcs(C) {
     { id: 'colette', name: 'Colette', title: 'Voyageuse', look: LOOK.voyageuse, at: [CX - 16, 67.4, 0.4], talk: n => A.chat(n, ['J\'ai trois valises, deux cartons à chapeaux et un Ronflex en Poké Ball. Le Ronflex, c\'est le plus lourd. Même en Poké Ball.', 'Je pars voir ma sœur à Lacsérène. Elle dit que l\'eau y est si claire qu\'on voit les Poissirène bâiller.']) },
     { id: 'bertrand', name: 'Bertrand', title: 'Homme d\'affaires', look: LOOK.voyageur, at: [CX + 14, 56.2, -2.6], talk: n => A.chat(n, ['Le 10 h 42 pour Lacsérène… J\'ai une réunion très importante. Sur la sieste des Lainergie. C\'est un marché porteur.', 'Vous savez que les tableaux des départs sont mis à jour par un Porygon ? Il ne se trompe jamais. Enfin, presque jamais.']) },
     { id: 'noe', name: 'Noé', title: 'Gamin', look: LOOK.gamin, at: [CX + 2, 67.2, 2.8], talk: n => A.chat(n, ['Quand je serai grand, je serai conducteur de train ! Ou Ponyta. Je n\'ai pas encore décidé.', 'Tu as vu l\'horloge ? Elle est accrochée au plafond par deux fils. Si elle tombe, je la récupère !']) },
-    { id: 'ines', name: 'Inès', title: 'Dresseuse en partance', look: LOOK.ines, at: [CX - 6, S.q2b - 1.6, 0], trainer: { team: [L5(203, 30), L5(234, 31)], prize: 1240,
+    { id: 'ines', name: 'Inès', title: 'Dresseuse en partance', look: LOOK.ines, at: [CX - 8, (S.q2a + S.q2b) / 2, -Math.PI / 2], trainer: { team: [L5(203, 30), L5(234, 31)], prize: 1240,
       intro: ['Tu prends l\'Express, toi aussi ? Je pars m\'entraîner pour la 5e Arène, celle du {b}Maître Kinku{/b}.', 'Un petit combat pour patienter ? Le train ne partira pas sans nous… enfin, j\'espère !'],
       lose: ['Bien joué ! Garde cette énergie pour Kinku : il paraît que son Pohmarmotte frappe plus vite que l\'éclair.'], win: 'Le quai n° 2 est à moi !', after: 'Kinku entraîne ses disciples au bord de l\'eau. Combat et Électrik… pense aux types {b}Sol{/b} et {b}Psy{/b} !' } },
     // ---------- Friche de Rouillac ----------
@@ -1092,6 +1258,10 @@ export function gareUpdate(dt, p) {
   for (let i = GS.anims.length - 1; i >= 0; i--) if (GS.anims[i](dt)) GS.anims.splice(i, 1);
   for (const fn of GS.fx) fn(dt, t);
   if (!outside) { humVol(0); return; }
+  // sécurité : un joueur coincé sur une voie (ancienne sauvegarde) est ramené sur le quai le plus proche
+  if (!A.ADV.lock && gareBlocked(lx, lz) && !A.ADV.bump) {
+    out: for (let r = 1; r < 16; r += 0.5) for (let a = 0; a < TAU; a += Math.PI / 8) { const x = lx + Math.cos(a) * r, z = lz + Math.sin(a) * r; if (A.REGION.walkable(A.RX + x, A.RZ + z) && !gareBlocked(x, z)) { p.tpos.x = A.RX + x; p.tpos.z = A.RZ + z; break out; } }
+  }
   const near = (x0, x1, z0, z1, m = 60) => lx > x0 - m && lx < x1 + m && lz > z0 - m && lz < z1 + m;
   // gare de Castelmijot : horloge, tourniquets, portes du train, annonces, ronronnement de la locomotive
   if (near(...GR.gare)) {
