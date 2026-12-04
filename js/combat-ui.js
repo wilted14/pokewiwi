@@ -11,10 +11,13 @@ const curIsl = () => { const p = X && X.cur && X.cur(); return p && p.island; };
 const terrainHeightAt = (x, z) => { const isl = curIsl(); return isl && isl.interior ? isl.y : worldH(x, z); };
 function inRoom(v, m = 1.8) { const r = curIsl(); if (!r || !r.interior) return v; v.x = Math.max(r.x - r.w / 2 + m, Math.min(r.x + r.w / 2 - m, v.x)); v.z = Math.max(r.z - r.d / 2 + m, Math.min(r.z + r.d / 2 - m - 1, v.z)); return v; }
 import { BALLS, ITEMS, ISLANDS } from './config.js';
+import { levelCap } from './regles.js';
+import { buildTrainerMon, trainerTier, ctCompatible } from './strategie.js';
 import { inkSprite, liftSprite } from './style.js';
 import { shake, hitStop } from './feel.js';
 import { wilds, animateThrow, captureDone, scheduleRespawn, sparkle, catchChance, fleeWild } from './wild.js';
 import { loadFrames, withFx, slug, typePills } from './hud-types.js';
+import { HELD } from './combat.js';
 import { monSize, monHeight, Battle, DEX, MOVES, TYPE_INFO, STATUS_NAME, calcStats, maxHp, ensureBattleData, expProgress, addExp, expYield, evolutionFor, evolve, evoText, typeEff, talentsOf, talentName, talentDesc, isHiddenTalent, setTalent, fixTalent } from './combat.js';
 
 let X = null;            // fonctions fournies par main.js
@@ -29,7 +32,7 @@ const CAT = { phy: 'Physique', spe: 'Spéciale', sta: 'Statut' };
 const GENDER = { M: ['♂', 'm'], F: ['♀', 'f'], N: ['', ''] };
 
 /* ---------- Soins ---------- */
-export const HEAL = { potion: { hp: 20 }, super_potion: { hp: 60 }, hyper_potion: { hp: 120 }, oran: { hp: 10 }, sitrus: { pct: 25 }, total_soin: { cure: 'all' }, ceriz: { cure: 'PAR' }, pecha: { cure: 'PSN' }, rappel: { revive: 0.5 } };
+export const HEAL = { potion: { hp: 20 }, super_potion: { hp: 60 }, hyper_potion: { hp: 120 }, oran: { hp: 10 }, sitrus: { pct: 25 }, total_soin: { cure: 'all' }, ceriz: { cure: 'PAR' }, pecha: { cure: 'PSN' }, prine: { cure: 'all' }, rappel: { revive: 0.5 } };
 export const HEAL_SHOP = [{ id: 'potion', price: 300, rank: 1 }, { id: 'super_potion', price: 700, rank: 2 }, { id: 'total_soin', price: 600, rank: 2 }, { id: 'hyper_potion', price: 1200, rank: 3 }, { id: 'rappel', price: 1500, rank: 3 }];
 function canHeal(m, id) {
   const h = HEAL[id]; if (!h) return false;
@@ -561,13 +564,15 @@ export function startTrainerBattle(tr) {
     const p = X.cur(); prepPlayer(p);
     const team = teamOf(p), lead = team.findIndex(m => m.hp > 0);
     if (lead < 0) return resolve(false);
-    const foes = tr.team.map(t => { const m = ensureBattleData({ dex: t.dex, level: t.level, rarity: 'c', ace: !!t.ace, nick: t.nick, moves: t.moves ? t.moves.map(id => ({ id, pp: (MOVES[id] || { pp: 10 }).pp })) : undefined }); if (t.types) m.types = t.types.slice(); if (t.ace) { m.tint = t.tint; m.aura = t.aura || tr.aura || '#ffd84a'; } return m; });
+    tr._items = null;
+    const foes = tr.team.map((t, k) => { const m = buildTrainerMon(t, tr, k); if (t.ace) { m.tint = t.tint; m.aura = t.aura || tr.aura || '#ffd84a'; } return m; });   // nature, IV/EV, objet et capacités selon le rang (strategie.js)
     for (const f of foes) p.dexSeen.add(f.dex);
     const npcPos = tr.npc ? tr.npc.group.position : p.tpos.clone().add(new THREE.Vector3(0, 0, 10));
     const dir = new THREE.Vector3(npcPos.x - p.tpos.x, 0, npcPos.z - p.tpos.z); const dist = Math.max(4, dir.length()); dir.normalize();
     const mpos = inRoom(p.tpos.clone().addScaledVector(dir, Math.max(7.5, dist * 0.9)), 3); mpos.y = terrainHeightAt(mpos.x, mpos.z);
     const w = fakeWild(foes[0], mpos, p.island);
     const B = new Battle({ name: p.cfg.pseudo, mons: team, active: lead }, { name: tr.title ? tr.title + ' ' + tr.name : tr.name, wild: false, mons: foes, active: 0 });
+    B.sides[1].tier = trainerTier(tr);   // IA stratégique : 0 dresseur, 1 fort, 2 Champion
     S = { w, p, B: null, Bwait: B, wildMon: foes[0], team, tab: 'fight', sel: 0, busy: true, ballTurn: 1, fleeTries: 0, forced: false, own: null, sub: null, fast: false, cmd: 0, cheer: 0, trainer: tr, resolve };
     p.tyaw = Math.atan2(dir.x, dir.z);
     S.wTexN = w.sprite.material.map; S.wTexF = flippedTex(foes[0].dex, false);
@@ -591,12 +596,19 @@ export function startTrainerBattle(tr) {
 /** Expérience gagnée après le K.O. d'un Pokémon adverse */
 async function awardExp(foe) {
   const B = S.B, gain = Math.round(expYield(foe) * (S.trainer ? 1.5 : 1)), parts = B.sides[0].participants;
-  S.leveled = S.leveled || [];
+  S.leveled = S.leveled || []; S.capSaid = S.capSaid || new Set();
+  const cap = levelCap(S.p);
   for (let k = 0; k < S.team.length; k++) {
     const m = S.team[k]; if (m.hp <= 0 || m.level >= 100) continue;
+    // EV : chaque K.O. entraîne la statistique la plus forte de l'adversaire (même au plafond de niveau)
+    if (parts.has(k)) { const b = (DEX[foe.dex] || {}).stats; if (b) { const top = ['pv', 'atk', 'def', 'spa', 'spd', 'spe'].reduce((a, c) => b[c] > b[a] ? c : a, 'pv'); m.evs = m.evs || {}; const tot = Object.values(m.evs).reduce((s, x) => s + x, 0), add = Math.min(S.trainer ? 4 : 2, 510 - tot, 252 - (m.evs[top] || 0)); if (add > 0) m.evs[top] = (m.evs[top] || 0) + add; } }
+    if (m.level >= cap) {   // plafond de niveau de l'arène : plus d'Exp. jusqu'au prochain badge
+      if (!S.capSaid.has(m)) { S.capSaid.add(m); await say(`${UP(m.name)} a atteint le niveau plafond (Nv. ${cap}) : il ne gagne plus d'Exp. avant le prochain badge !`, 500); }
+      continue;
+    }
     const amt = parts.has(k) ? gain : Math.max(1, Math.floor(gain / 2));
     await say(parts.has(k) ? `${UP(m.name)} gagne ${amt} points d'Exp. !` : `${UP(m.name)} gagne ${amt} points d'Exp. grâce au Multi Exp !`, 350);
-    const ups = addExp(m, amt);
+    const ups = addExp(m, amt, cap);
     if (k === B.sides[0].active) renderPanels();
     for (const u of ups) {
       X.Sound.levelUp(); if (!S.leveled.includes(m)) S.leveled.push(m);
@@ -719,7 +731,7 @@ async function afterTurn() {
   if (B && B.over) return B.winner === 0 ? win() : lose();
   if (B && S.trainer && B.act(1).hp <= 0) {
     await awardExp(B.act(1)); if (!S) return;
-    const idx = B.sides[1].mons.findIndex(m => m.hp > 0);
+    const idx = B.aiReplace ? B.aiReplace(1) : B.sides[1].mons.findIndex(m => m.hp > 0);
     if (idx >= 0) {
       const nx = B.sides[1].mons[idx];
       await say(`${S.trainer.name} va envoyer ${nx.name} !`, 500);
@@ -836,6 +848,7 @@ async function lose() {
 function end(restore = true) {
   if (!S) return;
   const w0 = S.w;
+  try { const B = S.B; if (B && B.used) for (const [m, how] of B.used) if (how === 'consumed' && B.sides[0].mons.includes(m)) m.item = null; } catch (e) { /* objets consommés : rien de grave */ }
   try { endInner(restore); } catch (e) { console.error('Fin de combat', e); }
   finally {
     if (restore && w0 && !w0.gone && w0.state === 'encounter') { w0.state = 'idle'; w0.shrink = 1; w0.flash = 0; }   // jamais de Pokémon bloqué « en combat » (il redevient affrontable)
@@ -1151,7 +1164,27 @@ function renderTeamDetail() {
     }
     hi.appendChild(tb); hi.appendChild(el('div', 'tt-desc', talentDesc(m.ability)));
   }
-  const xp = expProgress(m); hi.appendChild(el('div', 'td-xp', m.level >= 100 ? 'Niveau maximum' : `Exp. ${xp.cur} / ${xp.need} avant le niveau ${m.level + 1}`));
+  // objet tenu (mode stratégique) : on le donne depuis le sac, il y retourne quand on le retire
+  {
+    const hb = el('div', 'td-talent td-held'); hb.appendChild(el('span', 'tt-lbl', 'Objet tenu :'));
+    const cur = m.item && ITEMS[m.item] ? ITEMS[m.item] : null;
+    if (cur) {
+      hb.appendChild(el('span', 'tt-opt on', `${cur.emoji} ${cur.name}`));
+      const rm = el('button', 'tt-opt', '↩ Retirer'); rm.title = "Remettre l'objet dans le sac";
+      rm.addEventListener('click', () => { p.items[m.item] = (p.items[m.item] || 0) + 1; X.toast(`🎒 ${cur.name} retourne dans le sac.`); m.item = null; X.Sound.blip(); X.saveGame(); renderTeamDetail(); });
+      hb.appendChild(rm);
+    } else hb.appendChild(el('span', 'muted', ' aucun '));
+    const bag = Object.keys(p.items).filter(id => (p.items[id] || 0) > 0 && ITEMS[id] && ITEMS[id].held && HELD[id] && id !== m.item);
+    for (const id of bag) {
+      const b = el('button', 'tt-opt', `${ITEMS[id].emoji} ${ITEMS[id].name} ×${p.items[id]}`); b.title = 'Donner : ' + ITEMS[id].desc;
+      b.addEventListener('click', () => { p.items[id]--; if (!p.items[id]) delete p.items[id]; if (m.item && ITEMS[m.item]) p.items[m.item] = (p.items[m.item] || 0) + 1; m.item = id; X.Sound.blip(); X.toast(`🎒 ${m.name} tient maintenant : ${ITEMS[id].name}`); X.saveGame(); renderTeamDetail(); });
+      hb.appendChild(b);
+    }
+    hi.appendChild(hb);
+    if (cur) hi.appendChild(el('div', 'tt-desc', cur.desc));
+    else if (!bag.length) hi.appendChild(el('div', 'tt-desc', 'Achète des objets de combat (Restes, Orbe Vie…) dans une Boutique pour les faire tenir.'));
+  }
+  const xp = expProgress(m); const capNow = levelCap(X.cur && X.cur()); hi.appendChild(el('div', 'td-xp', m.level >= 100 ? 'Niveau maximum' : m.level >= capNow ? `Plafond atteint (Nv. ${capNow}) : bats le prochain Champion pour continuer à progresser` : `Exp. ${xp.cur} / ${xp.need} avant le niveau ${m.level + 1}` + (capNow < 100 ? ` · plafond Nv. ${capNow}` : '')));
   head.appendChild(hi); box.appendChild(head);
   const cols = el('div', 'td-cols');
   const left = el('div'); left.appendChild(el('h4', '', 'Statistiques')); left.appendChild(statBars(m)); cols.appendChild(left);
@@ -1191,6 +1224,13 @@ function renderTeamDetail() {
     const dn = el('button', 'btn', '▼ Descendre'); dn.disabled = i === p.team.length - 1; dn.addEventListener('click', () => { [p.team[i + 1], p.team[i]] = [p.team[i], p.team[i + 1]]; renderTeam(); X.updateHUD(true); X.saveGame(); });
     const lead = el('button', 'btn', '⭐ En tête'); lead.disabled = i === 0; lead.addEventListener('click', () => { p.team.splice(i, 1); p.team.unshift(m.uid); renderTeam(); X.updateHUD(true); X.saveGame(); });
     act.append(up, dn, lead);
+  }
+  // CT de pièges : réutilisables
+  for (const id of Object.keys(p.items).filter(id => (p.items[id] || 0) > 0 && ITEMS[id] && ITEMS[id].ct)) {
+    const mv = ITEMS[id].ct; if (m.moves.some(x => x.id === mv)) continue;
+    const ok = ctCompatible(m, mv), b = el('button', 'btn small' + (ok ? ' btn-primary' : ''), ok ? `💿 Apprendre ${MOVES[mv].name}` : `💿 ${MOVES[mv].name} : incompatible`); b.disabled = !ok; b.title = ITEMS[id].desc;
+    b.addEventListener('click', async () => { await askLearn(m, mv); renderTeamDetail(); });
+    act.appendChild(b);
   }
   const heals = Object.keys(HEAL).filter(id => (p.items[id] || 0) > 0 && canHeal(m, id));
   for (const id of heals) { const b = el('button', 'btn small', `${ITEMS[id].emoji} ${ITEMS[id].name} (${p.items[id]})`); b.addEventListener('click', () => { p.items[id]--; if (!p.items[id]) delete p.items[id]; X.toast(applyHeal(m, id)); X.Sound.heal(); renderTeam(); X.updateHUD(true); X.saveGame(); }); act.appendChild(b); }

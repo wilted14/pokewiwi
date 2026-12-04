@@ -43,7 +43,7 @@ export const ITEMS = {
   ceriz: { name: 'Baie Ceriz', emoji: '🍒', price: 30, desc: 'Une baie rouge qui soigne la paralysie.' },
   pecha: { name: 'Baie Pêcha', emoji: '🍑', price: 30, desc: 'Une baie douce qui soigne le poison.' },
   framby: { name: 'Baie Framby', emoji: '🍓', price: 40, desc: 'Une baie appréciée des Pokémon sauvages.' },
-  sitrus: { name: 'Baie Sitrus', emoji: '🍋', price: 80, desc: 'Une baie rare et très nourrissante.' },
+  sitrus: { name: 'Baie Sitrus', emoji: '🍋', price: 80, held: true, desc: 'Une baie rare et très nourrissante. Tenue : à la moitié des PV, rend 1/4 des PV max (1 fois).' },
   miel: { name: 'Miel', emoji: '🍯', price: 150, desc: 'Un miel sucré qui attire les Pokémon.' },
   plume: { name: 'Belle Plume', emoji: '🪶', price: 300, desc: 'Une plume aux reflets magnifiques.' },
   tesson_r: { name: 'Tesson Rouge', emoji: '🔺', price: 200, desc: 'Un éclat de poterie ancienne, rouge.' },
@@ -77,7 +77,37 @@ export const ITEMS = {
   nautile: { name: 'Fossile Nautile', emoji: '🐚', price: 3500, desc: "Le fossile d'un Pokémon préhistorique marin." },
   dome: { name: 'Fossile Dôme', emoji: '🪨', price: 3500, desc: "Un fossile en forme de carapace." },
   ambre: { name: 'Vieil Ambre', emoji: '🟠', price: 5000, desc: "De l'ambre contenant un ADN très ancien." },
+  /* objets tenus (mode stratégique) : prix = prix de revente */
+  prine: { name: 'Baie Prine', emoji: '🍐', price: 150, held: true, desc: "Tenue : soigne n'importe quel problème de statut ou la confusion (1 fois). Peut aussi être donnée hors combat." },
+  restes: { name: 'Restes', emoji: '🍖', price: 2000, held: true, desc: 'Tenu : rend 1/16 des PV max à chaque fin de tour.' },
+  boue_noire: { name: 'Boue Noire', emoji: '🟤', price: 1500, held: true, desc: 'Tenue : soigne 1/16 des PV par tour un Pokémon Poison ; blesse les autres (1/8).' },
+  orbe_vie: { name: 'Orbe Vie', emoji: '🔮', price: 3000, held: true, desc: 'Tenu : attaques +30 %, mais coûte 1/10 des PV à chaque attaque qui touche.' },
+  bandeau_choix: { name: 'Bandeau Choix', emoji: '🎀', price: 3000, held: true, desc: 'Tenu : Attaque ×1,5, mais le Pokémon reste bloqué sur la première capacité choisie.' },
+  lunettes_choix: { name: 'Lunettes Choix', emoji: '🥽', price: 3000, held: true, desc: 'Tenues : Attaque Spé. ×1,5, mais le Pokémon reste bloqué sur la première capacité choisie.' },
+  mouchoir_choix: { name: 'Mouchoir Choix', emoji: '🧣', price: 3000, held: true, desc: 'Tenu : Vitesse ×1,5, mais le Pokémon reste bloqué sur la première capacité choisie.' },
+  ceinture_force: { name: 'Ceinture Force', emoji: '🥋', price: 1800, held: true, desc: 'Tenue : à PV max, survit à un coup qui devrait le mettre K.O. (1 fois).' },
+  veste_combat: { name: 'Veste de Combat', emoji: '🦺', price: 2500, held: true, desc: 'Tenue : Défense Spé. ×1,5, mais interdit les capacités de statut.' },
+  casque_brut: { name: 'Casque Brut', emoji: '⛑️', price: 2200, held: true, desc: 'Tenu : le Pokémon qui le frappe au contact perd 1/6 de ses PV.' },
+  grosseracine: { name: 'Grosseracine', emoji: '🌱', price: 1200, held: true, desc: 'Tenue : les capacités qui drainent les PV soignent 30 % de plus.' },
+  herbe_blanche: { name: 'Herbe Blanche', emoji: '🌿', price: 1000, held: true, desc: 'Tenue : annule une baisse de statistiques (1 fois).' },
+  herbe_pouvoir: { name: 'Herbe Pouvoir', emoji: '☘️', price: 1200, held: true, desc: 'Tenue : lance tout de suite une attaque en deux tours (1 fois).' },
+  orbe_flamme: { name: 'Orbe Flamme', emoji: '🔴', price: 1500, held: true, desc: 'Tenu : brûle son porteur à la fin du tour (idéal avec Cran).' },
+  orbe_toxik: { name: 'Orbe Toxik', emoji: '🟣', price: 1500, held: true, desc: 'Tenu : empoisonne gravement son porteur à la fin du tour (idéal avec Soin Poison).' },
+  /* CT de pièges (réutilisables) */
+  ct_rocks: { name: 'CT Piège de Roc', emoji: '💿', price: 4000, ct: 'stealth-rock', desc: "Apprend Piège de Roc : des pierres blessent chaque Pokémon adverse qui entre au combat. Réutilisable." },
+  ct_spikes: { name: 'CT Picots', emoji: '💿', price: 3500, ct: 'spikes', desc: 'Apprend Picots : blessent les Pokémon adverses au sol qui entrent au combat (jusqu’à 3 couches). Réutilisable.' },
+  ct_tspikes: { name: 'CT Pics Toxik', emoji: '💿', price: 3500, ct: 'toxic-spikes', desc: 'Apprend Pics Toxik : empoisonnent les Pokémon adverses au sol qui entrent au combat. Réutilisable.' },
+  ct_web: { name: 'CT Toile Gluante', emoji: '💿', price: 4000, ct: 'sticky-web', desc: 'Apprend Toile Gluante : baisse la Vitesse des Pokémon adverses au sol qui entrent au combat. Réutilisable.' },
 };
+/* ---------- BOUTIQUE STRATÉGIQUE : prix d'achat, badges nécessaires ---------- */
+export const STRAT_SHOP = [
+  { id: 'sitrus', price: 400, badges: 0 }, { id: 'prine', price: 350, badges: 0 },
+  { id: 'restes', price: 4000, badges: 1 }, { id: 'grosseracine', price: 2400, badges: 1 }, { id: 'herbe_blanche', price: 2000, badges: 1 },
+  { id: 'boue_noire', price: 3000, badges: 2 }, { id: 'ceinture_force', price: 3600, badges: 2 }, { id: 'casque_brut', price: 4400, badges: 2 }, { id: 'herbe_pouvoir', price: 2400, badges: 2 },
+  { id: 'ct_rocks', price: 8000, badges: 2 }, { id: 'ct_spikes', price: 7000, badges: 2 }, { id: 'ct_tspikes', price: 7000, badges: 2 },
+  { id: 'orbe_vie', price: 6000, badges: 3 }, { id: 'bandeau_choix', price: 6000, badges: 3 }, { id: 'lunettes_choix', price: 6000, badges: 3 }, { id: 'mouchoir_choix', price: 6000, badges: 3 },
+  { id: 'veste_combat', price: 5000, badges: 3 }, { id: 'orbe_flamme', price: 3000, badges: 3 }, { id: 'orbe_toxik', price: 3000, badges: 3 }, { id: 'ct_web', price: 8000, badges: 3 },
+];
 /* Objets que l'on trouve selon le type d'île : [objet, poids] */
 export const LOOT = {
   glace: [['glace_et', 6], ['p_glace', 3], ['framby', 8], ['perle', 4], ['poussiere', 2], ['morceau', 0.6]],

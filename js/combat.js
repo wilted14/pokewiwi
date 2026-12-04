@@ -79,11 +79,22 @@ export function expForLevel(growth, n) {
     default: return n ** 3;
   }
 }
+/* Natures : [nom, stat +10 %, stat −10 %] (les 5 natures neutres n'ont ni bonus ni malus) */
+export const NATURES = {
+  hardi: ['Hardi'], solo: ['Solo', 'atk', 'def'], brave: ['Brave', 'atk', 'spe'], rigide: ['Rigide', 'atk', 'spa'], mauvais: ['Mauvais', 'atk', 'spd'],
+  assure: ['Assuré', 'def', 'atk'], docile: ['Docile'], relax: ['Relax', 'def', 'spe'], malin: ['Malin', 'def', 'spa'], lache: ['Lâche', 'def', 'spd'],
+  timide: ['Timide', 'spe', 'atk'], presse: ['Pressé', 'spe', 'def'], serieux: ['Sérieux'], jovial: ['Jovial', 'spe', 'spa'], naif: ['Naïf', 'spe', 'spd'],
+  modeste: ['Modeste', 'spa', 'atk'], doux: ['Doux', 'spa', 'def'], discret: ['Discret', 'spa', 'spe'], pudique: ['Pudique'], foufou: ['Foufou', 'spa', 'spd'],
+  calme: ['Calme', 'spd', 'atk'], gentil: ['Gentil', 'spd', 'def'], malpoli: ['Malpoli', 'spd', 'spe'], prudent: ['Prudent', 'spd', 'spa'], bizarre: ['Bizarre'],
+};
+export const natureMult = (m, k) => { const n = NATURES[m.nature]; return !n ? 1 : n[1] === k ? 1.1 : n[2] === k ? 0.9 : 1; };
+export const EV_MAX = 252, EV_TOTAL = 510;
 export function calcStats(m) {
   const sp = species(m.dex); const b = sp ? sp.stats : { pv: 50, atk: 50, def: 50, spa: 50, spd: 50, spe: 50 };
-  const iv = m.ivs || {}, L = m.level, boost = (m.alpha ? 1.15 : 1) * (m.ace ? 1.25 : 1), s = {};
-  s.pv = Math.floor((Math.floor((2 * b.pv + (iv.pv || 0)) * L / 100) + L + 10) * boost);
-  for (const k of ['atk', 'def', 'spa', 'spd', 'spe']) s[k] = Math.floor((Math.floor((2 * b[k] + (iv[k] || 0)) * L / 100) + 5) * boost);
+  const iv = m.ivs || {}, ev = m.evs || {}, L = m.level, boost = (m.alpha ? 1.15 : 1) * (m.ace ? 1.25 : 1), s = {};
+  const e = k => Math.floor(Math.min(EV_MAX, ev[k] || 0) / 4);
+  s.pv = Math.floor((Math.floor((2 * b.pv + (iv.pv || 0) + e('pv')) * L / 100) + L + 10) * boost);
+  for (const k of ['atk', 'def', 'spa', 'spd', 'spe']) s[k] = Math.floor(Math.floor((Math.floor((2 * b[k] + (iv[k] || 0) + e(k)) * L / 100) + 5) * natureMult(m, k)) * boost);
   return s;
 }
 export const maxHp = m => calcStats(m).pv;
@@ -106,6 +117,8 @@ export function ensureBattleData(m, rand = Math.random) {
   if (sp) { m.name = m.nick || sp.name; m.types = sp.types; }
   if (!m.ivs) { m.ivs = {}; for (const k of ['pv', 'atk', 'def', 'spa', 'spd', 'spe']) m.ivs[k] = Math.floor(rand() * 32); }
   if (!m.moves || !m.moves.length) m.moves = movesAtLevel(m.dex, m.level);
+  if (!m.nature || !NATURES[m.nature]) { const ks = Object.keys(NATURES); m.nature = ks[Math.floor(rand() * ks.length)]; }
+  if (!m.evs) m.evs = {};
   fixTalent(m, rand);
   if (m.exp == null) m.exp = expForLevel(sp ? sp.growth : 'moyen', m.level);
   if (!m.gender) { const g = sp ? sp.gender : 4; m.gender = g < 0 ? 'N' : rand() * 8 < g ? 'F' : 'M'; }
@@ -121,15 +134,17 @@ export function expProgress(m) {
  * Ajoute de l'expérience. Renvoie la liste des niveaux gagnés, avec les
  * capacités que le Pokémon peut apprendre à chacun : [{level, moves:[id]}]
  */
-export function addExp(m, amount) {
+export function addExp(m, amount, cap = 100) {
   const sp = species(m.dex), g = sp ? sp.growth : 'moyen', ups = [];
+  cap = Math.min(100, Math.max(1, cap));
+  if (m.level >= cap) return ups;
   m.exp += amount;
-  while (m.level < 100 && m.exp >= expForLevel(g, m.level + 1)) {
+  while (m.level < cap && m.exp >= expForLevel(g, m.level + 1)) {
     const before = maxHp(m); m.level++; const after = maxHp(m);
     if (m.status !== 'KO') m.hp = Math.min(after, m.hp + (after - before));
     ups.push({ level: m.level, moves: movesLearnedAt(m.dex, m.level).filter(id => !m.moves.some(x => x.id === id)) });
   }
-  if (m.level >= 100) m.exp = Math.min(m.exp, expForLevel(g, 100));
+  if (m.level >= cap) m.exp = Math.min(m.exp, expForLevel(g, m.level));   // au plafond : l'Exp. ne s'accumule plus
   return ups;
 }
 /** Expérience donnée par un Pokémon vaincu */
@@ -215,6 +230,26 @@ const WEATHER = { 'sunny-day': ['sun', 'Le soleil brille fort !'], 'rain-dance':
 const WEATHER_END = { sun: 'Le soleil s’affaiblit.', rain: 'La pluie s’arrête.', sand: 'La tempête de sable se calme.', hail: 'La grêle s’arrête.', snow: 'La neige s’arrête.' };
 const TERRAIN = { 'electric-terrain': ['electric', 'Électrik', "De l'électricité parcourt le terrain !"], 'grassy-terrain': ['grassy', 'Plante', "De l'herbe recouvre le terrain !"], 'misty-terrain': ['misty', 'Fée', 'De la brume recouvre le terrain !'], 'psychic-terrain': ['psychic', 'Psy', 'Le terrain devient bizarre !'] };
 const TERRAIN_NAME = { electric: 'Champ Électrifié', grassy: 'Champ Herbu', misty: 'Champ Brumeux', psychic: 'Champ Psychique' };
+/* Objets tenus (effets en combat) : nom + description courte */
+export const HELD = {
+  restes: ['Restes', 'Rend 1/16 des PV max à chaque fin de tour.'],
+  boue_noire: ['Boue Noire', 'Soigne 1/16 des PV par tour un Pokémon Poison ; blesse les autres (1/8).'],
+  orbe_vie: ['Orbe Vie', 'Attaques +30 %, mais coûte 1/10 des PV à chaque attaque qui touche.'],
+  bandeau_choix: ['Bandeau Choix', 'Attaque ×1,5, mais bloque sur la première capacité choisie.'],
+  lunettes_choix: ['Lunettes Choix', 'Attaque Spé. ×1,5, mais bloque sur la première capacité choisie.'],
+  mouchoir_choix: ['Mouchoir Choix', 'Vitesse ×1,5, mais bloque sur la première capacité choisie.'],
+  ceinture_force: ['Ceinture Force', 'À PV max, survit à un coup qui devrait le mettre K.O. (1 fois).'],
+  veste_combat: ['Veste de Combat', 'Défense Spé. ×1,5, mais interdit les capacités de statut.'],
+  casque_brut: ['Casque Brut', 'Le Pokémon qui le frappe au contact perd 1/6 de ses PV.'],
+  grosseracine: ['Grosseracine', 'Les capacités qui drainent les PV soignent 30 % de plus.'],
+  herbe_blanche: ['Herbe Blanche', 'Annule une baisse de statistiques (1 fois).'],
+  herbe_pouvoir: ['Herbe Pouvoir', 'Lance tout de suite une attaque en deux tours (1 fois).'],
+  sitrus: ['Baie Sitrus', 'À la moitié des PV, rend 1/4 des PV max (1 fois).'],
+  prine: ['Baie Prine', 'Soigne n\'importe quel problème de statut ou la confusion (1 fois).'],
+  orbe_flamme: ['Orbe Flamme', 'Brûle son porteur à la fin du tour (idéal avec Cran).'],
+  orbe_toxik: ['Orbe Toxik', 'Empoisonne gravement son porteur à la fin du tour (idéal avec Soin Poison).'],
+};
+const CHOICE = { bandeau_choix: 1, lunettes_choix: 1, mouchoir_choix: 1 };
 const HAZ_NAME = { spikes: 'Picots', tspikes: 'Pics Toxik', rocks: 'Piège de Roc', web: 'Toile Gluante' };
 
 export class Battle {
@@ -224,6 +259,20 @@ export class Battle {
     for (const s of this.sides) { s.vol = freshVol(); s.vol.enterTurn = 1; s.cond = {}; s.participants = new Set([s.active]); s.mons.forEach(m => ensureBattleData(m, this.rand)); }
   }
   act(i) { const s = this.sides[i]; return s.mons[s.active]; }
+  /* ----- objets tenus ----- */
+  /** objet tenu par le Pokémon actif (null s'il est consommé, arraché ou si le Pokémon est K.O.) */
+  item(i) { const m = this.act(i); if (!m || !m.item || !HELD[m.item]) return null; this.used = this.used || new Map(); return this.used.has(m) ? null : m.item; }
+  /** l'objet est consommé (baie, herbe, ceinture) ou perdu pour ce combat (Sabotage) */
+  useItem(i, ev, text, how = 'consumed') { const m = this.act(i); (this.used = this.used || new Map()).set(m, how); if (text) ev.push({ t: 'msg', side: i, text }); }
+  /** baies et herbes : vérifiées après chaque action */
+  itemCheck(ev) {
+    for (const i of [0, 1]) {
+      const m = this.act(i); if (!m || m.hp <= 0) continue; const it = this.item(i), v = this.sides[i].vol, nm = this.name(i);
+      if (it === 'sitrus' && m.hp <= maxHp(m) / 2) { m.hp = Math.min(maxHp(m), m.hp + Math.floor(maxHp(m) / 4)); this.useItem(i, ev); ev.push({ t: 'heal', side: i, hp: m.hp, text: `${nm} mange sa Baie Sitrus et récupère des PV !` }); }
+      else if (it === 'prine' && ((m.status && m.status !== 'KO') || v.cnf > 0)) { m.status = null; m.tox = false; v.cnf = 0; v.sleep = 0; this.useItem(i, ev); ev.push({ t: 'status', side: i, status: null, text: `${nm} mange sa Baie Prine et guérit !` }); }
+      else if (it === 'herbe_blanche' && Object.values(v.st).some(x => x < 0)) { for (const k in v.st) if (v.st[k] < 0) v.st[k] = 0; this.useItem(i, ev, `L'Herbe Blanche de ${nm} restaure ses statistiques !`); }
+    }
+  }
   name(i) { const s = this.sides[i], m = this.act(i); return i === 1 ? (s.wild ? `${m.name} sauvage` : `${m.name} ennemi`) : m.name; }
   /** talent actif d'un camp (null si K.O. ou annulé par Suc Digestif) */
   ab(i) { const m = this.act(i), v = this.sides[i].vol; if (!m || m.hp <= 0) return null; return v.ability !== undefined ? v.ability : m.ability || null; }
@@ -244,6 +293,8 @@ export class Battle {
       if (this.sides[i].cond.tailwind) x *= 2;
       if ((a === 'swift-swim' && w === 'rain') || (a === 'chlorophyll' && w === 'sun') || (a === 'sand-rush' && w === 'sand') || (a === 'slush-rush' && (w === 'hail' || w === 'snow'))) x *= 2;
     }
+    const it = this.item(i);
+    if (it && ((k === 'spe' && it === 'mouchoir_choix') || (k === 'atk' && it === 'bandeau_choix') || (k === 'spa' && it === 'lunettes_choix') || (k === 'spd' && it === 'veste_combat'))) x *= 1.5;
     if (k === 'spd' && w === 'sand' && this.types(i).includes('Roche')) x *= 1.5;
     if (k === 'def' && w === 'snow' && this.types(i).includes('Glace')) x *= 1.5;
     return x;
@@ -279,6 +330,9 @@ export class Battle {
   cantUse(i, idx) {
     const v = this.sides[i].vol, mv = this.movesOf(i)[idx]; if (!mv) return null; const M = MOVES[mv.id] || {};
     if (mv.pp <= 0) return "Il n'y a plus de PP pour cette capacité !";
+    const it = this.item(i);
+    if (it && CHOICE[it] && v.choice != null && v.choice !== idx && this.movesOf(i)[v.choice] && this.movesOf(i)[v.choice].pp > 0) return `${this.name(i)} est bloqué sur ${MOVES[this.movesOf(i)[v.choice].id]?.name || 'sa capacité'} par son ${HELD[it][0]} !`;
+    if (it === 'veste_combat' && M.cat === 'sta') return `La Veste de Combat empêche ${this.name(i)} d'utiliser des capacités de statut !`;
     if (v.disable && v.disable.idx === idx) return `${UPF(M.name || mv.id)} est bloquée !`;
     if (v.taunt && M.cat === 'sta') return `${this.name(i)} ne peut pas utiliser ${M.name} à cause de la Provoc !`;
     if (v.torment && v.lastIdx === idx && v.lastId === mv.id) return `${this.name(i)} ne peut pas utiliser deux fois de suite ${M.name} (Tourmente) !`;
@@ -430,6 +484,13 @@ export class Battle {
       for (const [k, txt] of [['taunt', "n'est plus sous l'effet de la Provoc !"], ['magnetRise', "ne lévite plus !"], ['lockOn', null], ['charged', null], ['healBlock', null]]) if (v[k] && typeof v[k] === 'number' && --v[k] <= 0) { v[k] = 0; if (txt) ev.push({ t: 'msg', text: `${this.name(i)} ${txt}` }); }
       if (v.encore && --v.encore.n <= 0) { v.encore = null; ev.push({ t: 'msg', text: `L'Encore de ${this.name(i)} prend fin !` }); }
       if (v.disable && --v.disable.n <= 0) { v.disable = null; ev.push({ t: 'msg', text: `La capacité de ${this.name(i)} n'est plus bloquée !` }); }
+      // objets tenus de fin de tour
+      const it = this.item(i);
+      if (it === 'restes') heal(i, maxHp(m) / 16, `${this.name(i)} récupère un peu de PV grâce aux Restes !`);
+      else if (it === 'boue_noire') { if (this.types(i).includes('Poison')) heal(i, maxHp(m) / 16, `${this.name(i)} récupère un peu de PV grâce à la Boue Noire !`); else hurt(i, maxHp(m) / 8, `${this.name(i)} est blessé par la Boue Noire !`); }
+      else if (it === 'orbe_flamme' && !m.status && !this.types(i).includes('Feu') && a !== 'water-veil') { m.status = 'BRN'; ev.push({ t: 'status', side: i, status: 'BRN', text: `${this.name(i)} est brûlé par l'Orbe Flamme !` }); }
+      else if (it === 'orbe_toxik' && !m.status && !this.types(i).some(t => t === 'Poison' || t === 'Acier') && a !== 'immunity') { m.status = 'PSN'; m.tox = true; v.toxN = 0; ev.push({ t: 'status', side: i, status: 'PSN', text: `${this.name(i)} est gravement empoisonné par l'Orbe Toxik !` }); }
+      if (!alive(i)) continue;
       // talents de fin de tour
       if (a === 'speed-boost' && this.turn > 0) { this.talMsg(i, ev); this.boost(i, 'spe', 1, ev, false); }
       if (a === 'shed-skin' && m.status && m.status !== 'KO' && this.rand() < 0.3) { m.status = null; ev.push({ t: 'status', side: i, status: null, text: `✦ Mue : ${this.name(i)} est guéri !` }); }
@@ -446,6 +507,7 @@ export class Battle {
     if (f.gravity && --f.gravity <= 0) ev.push({ t: 'msg', text: 'La gravité redevient normale.' });
     if (f.wonder && --f.wonder <= 0) ev.push({ t: 'msg', text: 'La Zone Étrange disparaît.' });
     for (const k in f.sport) if (f.sport[k] && --f.sport[k] <= 0) delete f.sport[k];
+    this.itemCheck(ev);
   }
   /** un Pokémon entre au combat (changement, ou remplaçant d'un K.O.) */
   switchIn(i, idx, ev, keep, quiet) {
@@ -463,6 +525,7 @@ export class Battle {
     if (!quiet) ev.push({ t: 'send', side: i, idx, text: i === 0 ? `En avant, ${this.act(i).name} !` : `${s.name} envoie ${this.act(i).name} !` });
     this.hazards(i, ev);
     this.entry(ev);
+    this.itemCheck(ev);
   }
   /** pièges posés sur le terrain + Vœu Soin */
   hazards(i, ev) {
@@ -551,7 +614,7 @@ export class Battle {
       case 'assurance': return fv.dmgThisTurn ? 120 : 60;
       case 'retaliate': return this.sides[i].faintTurn === this.turn - 1 ? 140 : 70;
       case 'rage-fist': return Math.min(350, 50 + 50 * (me._hits || 0));
-      case 'acrobatics': return 110;   // pas d'objet tenu : toujours doublée
+      case 'acrobatics': return this.item(i) ? 55 : 110;   // doublée sans objet tenu
       case 'wake-up-slap': return foe.status === 'SLP' ? 140 : 70;
       case 'smelling-salts': return foe.status === 'PAR' ? 140 : 70;
       case 'stomping-tantrum': case 'temper-flare': return v.lastFailed ? 150 : 75;
@@ -641,8 +704,10 @@ export class Battle {
     if (!PROTECTS[id] && id !== 'endure' && id !== 'quick-guard') vol.protN = 0;
     if (id !== 'rage') vol.rage = false; else vol.rage = true;
     vol.lastIdx = idx; vol.lastId = id; (vol.used = vol.used || new Set()).add(idx);
+    if (mv && !locked && CHOICE[this.item(i)] && vol.choice == null) vol.choice = idx;   // objets « Choix » : bloqué sur cette capacité
     const ok = this.exec(i, M, ev, first, idx, locked);
     vol.lastFailed = !ok;
+    this.itemCheck(ev);
     if (!CALLERS.has(id)) this.lastMove = id;
   }
   /** effet d'une capacité ; renvoie true si elle a fonctionné */
@@ -676,8 +741,8 @@ export class Battle {
       if (!fast) {
         ev.push({ t: 'msg', side: i, text: `${this.name(i)} ${txt}` });
         if (st) this.boost(i, st[0], st[1], ev, false);
-        vol.lock = { kind: 'charge', id, idx }; vol.semi = semi || null;
-        return true;
+        if (this.item(i) === 'herbe_pouvoir') this.useItem(i, ev, `${this.name(i)} est prêt tout de suite grâce à son Herbe Pouvoir !`);
+        else { vol.lock = { kind: 'charge', id, idx }; vol.semi = semi || null; return true; }
       }
     }
     if (locked && vol.lock && vol.lock.kind === 'charge') { vol.lock = null; vol.semi = null; }
@@ -785,12 +850,15 @@ export class Battle {
       if (full && dmg >= foe.hp && fa() === 'sturdy') { dmg = foe.hp - 1; }
       if (dmg >= foe.hp && fv.endure) { dmg = foe.hp - 1; ev.push({ t: 'msg', text: `${this.name(j)} tient bon grâce à Ténacité !` }); }
       if ((id === 'false-swipe' || id === 'hold-back') && dmg >= foe.hp) dmg = foe.hp - 1;
+      let sash = false;
+      if (full && dmg >= foe.hp && foe.hp > 1 && this.item(j) === 'ceinture_force') { dmg = foe.hp - 1; sash = true; }
       dmg = Math.max(0, dmg);
       foe.hp = Math.max(0, foe.hp - dmg); total += dmg; n++;
       fv.hitThisTurn++; fv.dmgThisTurn += dmg; fv.lastHit = { from: i, amount: dmg, cat: M.cat }; foe._hits = (foe._hits || 0) + 1;
       if (fv.lock && fv.lock.kind === 'bide') fv.bideDmg = (fv.bideDmg || 0) + dmg;
       ev.push({ t: 'dmg', side: j, amount: dmg, hp: foe.hp, eff: fx !== undefined ? 1 : r.eff, crit: r.crit, text: r.crit ? 'Coup critique !' : '' });
       if (full && foe.hp === 1 && fa() === 'sturdy') this.talMsg(j, ev, ': il encaisse le coup !');
+      if (sash) this.useItem(j, ev, `${this.name(j)} tient bon grâce à sa Ceinture Force !`);
       if (r.crit && fa() === 'anger-point' && foe.hp > 0) { this.sides[j].vol.st.atk = 6; this.talMsg(j, ev, ': son Attaque est au maximum !'); }
       // Rancune / Lien du Destin
       if (foe.hp <= 0 && fv.destiny) { ev.push({ t: 'msg', text: `${this.name(j)} emporte ${this.name(i)} avec lui !` }); me.hp = 0; broke = true; }
@@ -801,11 +869,12 @@ export class Battle {
     // drain / contrecoup
     if (M.drain && total) {
       const d = Math.max(1, Math.floor(total * Math.abs(M.drain) / 100));
-      if (M.drain > 0) { if (me.hp < maxHp(me)) { if (fa() === 'liquid-ooze') { me.hp = Math.max(0, me.hp - d); ev.push({ t: 'dmg', side: i, amount: d, hp: me.hp, text: `✦ Suintement : ${this.name(i)} aspire un liquide nocif !` }); } else { me.hp = Math.min(maxHp(me), me.hp + d); ev.push({ t: 'heal', side: i, hp: me.hp, text: `${this.name(j)} a perdu de l'énergie !` }); } } }
+      if (M.drain > 0) { if (me.hp < maxHp(me)) { if (fa() === 'liquid-ooze') { me.hp = Math.max(0, me.hp - d); ev.push({ t: 'dmg', side: i, amount: d, hp: me.hp, text: `✦ Suintement : ${this.name(i)} aspire un liquide nocif !` }); } else { me.hp = Math.min(maxHp(me), me.hp + Math.floor(d * (this.item(i) === 'grosseracine' ? 1.3 : 1))); ev.push({ t: 'heal', side: i, hp: me.hp, text: `${this.name(j)} a perdu de l'énergie !` }); } } }
       else if (a !== 'rock-head' && a !== 'magic-guard') { me.hp = Math.max(0, me.hp - d); ev.push({ t: 'dmg', side: i, amount: d, hp: me.hp, text: `${this.name(i)} subit le contrecoup !` }); }
     }
     if (id === 'struggle') { const d = Math.max(1, Math.floor(maxHp(me) / 4)); me.hp = Math.max(0, me.hp - d); ev.push({ t: 'dmg', side: i, amount: d, hp: me.hp, text: `${this.name(i)} subit le contrecoup !` }); }
     if (['explosion', 'self-destruct', 'misty-explosion', 'final-gambit'].includes(id)) me.hp = 0;
+    if (total && fx === undefined && me.hp > 0 && this.item(i) === 'orbe_vie' && a !== 'magic-guard') { const d = Math.max(1, Math.floor(maxHp(me) / 10)); me.hp = Math.max(0, me.hp - d); ev.push({ t: 'dmg', side: i, amount: d, hp: me.hp, text: `${this.name(i)} perd des PV à cause de l'Orbe Vie !` }); }
     if (id === 'wake-up-slap' && foe.status === 'SLP' && foe.hp > 0 && !subHit) { foe.status = null; ev.push({ t: 'status', side: j, status: null, text: `${this.name(j)} se réveille !` }); }
     if (id === 'smelling-salts' && foe.status === 'PAR' && foe.hp > 0 && !subHit) { foe.status = null; ev.push({ t: 'status', side: j, status: null, text: `${this.name(j)} n'est plus paralysé !` }); }
     if (id === 'spit-up') { for (const k of ['def', 'spd']) vol.st[k] = Math.max(-6, vol.st[k] - (vol.stock || 0)); vol.stock = 0; }
@@ -831,6 +900,7 @@ export class Battle {
       else if (f === 'effect-spore' && roll < 0.3 && !me.status && !this.types(i).includes('Plante')) { this.talMsg(j, ev); this.inflict(i, ['PSN', 'PAR', 'SLP'][Math.floor(this.rand() * 3)], ev, false); }
       else if (f === 'cute-charm' && roll < 0.3 && this.canAttract(i, j)) { this.talMsg(j, ev); vol.attract = true; ev.push({ t: 'msg', text: `${this.name(i)} tombe amoureux !` }); }
       if ((f === 'rough-skin' || f === 'iron-barbs') && a !== 'magic-guard') { const d = Math.max(1, Math.floor(maxHp(me) / 8)); me.hp = Math.max(0, me.hp - d); ev.push({ t: 'dmg', side: i, amount: d, hp: me.hp, text: `✦ ${talentName(f)} de ${this.name(j)} blesse ${this.name(i)} !` }); }
+      if (this.item(j) === 'casque_brut' && me.hp > 0 && a !== 'magic-guard') { const d = Math.max(1, Math.floor(maxHp(me) / 6)); me.hp = Math.max(0, me.hp - d); ev.push({ t: 'dmg', side: i, amount: d, hp: me.hp, text: `Le Casque Brut de ${this.name(j)} blesse ${this.name(i)} !` }); }
       if (a === 'poison-touch' && foe.hp > 0 && !foe.status && this.rand() < 0.3) { this.talMsg(i, ev); this.inflict(j, 'PSN', ev, false); }
     }
     // suite des attaques sur plusieurs tours
@@ -850,7 +920,7 @@ export class Battle {
     if (['anchor-shot', 'spirit-shackle', 'thousand-waves', 'jaw-lock'].includes(id) && foe.hp > 0) { fv.trapped = true; ev.push({ t: 'msg', text: `${this.name(j)} ne peut plus s'enfuir !` }); }
     if (id === 'smack-down' || id === 'thousand-arrows') { if (fv.semi === 'air') fv.semi = null; fv.magnetRise = 0; if (!this.grounded(j)) { fv.grounded = true; ev.push({ t: 'msg', text: `${this.name(j)} tombe au sol !` }); } else fv.grounded = true; }
     if (id === 'clear-smog' && foe.hp > 0) { for (const k in fv.st) fv.st[k] = 0; ev.push({ t: 'msg', text: `Les changements de stats de ${this.name(j)} sont annulés !` }); }
-    if (id === 'knock-off') { /* pas d'objet tenu : simple attaque */ }
+    if (id === 'knock-off' && foe.hp > 0) { const it = this.item(j); if (it) this.useItem(j, ev, `${this.name(i)} fait tomber l'objet ${HELD[it][0]} de ${this.name(j)} !`, 'lost'); }
     if (id === 'rapid-spin' || id === 'mortal-spin') { const c = s.cond; if (c.spikes || c.tspikes || c.rocks || c.web) ev.push({ t: 'msg', text: `${this.name(i)} se débarrasse des pièges !` }); c.spikes = c.tspikes = 0; c.rocks = c.web = false; vol.leech = false; vol.trap = null; }
     if (id === 'future-sight' || id === 'doom-desire') { /* traité dans statusMove */ }
     // altération d'état et stats
@@ -884,7 +954,7 @@ export class Battle {
     if (!opts.length || this.over) return false;
     if (i === 0) { this.pendingSwitch = { side: 0, keep: !!keep }; return true; }   // le joueur choisira son remplaçant
     if (s.wild) return false;
-    this.switchIn(i, opts[Math.floor(this.rand() * opts.length)], ev, keep); return true;
+    this.switchIn(i, this.aiReplace ? this.aiReplace(i, opts) : opts[Math.floor(this.rand() * opts.length)], ev, keep); return true;
   }
   canAttract(i, j) { const a = this.act(i), b = this.act(j); return a.gender && b.gender && a.gender !== 'N' && b.gender !== 'N' && a.gender !== b.gender && this.ab(i) !== 'oblivious'; }
   /** capacités de statut qui visent l'adversaire */
@@ -1114,6 +1184,8 @@ export class Battle {
     if ((fa === 'filter' || fa === 'solid-rock' || fa === 'prism-armor') && eff > 1) mod *= 0.75;
     if ((fa === 'multiscale' || fa === 'shadow-shield') && foe.hp >= maxHp(foe)) mod *= 0.5;
     if (a === 'tinted-lens' && eff < 1) mod *= 2;
+    if (i !== j && this.item(i) === 'orbe_vie') mod *= 1.3;
+    if (id === 'knock-off' && i !== j && this.item(j)) mod *= 1.5;
     d *= stab * eff * (crit ? (a === 'sniper' ? 2.25 : 1.5) : 1) * (0.85 + this.rand() * 0.15) * burn * mod;
     return { dmg: Math.max(1, Math.floor(d)), eff, crit };
   }
@@ -1124,14 +1196,14 @@ const idxOf = (m, id) => m.moves.findIndex(x => x.id === id);
 /** hauteur visible d'un Pokémon, en unités du monde, d'après sa VRAIE taille du Pokédex (le dresseur mesure 1,60 m = 2,9 unités).
  *  Pikachu 0,4 m, Dracaufeu 1,7 m, Onix 8,8 m… Seuls les géants extrêmes (Wailord 14,5 m) sont un peu réduits pour tenir à l'écran. */
 export const UNIT_PER_M = 2.9 / 1.6;
+/** hauteur affichée (unités du jeu). Échelle « homogène » : les écarts de taille réels sont fortement
+ *  resserrés (puissance 0,4) pour que les petits Pokémon (Rattata, Pikachu…) restent bien visibles
+ *  et que les géants (Onix, Wailord…) ne deviennent pas démesurés. 1 m ≈ 2,6 unités ; le dresseur ≈ 2,9. */
 export function monHeight(dex) {
-  const sp = DEX[dex]; let m = sp && sp.h ? sp.h : 0.8;
-  m = Math.max(0.25, m);
-  if (m > 9) m = 9 + (m - 9) * 0.55;
-  return m * UNIT_PER_M;
+  const sp = DEX[dex], m = Math.max(0.1, sp && sp.h ? sp.h : 0.8);
+  return Math.max(1.35, Math.min(8, 2.6 * Math.pow(m, 0.4)));
 }
 export function monSize(dex) {
   const sp = DEX[dex]; if (!sp || !sp.h) return 2.2;
-  // le dresseur mesure 2,9 unités (≈ 1,6 m) ; l'image d'un Pokémon occupe ≈ 78 % de son carré
-  return Math.max(0.95, Math.min(16, sp.h * 2.3 + 0.25));
+  return Math.max(0.95, Math.min(16, monHeight(dex) / 1.1));
 }

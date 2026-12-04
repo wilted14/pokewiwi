@@ -28,6 +28,8 @@ import { addOutlines } from './style.js';
 import { VILLAGE, villageGroups, setVillageStyle, inStyled, townAt, cozyGym, cozyHouse, cozyLamp, buildCozyTrees, softGrassTex, softenGeo, cozyStation, cozyCabin, cozyPylon } from './village.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { pokeHouse, pokeGym, mergeByMat, doorPixTex, stoneTex, pixMat, tiledBox, grassPixTex } from './pixel.js';
+import { chooseStarter } from './starter.js';
+import { levelCap } from './regles.js';
 import { initGare, gareWD, garePlateau, gareDip, gareBlocked, gareTint, gareClear, fenceSkip, gareZone, garePatches, buildGare, gareSync, gareUpdate, gareNpcs, gareWalkers, gareObjective } from './gare.js';
 
 let X = null;
@@ -1881,13 +1883,15 @@ async function talkProf(npc) {
   const f = F(), p = P();
   if (!f.starter) {
     await talk(npc, ['Ah ! Te voilà, euh… Kévin ? Non, attends… {nom} ! Bien sûr, {nom} !', 'Je suis le Professeur Hector Fougère. J\'étudie les Pokémon… et les fougères. Surtout les fougères, les week-ends.', 'Le monde de {b}PokeWiwi{/b} est rempli de créatures fantastiques appelées Pokémon. Certains vivent dans les herbes, d\'autres dans les grottes, et un, je crois, dans ma boîte aux lettres.', 'Aujourd\'hui, je vais te confier un Pokémon pour commencer ton aventure ! Choisis bien : c\'est un ami pour la vie.']);
-    let chosen = null;
+    await talk(npc, ['J\'ai ici des Pokémon venus de toutes les régions, de Kanto à Paldea. Choisis d\'abord une {b}génération{/b}, puis ouvre une des trois {b}Poké Balls{/b} posées sur la table.']);
+    closeDialog();
+    let chosen = null, gen = 0;
     while (!chosen) {
-      const i = await ask('Prof. Fougère', 'Lequel veux-tu ?', STARTERS.map(s => ({ html: `<img src="${monImg(s.dex, false)}" alt=""> <b>${DEX[s.dex].name}</b> <small>${s.type}</small>` })).concat(['Je réfléchis encore…']));
-      if (i === 3) { await talk(npc, ['Prends ton temps ! Moi, j\'ai mis 12 ans à choisir mon fond d\'écran.']); return; }
-      const s = STARTERS[i];
-      const ok = await ask('Prof. Fougère', `${DEX[s.dex].name}, ${s.blurb}. Tu le choisis ?`, ['Oui !', 'Non, attends']);
-      if (ok === 0) chosen = s;
+      const s = await chooseStarter(gen);
+      if (!s) { await talk(npc, ['Prends ton temps ! Moi, j\'ai mis 12 ans à choisir mon fond d\'écran.']); return; }
+      gen = s.gen;
+      const ok = await ask('Prof. Fougère', `${DEX[s.dex].name}, ${s.blurb}. Tu le choisis ? C'est un ami pour la vie !`, ['Oui !', 'Non, attends']);
+      if (ok === 0) chosen = s; else closeDialog();
     }
     const m = makeMon(chosen.dex, 5);
     p.mons.push(m); p.team = [m.uid]; p.teamInit = true; p.dexCaught.add(m.dex); p.dexSeen.add(m.dex);
@@ -1896,11 +1900,11 @@ async function talkProf(npc) {
     await talk(npc, [`${m.name} a l'air de bien t'aimer ! Prends-en soin, il dort souvent sur le dos… c'est normal. Je crois.`]);
     // le rival choisit le starter qui a l'avantage
     const rival = ADV.byId.rival; face(rival); rival.char.emote('!');
-    const rdex = COUNTER[chosen.dex];
+    const rdex = chosen.list ? chosen.list[(chosen.list.findIndex(s => s.dex === chosen.dex) + 1) % 3].dex : COUNTER[chosen.dex];
     await talk(rival, [`Moi je prends ${DEX[rdex].name} ! Tout le monde sait que c'est le meilleur, tu ne pouvais pas savoir.`, 'J\'ai sauté le petit-déjeuner pour être le premier ici. Et je suis arrivé deuxième. Tu vas me le payer.', `Allez ${pname()}, on teste nos Pokémon ! Maintenant !`]);
     f.rivalTeam = rdex; X.saveGame(); closeDialog();
     ADV.fightChar = rival.char;
-    const won = await startTrainerBattle({ name: 'Basile', title: 'Rival', npc: rival.char, team: [{ dex: rdex, level: 5, moves: rdex === 912 ? ['pound', 'growl'] : rdex === 906 ? ['scratch', 'tail-whip'] : ['tackle', 'leer'] }], prize: 120, noWhiteout: true, lose: ['Hein ?! J\'ai perdu… C\'est parce que j\'ai faim. Voilà. C\'est la faim.'], win: 'Ha ! Je le savais, je suis le meilleur !' });
+    const won = await startTrainerBattle({ name: 'Basile', title: 'Rival', npc: rival.char, team: [rdex === 912 ? { dex: rdex, level: 5, moves: ['pound', 'growl'] } : rdex === 906 ? { dex: rdex, level: 5, moves: ['scratch', 'tail-whip'] } : rdex === 909 ? { dex: rdex, level: 5, moves: ['tackle', 'leer'] } : { dex: rdex, level: 5 }], prize: 120, noWhiteout: true, lose: ['Hein ?! J\'ai perdu… C\'est parce que j\'ai faim. Voilà. C\'est la faim.'], win: 'Ha ! Je le savais, je suis le meilleur !' });
     f.rival1 = won ? 'win' : 'lose';
     if (!won) { healAll(p); }
     face(rival);
@@ -2426,7 +2430,7 @@ async function runTrainer(n) {
     if (n.trainer.scene) await duoScene(n, n.trainer.scene); else if (typeof n.trainer.intro === 'function') await n.trainer.intro(n); else await talk(n, n.trainer.intro);
     closeDialog();
     ADV.fightChar = n.char;
-    const won = await startTrainerBattle({ stay: !!n.leader, still: !!n.still, aceLine: n.trainer.aceLine, aura: n.trainer.aura, onLine: l => { if (/OWEN/.test(l)) owenJump(); },
+    const won = await startTrainerBattle({ stay: !!n.leader, still: !!n.still, leader: !!n.leader, tier: n.trainer.tier, aceLine: n.trainer.aceLine, aura: n.trainer.aura, onLine: l => { if (/OWEN/.test(l)) owenJump(); },
       name: n.trainer.battleName || n.name, title: n.trainer.battleTitle ?? n.title, npc: n.char, team: n.trainer.team, prize: n.trainer.prize, lose: n.trainer.lose, win: n.trainer.win });
     if (won) {
       p.adv.defeated.push(n.id);
@@ -2447,6 +2451,7 @@ async function leaderWon(n) {
   const p = P(), f = F(), b = n.badge; face(n);
   f[b.flag] = true; if (!p.adv.badges.includes(b.id)) p.adv.badges.push(b.id); Sound.jingle && Sound.jingle('lot'); X.confetti && X.confetti();
   await say(null, `🏅 ${pname()} reçoit le {b}${b.name}{/b} de ${n.name.replace(/ «.*$/, '')} !`);
+  { const cap = levelCap(p); await say(null, cap < 100 ? `📈 Le plafond de niveau passe à {b}Nv. ${cap}{/b} : tes Pokémon peuvent de nouveau progresser !` : '📈 Plus aucun plafond de niveau : tes Pokémon peuvent monter jusqu\'au niveau 100 !'); }
   const lines = b.lines || (b.id === 'galet' ? ['Avec ce badge, l\'Agent Bastien te laissera passer vers la Route 2, au nord-est de la ville.', 'Et prends ça aussi : 3 {b}Super Balls{/b}. Elles attrapent mieux que les Poké Balls. Presque aussi bien que moi au ping-pong.']
     : b.id === 'ressac' ? ['Et voici 5 {b}Super Balls{/b} pour la route. Elles flottent, en plus. Pratique.', 'La Team Pflicht a été vue à l\'ouest, vers la {b}grotte du Mont-Éclair{/b}, sur la Route 3. Le garde-côte te laissera passer maintenant.']
     : ['Et 5 {b}Super Balls{/b} pour toi. Chargées à bloc.', 'La Team Pflicht prépare quelque chose sur une île au large. Il te faudra un {b}bateau{/b}… À suivre !']);

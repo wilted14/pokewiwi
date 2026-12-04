@@ -27,7 +27,8 @@ import { initCombat, startBattle, battleKey, battleCamera, updateBattle, renderH
 import { monValue, fmt, STARS, RARITY_NAME, SIZE, rankOf, ballById } from './economy.js';
 import { Sound } from './audio.js';
 import { actOf, HELD, boundFromDefault, ACTIONS, BIND, RESERVED, keyName, keyOf, setKey, resetKeys, refreshKeyLabels } from './touches.js';
-import { CFG, ECO, ITEMS, LOTS, BALLS, ISLANDS, FIGUREHEADS, ACCESSORIES, HULL_PATTERNS, HULL_FINISHES, TRAINERS, LOOK_PARTS } from './config.js';
+import { CFG, ECO, ITEMS, LOTS, BALLS, ISLANDS, FIGUREHEADS, ACCESSORIES, HULL_PATTERNS, HULL_FINISHES, TRAINERS, LOOK_PARTS, STRAT_SHOP } from './config.js';
+import { badgeCount } from './regles.js';
 
 window.__moduleLoaded = true;
 const $ = id => document.getElementById(id);
@@ -644,6 +645,20 @@ function renderShop() {
       else { const row = el('div', 'buyrow'); for (const n of [1, 5]) { const bt = el('button', 'btn small' + (n === 5 ? ' btn-primary' : ''), `+${n}`); bt.disabled = p.money < h.price * n; bt.title = fmt(h.price * n); bt.addEventListener('click', () => buyHeal(h, n)); row.appendChild(bt); } d.appendChild(row); }
       d.appendChild(priceBar(h.price, "Prix à l'unité")); body.appendChild(d);
     }
+    // objets de combat (mode stratégique) : objets tenus et CT de pièges, débloqués avec les badges
+    if (v.only !== 'heal') {
+      body.appendChild(el('h3', 'shop-sec', '⚔️ Objets de combat · à faire tenir à tes Pokémon (touche P → fiche du Pokémon)'));
+      const adv = !!(p.adv && p.adv.flags), nb = badgeCount(p);
+      for (const s of STRAT_SHOP) {
+        const it = ITEMS[s.id]; if (!it) continue;
+        const locked = adv ? nb < s.badges : r.level < 2, owned = it.ct && (p.items[s.id] || 0) > 0;
+        const d = el('div', 'slot item' + (locked ? ' locked' : ''));
+        d.append(el('div', 'em', it.emoji), el('div', 'nm', it.name), el('div', 'qty', it.ct ? (owned ? 'Déjà possédée' : 'CT réutilisable') : `En sac : ×${p.items[s.id] || 0}`), el('div', 'ds', it.desc));
+        if (locked) d.appendChild(el('div', 'lock', adv ? `🔒 ${s.badges} badge${s.badges > 1 ? 's' : ''} nécessaire${s.badges > 1 ? 's' : ''}` : '🔒 Rang 2'));
+        else if (!owned) { const row = el('div', 'buyrow'); for (const n of it.ct ? [1] : [1, 3]) { const bt = el('button', 'btn small' + (n === 1 ? ' btn-primary' : ''), `+${n}`); bt.disabled = p.money < s.price * n; bt.title = fmt(s.price * n); bt.addEventListener('click', () => buyHeal(s, n)); row.appendChild(bt); } d.appendChild(row); }
+        d.appendChild(priceBar(s.price, it.ct ? 'Prix' : "Prix à l'unité")); body.appendChild(d);
+      }
+    }
   } else if (v.role === 'mons') {
     prepPlayer(p);
     const list = p.mons.filter(m => !inTeam(p, m)).sort((a, b) => monValue(b) - monValue(a));
@@ -676,8 +691,8 @@ function renderShop() {
       const row = el('div', 'buyrow'); const b1 = el('button', 'btn small btn-primary', 'Vendre le trésor'); b1.addEventListener('click', () => { if (confirm(`Vendre ${it.name} pour ${fmt(ECO.giftValue)} ? Il disparaîtra de ta collection.`)) sellGift(isl); }); row.appendChild(b1); d.appendChild(row);
       d.appendChild(priceBar(ECO.giftValue)); body.appendChild(d);
     }
-    const all = list.reduce((s, i) => s + i.price * i.n, 0);
-    const sa = el('button', 'btn btn-primary', `💰 Tout vendre (objets) · ${fmt(all)}`); sa.disabled = !list.length; sa.addEventListener('click', () => { for (const it of itemsList(p)) sellItem(it.id, it.n, true); renderShop(); });
+    const bulk = list.filter(i => !i.held && !i.ct), all = bulk.reduce((s, i) => s + i.price * i.n, 0);   // les objets de combat et les CT ne partent pas avec « Tout vendre »
+    const sa = el('button', 'btn btn-primary', `💰 Tout vendre (objets) · ${fmt(all)}`); sa.disabled = !bulk.length; sa.title = 'Hors objets de combat et CT'; sa.addEventListener('click', () => { for (const it of itemsList(p)) if (!it.held && !it.ct) sellItem(it.id, it.n, true); renderShop(); });
     actions.appendChild(sa);
   } else if (v.role === 'ferry') {
     for (const isl of ISLANDS) {
