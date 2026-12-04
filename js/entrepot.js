@@ -365,11 +365,11 @@ export function addExpressRooms(DEFS, tools) {
     g.strokeStyle = 'rgba(30,25,20,.4)'; g.lineWidth = 1.5; for (let k = 0; k < 5; k++) { let x = Math.random() * W, y = Math.random() * H; g.beginPath(); g.moveTo(x, y); for (let q = 0; q < 6; q++) { x += (Math.random() - 0.5) * 50; y += (Math.random() - 0.5) * 50; g.lineTo(x, y); } g.stroke(); }
   });
   T.floorTex.grille = () => canvasTex(256, 256, (g, W, H) => { g.fillStyle = '#2f343b'; g.fillRect(0, 0, W, H); g.fillStyle = '#5c636d'; for (let y = 0; y < H; y += 16) for (let x = (y / 16) % 2 * 8; x < W; x += 16) g.fillRect(x, y, 10, 4); g.strokeStyle = 'rgba(0,0,0,.5)'; g.lineWidth = 4; g.strokeRect(0, 0, W, H); });
-  const wh = { wall: '#6f6a62', low: '#3d3a36', wallH: 16, windows: 0, music: 'nuit', ceil: '#24221f' };
+  const wh = { wall: '#6f6a62', low: '#3d3a36', wallH: 16, windows: 0, music: 'entrepot', ceil: '#24221f' };
   DEFS.entrepot0 = { name: 'Entrepôt n° 7 · Rez-de-chaussée', w: 56, d: 44, floor: ['beton'], door: 8, ...wh, extra: rdc, ox: 6460 };
   DEFS.entrepot1 = { name: 'Entrepôt n° 7 · 1er étage', w: 56, d: 44, floor: ['grille'], door: 8, ...wh, extra: etage1, ox: 6600 };
   DEFS.entrepot2 = { name: 'Entrepôt n° 7 · 2e étage', w: 56, d: 44, floor: ['beton', '#6a6672'], door: 8, ...wh, wall: '#5a5462', extra: etage2, ox: 6740 };
-  DEFS.arene5 = { name: 'Arène de Lacsérène', w: 52, d: 76, floor: ['bois'], wall: '#e9dfc8', low: '#5a2a14', wallH: 14, windows: 0, door: 8, music: 'tropical', extra: dojo, ox: 6900 };
+  DEFS.arene5 = { name: 'Arène de Lacsérène', w: 52, d: 76, floor: ['bois'], wall: '#e9dfc8', low: '#5a2a14', wallH: 14, windows: 0, door: 8, music: 'dojo', extra: dojo, ox: 6900 };
   DEFS.centre5 = { ...DEFS.centre, name: 'Centre Pokémon de Lacsérène', ox: 7060 };
   DEFS.boutique5 = { ...DEFS.boutique, name: 'Boutique de Lacsérène', ox: 7200 };
   if (DEFS.centre3 && DEFS.centre3.art) DEFS.centre5.art = DEFS.centre3.art;

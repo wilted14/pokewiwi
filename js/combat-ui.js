@@ -693,7 +693,7 @@ async function play(ev) {
       }
       case 'dmg': {
         const big = e.eff > 1 || e.crit, type = ev.find(x => x.t === 'use')?.type || S.lastType;
-        X.Sound.hit(e.eff || 1); shake(big ? 0.62 : 0.36); if (big) hitStop(0.09); if (S.fx) S.fx.zoom *= big ? 0.86 : 0.93;
+        X.Sound.hit(e.eff || 1, type, e.crit); shake(big ? 0.62 : 0.36); if (big) hitStop(0.09); if (S.fx) S.fx.zoom *= big ? 0.86 : 0.93;
         if (big) flash(e.crit ? '#ffffff' : typeColor(type || 'Normal'), e.crit ? 0.6 : 0.4);
         shock(e.side, typeColor(type || 'Normal'), big ? 1.4 : 1);
         if (e.amount) popNumber(e.side, '-' + e.amount, (e.crit ? 'crit ' : '') + (e.eff > 1 ? 'super' : e.eff < 1 && e.eff > 0 ? 'weak' : ''));

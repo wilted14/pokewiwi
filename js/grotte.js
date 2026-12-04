@@ -61,7 +61,7 @@ function buildFloor(id, def, ox, oy, oz) {
   const minX = Math.min(...xs), maxX = Math.max(...xs), minZ = Math.min(...zs), maxZ = Math.max(...zs), cxl = (minX + maxX) / 2, czl = (minZ + maxZ) / 2;
   const walk = (lx, lz) => rects.some(([x0, x1, z0, z1]) => lx > x0 + 0.2 && lx < x1 - 0.2 && lz > z0 + 0.2 && lz < z1 - 0.2);
   const room = {
-    id, name: def.name, interior: true, cave: true, dark: true, noFrontExit: true, music: 'nuit', biome: 'grotte',
+    id, name: def.name, interior: true, cave: true, dark: true, noFrontExit: true, music: 'grotte', biome: 'grotte',
     x: ox + cxl, z: oz + czl, y: oy, w: maxX - minX + 30, d: maxZ - minZ + 30, limX: (maxX - minX) / 2 + 20, limZ: (maxZ - minZ) / 2 + 20, group: g,
     colliders: [], boxes: [], islets: [], shape: {}, spawns: [], noItems: true, patches: [], camPitch: 1.15, camDist: 27,
     heightFn: () => oy, blocked: (x, z) => !walk(x - ox, z - oz), walk: (x, z) => walk(x - ox, z - oz), walkable: (x, z) => walk(x - ox, z - oz),

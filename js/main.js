@@ -1612,6 +1612,16 @@ function updateCamera(dt) {
    ===================================================================== */
 /** Musique selon l'endroit : menu, port, mer, île (tropicale ou non), nuit, combat */
 let musicTimer = 0, lastEncMusic = false;
+/** ambiance sonore du lieu (oiseaux, vent, vagues, foule, usine…) ; rien en combat, dans les menus et dans la plupart des intérieurs */
+const AMB_ZONE = { 'Bourg-Pépère': 'bourg', 'Route 1': 'route1', 'Galetville': 'galetville', 'Route 2': 'route2', 'Port-Brume': 'port', 'Route 3': 'route3', 'Mont-Éclair': 'monteclair', 'Route 4': 'route4', 'Castelmijot': 'castelmijot', 'Gare de Castelmijot': 'gare', 'Friche de Rouillac': 'friche', 'Lacsérène': 'lac', 'Prairie de Lacsérène': 'prairie', 'Sanctuaire de Lacsérène': 'sanctuaire' };
+function ambKey(p) {
+  if (state !== 'play' || !p || enc) return null;
+  if (p.mode === 'boat') return 'mer';
+  if (p.island && p.island.interior) return p.island.cave ? 'grotte' : p.island.music === 'entrepot' ? 'entrepot' : null;
+  if (ADV.active && ADV.ride) return null;   // voyage en train : la scène a ses propres sons
+  if (ADV.active && p.island === REGION) return AMB_ZONE[ADV.zone] || null;
+  return isArchi(p.island) ? (p.island.port ? 'port' : 'ile') : null;
+}
 function musicKey(p) {
   if (state === 'create') return 'menu';
   if (state !== 'play' || !p) return 'menu';
@@ -1619,7 +1629,7 @@ function musicKey(p) {
   if (ADV.active && p.mode === 'boat') return G.night > 0.6 ? 'piano' : 'mer';
   if (ADV.active && isArchi(p.island)) return p.island.port ? 'port' : p.island.biome === 'tropical' ? 'tropical' : G.night > 0.6 ? 'nuit' : 'ile';
   if (ADV.active && ADV.music) return ADV.music;   // voyage en train
-  if (ADV.active) { if (p.island && p.island.interior) return p.island.music || 'menu'; const z = ADV.zone; if (G.night > 0.6 && z === 'Route 1') return 'nuit'; return { 'Bourg-Pépère': 'menu', 'Route 1': 'aventure1', 'Galetville': 'port', 'Arène de Galetville': 'tropical', 'Route 2': (G.night > 0.6 ? 'nuit' : 'aventure2'), 'Port-Brume': 'port', 'Route 3': (G.night > 0.6 ? 'nuit' : 'aventure1'), 'Mont-Éclair': 'montagne', 'Gare de Castelmijot': 'port', 'Friche de Rouillac': 'nuit', 'Lacsérène': 'piano', 'Prairie de Lacsérène': (G.night > 0.6 ? 'nuit' : 'aventure2'), 'Sanctuaire de Lacsérène': 'piano' }[z] || 'ile'; }
+  if (ADV.active) { if (p.island && p.island.interior) return p.island.music || 'menu'; const z = ADV.zone; if (G.night > 0.6 && z === 'Route 1') return 'nuit'; const N = G.night > 0.6; return { 'Bourg-Pépère': 'bourg', 'Route 1': 'aventure1', 'Galetville': 'galetville', 'Arène de Galetville': 'tropical', 'Route 2': (N ? 'nuit' : 'aventure2'), 'Port-Brume': 'port', 'Route 3': (N ? 'nuit' : 'route3'), 'Mont-Éclair': 'montagne', 'Route 4': (N ? 'nuit' : 'route4'), 'Castelmijot': 'castelmijot', 'Gare de Castelmijot': 'gare', 'Friche de Rouillac': 'friche', 'Lacsérène': 'piano', 'Prairie de Lacsérène': (N ? 'nuit' : 'prairie'), 'Sanctuaire de Lacsérène': 'sanctuaire' }[z] || 'ile'; }
   const nearPort = p.mode === 'foot' ? p.island === PORT : Math.hypot(p.pos.x - PORT.x, p.pos.z - PORT.z) < 280;
   if (nearPort) return 'port';
   if (G.night > 0.6) return p.mode === 'boat' ? 'piano' : 'nuit';
@@ -1696,7 +1706,8 @@ function loop(now) {
   updateStyle(dt);
   updateAdventure(dt, state === 'play' ? cur() : null);
   if (!!enc !== lastEncMusic) { lastEncMusic = !!enc; musicTimer = 0; }   // début / fin de combat : on change de musique aussitôt
-  musicTimer -= dt; if (musicTimer <= 0) { musicTimer = 1; Sound.setMusic(musicKey(p)); }
+  musicTimer -= dt; if (musicTimer <= 0) { musicTimer = 1; Sound.setMusic(musicKey(p)); Sound.setAmbience && Sound.setAmbience(ambKey(p), G.night); }
+  Sound.ambTick && Sound.ambTick(dt);
   {   // les Pokémon sauvages réagissent au dresseur seulement quand il se promène librement
     const free = !!p && state === 'play' && p.mode === 'foot' && !enc && !uiBlocked() && !DLG.open && (!ADV.active || !!(p.adv && p.adv.flags.starter));
     updateWilds(dt, p ? p.tpos : null, { active: free, run: !!(keys.ShiftLeft || keys.ShiftRight) && (keys.KeyW || keys.KeyS || keys.KeyA || keys.KeyD || keys.ArrowUp || keys.ArrowDown || keys.ArrowLeft || keys.ArrowRight), touch: wildTouch });
@@ -1713,6 +1724,7 @@ function loop(now) {
     ambTimer = 0.25;
     if (!p) Sound.amb(0.16, 0.03);
     else if (p.mode === 'boat') { const k = Math.min(1, Math.abs(p.speed) / 40); Sound.amb(0.1 + 0.1 * k, 0.02 + 0.05 * k); }   // vagues plus douces : on entend la musique de mer
+    else if (Sound.lieu && Sound.lieu.key) Sound.amb(0.015, 0.01);   // une vraie ambiance du lieu joue : le souffle de mer synthétique s'efface
     else Sound.amb(p.island.port ? 0.12 : 0.08, p.island.biome === 'glace' ? 0.1 : 0.03);
   }
   if (covered && coverRT > 0) return;   // écran titre : le monde est caché par la vidéo

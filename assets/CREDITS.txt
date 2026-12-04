@@ -31,3 +31,12 @@ Polices : Google Fonts (Cinzel Decorative, Luckiest Guy, Bungee, Orbitron, Shrik
 - Bruitages (assets/audio/sfx2) : « RPG Sound Pack » par artisticdude (CC0) et « 100 CC0 SFX » par rubberduck (CC0), opengameart.org
 - Bruits de pas (assets/audio/pas) : « Fantozzi's Footsteps (Grass/Sand & Stone) », Fantozzi / qubodup (CC0), opengameart.org
 - Musiques « Chiptune Adventures » : Juhani Junkala (CC0), opengameart.org
+- Musiques des lieux (assets/audio/music, CC0, opengameart.org) : « Happy Town » (Guy G. Gamerson, Bourg-Pépère), « Castle Town » (Will Carpenter, Galetville),
+  « Harmony in the Mists » (Tsorthan Grove, Route 3), « Cool Adventure » (mintodog, Route 4), « Danse de village », « The Rainbow Train » et
+  « Kohle und Stahl » (Spring Spring : Castelmijot, gare, Friche), « Bleak Terminal » (ruskerdax, entrepôt), « Fields of Cabbage » (prairie),
+  « Hot Springs Town » (kistol, sanctuaire), « Crystal Cave » (pro sensory, grotte), « Tyhosi Asian » (tozan, dojo), « Lovely Town » (fluffclipse, maisons)
+- Bruitages de combat (assets/audio/sfx3, CC0, opengameart.org) : « 150 Combat Sound Effects » (Kenney, lentikula, Kronbits, CoMiGo),
+  « 80 CC0 RPG SFX », « 75 CC0 breaking/falling/hit SFX » et « 100 CC0 SFX #2 » (rubberduck), « Ice Spells », « Freeze spell », « Swishes sound pack »
+- Ambiances (assets/audio/amb, CC0, opengameart.org) : « Park ambiences », « Ambient bird sounds » (isaiah658), « Solo seagull sound effects »,
+  « Crowd shouting ambience », « Loopable dungeon ambience », « Cicada sounds », « Rain long thunder », « Sea and river wave sounds »,
+  « Beach ocean waves », « Factory ambiance »

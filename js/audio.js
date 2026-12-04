@@ -119,7 +119,11 @@ const OWN = {
   grotte:   { r: 0.94, lp: 9000,  g: 0.6,  tex: 0 },
 };
 const JINGLES = { gotcha: 'jingles_STEEL02', victory: 'jingles_PIZZA02', levelUp: 'jingles_PIZZA10', evolve: 'jingles_STEEL15', item: 'jingles_PIZZA15', fail: 'jingles_PIZZA05', lose: 'jingles_STEEL01', coin: 'jingles_PIZZA13', lot: 'jingles_STEEL12' };
-export const MUSIC = { menu: 'menu.ogg', port: 'port.ogg', mer: 'mer.mp3', ile: 'ile.ogg', tropical: 'ile_tropicale.ogg', nuit: 'nuit.ogg', piano: 'piano.mp3', combat: 'combat.mp3',
+export const MUSIC = {
+  // une musique par lieu (CC0, opengameart.org) : voir la liste des auteurs plus bas, section « AMBIANCES »
+  bourg: 'bourg.ogg', galetville: 'galetville.ogg', route3: 'route3.ogg', route4: 'route4.ogg', castelmijot: 'castelmijot.ogg', gare: 'gare.ogg',
+  friche: 'friche.ogg', entrepot: 'entrepot.ogg', prairie: 'prairie.ogg', sanctuaire: 'sanctuaire.ogg', grotte: 'grotte.ogg', dojo: 'dojo.ogg', maison: 'maison.ogg',
+  menu: 'menu.ogg', port: 'port.ogg', mer: 'mer.mp3', ile: 'ile.ogg', tropical: 'ile_tropicale.ogg', nuit: 'nuit.ogg', piano: 'piano.mp3', combat: 'combat.mp3',
   // « Chiptune Adventures » de Juhani Junkala (CC0, opengameart.org)
   aventure1: 'aventure1.ogg', aventure2: 'aventure2.ogg', champion: 'champion.ogg', montagne: 'montagne.ogg' };
 const synth = { blip: Sound.blip, step: Sound.step, gotcha: Sound.gotcha, victory: Sound.victory, levelUp: Sound.levelUp, evolve: Sound.evolve, breakFree: Sound.breakFree, lot: Sound.lot, heal: Sound.heal, init: Sound.init };
@@ -278,6 +282,123 @@ Object.assign(Sound, {
     const alt = { door: 'door', book: 'paper', latch: 'click', pluck: 'plop' }[kind];
     if (alt && this.sfx2(alt, vol, vary, rate)) return true;
     return baseSfx.call(this, kind, vol, vary, rate);
+  },
+});
+
+/* =====================================================================
+   COMBAT QUI CLAQUE ET AMBIANCES DE LIEUX — packs CC0 d'opengameart.org :
+   « 150 Combat Sound Effects » (Kenney, lentikula, Kronbits, CoMiGo), « 80 CC0 RPG SFX » et
+   « 75 CC0 breaking/falling/hit SFX » (rubberduck), « 100 CC0 SFX #2 », « Ice spells », « Freeze spell »,
+   « Swishes sound pack », « Park ambiences », « Ambient bird sounds » (isaiah658), « Solo seagull sound effects »,
+   « Crowd shouting ambience », « Loopable dungeon ambience », « Cicada sounds », « Rain long thunder »,
+   « Sea and river wave sounds », « Beach ocean waves », « Factory ambiance ».
+   Musiques des lieux (CC0) : Happy Town (Guy G. Gamerson), Castle Town (Will Carpenter), Harmony in the Mists
+   (Tsorthan Grove), Cool Adventure (mintodog), Danse de village, The Rainbow Train et Kohle und Stahl (Spring Spring),
+   Bleak Terminal (ruskerdax), Fields of Cabbage, Hot Springs Town (kistol), Crystal Cave (pro sensory),
+   Tyhosi Asian (tozan), Lovely Town (fluffclipse).
+   Un coup = plusieurs couches jouées ensemble : le choc (poing), la matière du type (feu, glace…),
+   une explosion si c'est super efficace, et un « boum » grave synthétisé qu'on sent dans le ventre,
+   le tout passé dans un compresseur pour que ça tape fort sans saturer.
+   ===================================================================== */
+const N = (k, n, from = 1) => Array.from({ length: n }, (_, i) => k + (i + from));
+const SFX3 = {
+  punchM: N('punchM', 5, 0), punchH: N('punchH', 5, 0), blast: N('blast', 3), crunch: N('crunch', 3), boom: N('boom', 2),
+  feu: N('feu', 5), eau: N('eau', 5), glace: N('glace', 5), elec: N('elec', 5), plante: N('plante', 5), sol: N('sol', 5), vol: N('vol', 5), soin: N('soin', 5),
+  ombre: N('ombre', 3), psy: N('psy', 3), charge: N('charge', 3), zap: N('zap', 4), poison: N('poison', 3), acier: N('acier0', 4), roc: N('roc', 3),
+  swish: ['swish1', 'swish3', 'swish5', 'swish7', 'swish9', 'swish11'], flamme: N('flamme', 3), givre: N('givre', 3), ko: ['ko1'], roar: N('roar', 2),
+  tonnerre: ['tonnerre1'], mouette: N('mouette', 3), vague: ['vague1'],
+};
+/** pour chaque type : le son du lancer (go) et la matière de l'impact (hit) */
+const TYPE3 = {
+  Feu: { go: 'flamme', hit: 'feu' }, Eau: { go: null, hit: 'eau' }, Glace: { go: 'givre', hit: 'glace' }, 'Électrik': { go: 'zap', hit: 'elec' },
+  Plante: { go: 'swish', hit: 'plante' }, Sol: { go: 'roc', hit: 'sol' }, Roche: { go: 'roc', hit: 'sol' }, Vol: { go: 'swish', hit: 'vol' },
+  Psy: { go: 'charge', hit: 'psy' }, Spectre: { go: 'charge', hit: 'ombre' }, 'Ténèbres': { go: 'charge', hit: 'ombre' }, Dragon: { go: 'roar', hit: 'ombre' },
+  Poison: { go: 'poison', hit: 'poison' }, Acier: { go: 'swish', hit: 'acier' }, 'Fée': { go: 'charge', hit: 'soin' },
+  Combat: { go: 'swish', hit: null }, Normal: { go: 'swish', hit: null }, Insecte: { go: 'swish', hit: 'plante' },
+};
+/* ambiances : une ou plusieurs nappes en boucle par lieu (+ des bruits ponctuels : mouettes, tonnerre…) */
+const AMB_SETS = {
+  bourg: [['oiseaux2', 0.55]], route1: [['oiseaux', 0.75], ['vent', 0.15]], route2: [['oiseaux', 0.55], ['riviere', 0.3]],
+  route3: [['vent', 0.7]], route4: [['oiseaux2', 0.45], ['vent', 0.35]], galetville: [['foule', 0.22], ['vent', 0.18]],
+  port: [['mer', 0.7]], monteclair: [['vent', 0.45], ['machine', 0.08]], castelmijot: [['foule', 0.2], ['oiseaux2', 0.3]],
+  gare: [['foule', 0.16], ['machine', 0.14]], friche: [['usine', 0.6], ['vent', 0.2]], entrepot: [['usine', 0.5], ['machine', 0.18]],
+  lac: [['riviere', 0.4], ['oiseaux2', 0.35]], prairie: [['oiseaux', 0.65], ['vent', 0.22]], sanctuaire: [['cigales', 0.4], ['riviere', 0.3]],
+  grotte: [['grotte', 0.85]], mer: [['mer', 0.55]], nuit: [['cigales', 0.13], ['vent', 0.22]], ile: [['mer', 0.35], ['oiseaux2', 0.3]],
+};
+const AMB_SPOTS = { port: ['mouette', 5, 13, 0.55], mer: ['mouette', 9, 20, 0.4], ile: ['mouette', 10, 22, 0.35], monteclair: ['tonnerre', 18, 38, 0.4] };
+const synth3 = { hit: Sound.hit, attack: Sound.attack, faint: Sound.faint }, init3 = Sound.init;
+Object.assign(Sound, {
+  init() {
+    init3.call(this);
+    if (!this.ctx || this.sfx3Loaded || !this.sfxBus) return; this.sfx3Loaded = true;
+    const ctx = this.ctx, comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -16; comp.knee.value = 6; comp.ratio.value = 5; comp.attack.value = 0.002; comp.release.value = 0.16;
+    this.punchBus = ctx.createGain(); this.punchBus.gain.value = 1.3; this.punchBus.connect(comp); comp.connect(this.sfxBus);
+    this.ambBus = ctx.createGain(); this.ambBus.gain.value = 0.55; this.ambBus.connect(this.sfxBus);
+    this.lieu = { key: null, layers: [], buf: {}, spotT: 0 };
+    // les bruitages sont petits (2 Mo) : on les charge un peu après le démarrage, sans gêner le reste
+    setTimeout(() => { for (const list of Object.values(SFX3)) for (const n of list) fetch(`assets/audio/sfx3/${n}.ogg`).then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(a => ctx.decodeAudioData(a)).then(b => { this.buf['3:' + n] = b; }).catch(() => {}); }, 1200);
+  },
+  /** un son du lot 3 dans le bus « punch » ; delay en secondes, pan de -1 à 1 */
+  p3(kind, vol = 0.8, rate = 1, delay = 0, pan = 0, bus) {
+    const ctx = this.ctx, l = SFX3[kind]; if (!ctx || !l || !this.punchBus) return false;
+    const ok = l.filter(n => this.buf['3:' + n]); if (!ok.length) return false;
+    const s = ctx.createBufferSource(); s.buffer = this.buf['3:' + ok[Math.floor(Math.random() * ok.length)]]; s.playbackRate.value = rate * (0.95 + Math.random() * 0.1);
+    const g = ctx.createGain(); g.gain.value = vol; s.connect(g);
+    if (pan && ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = pan; g.connect(p); p.connect(bus || this.punchBus); } else g.connect(bus || this.punchBus);
+    s.start(ctx.currentTime + delay); return true;
+  },
+  /** « boum » grave : une sinusoïde qui plonge, on la sent plus qu'on ne l'entend */
+  thump(vol = 0.6, f0 = 120, f1 = 38, dur = 0.28, delay = 0) {
+    const ctx = this.ctx; if (!ctx || !this.punchBus) return; const t = ctx.currentTime + delay, o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = 'sine'; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.05);
+    o.connect(g); g.connect(this.punchBus); o.start(t); o.stop(t + dur + 0.1);
+  },
+  /** le coup qui touche : eff = efficacité, type = type de l'attaque, crit = coup critique */
+  hit(eff = 1, type, crit) {
+    if (!this.punchBus || !this.buf['3:punchM0']) return synth3.hit.call(this, eff);
+    const big = eff > 1 || crit, weak = eff < 1, T = TYPE3[type] || {};
+    if (weak) { this.p3('punchM', 0.5, 1.15); if (T.hit) this.p3(T.hit, 0.35, 1.1); this.thump(0.25, 140, 70, 0.15); return; }
+    this.p3(big ? 'punchH' : 'punchM', big ? 1 : 0.85, big ? 0.92 : 1);
+    if (T.hit) this.p3(T.hit, big ? 0.9 : 0.7, 1, 0.01);
+    this.thump(big ? 0.95 : 0.6, big ? 110 : 130, big ? 32 : 45, big ? 0.38 : 0.24);
+    if (eff > 1) { this.p3(Math.random() < 0.5 ? 'blast' : 'crunch', 0.75, 1, 0.03); this.duck && this.duck(0.45); }
+    if (crit) { this.p3('boom', 0.6, 1.1, 0.02); this.p3('punchH', 0.7, 0.8, 0.07); }
+  },
+  /** le lancer de l'attaque */
+  attack(type) {
+    const T = TYPE3[type];
+    if (!this.punchBus || !T || !this.buf['3:swish1']) return synth3.attack.call(this, type);
+    if (type === 'Eau') { if (!this.sfx2 || !this.sfx2('water', 0.6, 0.08)) this.p3('eau', 0.5, 1.2); }
+    if (T.go) this.p3(T.go, T.go === 'swish' ? 0.75 : 0.7, T.go === 'swish' ? 0.9 : 1);
+    if (T.go !== 'swish' && T.go) this.p3('swish', 0.35, 1.1, 0.02);
+    if (T.go === 'swish' && T.hit) this.p3(T.hit, 0.3, 1.25, 0.05);   // un soupçon de la matière du type dès le lancer
+  },
+  faint() { if (!this.punchBus || !this.p3('boom', 0.7, 0.8)) return synth3.faint.call(this); this.p3('ko', 0.55, 0.9, 0.05); this.thump(0.8, 90, 28, 0.6, 0.02); },
+  /** ambiance du lieu (null = silence) ; night 0..1 baisse les oiseaux et fait chanter les cigales */
+  setAmbience(key, night = 0) {
+    if (!this.ctx || !this.lieu) return; const A = this.lieu, t = this.ctx.currentTime;
+    const want = key && AMB_SETS[key] ? (night > 0.6 && !/grotte|entrepot|friche|gare|port|mer/.test(key) ? 'nuit' : key) : null;
+    if (A.key === want) return; A.key = want;
+    for (const L of A.layers) { L.g.gain.cancelScheduledValues(t); L.g.gain.setValueAtTime(L.g.gain.value, t); L.g.gain.setTargetAtTime(0, t, 0.7); setTimeout(() => { try { L.s.stop(); } catch { } }, 4000); }
+    A.layers = []; if (!want) return;
+    for (const [name, vol] of AMB_SETS[want]) this.ambBuf(name).then(b => {
+      if (!b || A.key !== want) return; const s = this.ctx.createBufferSource(), g = this.ctx.createGain(), t2 = this.ctx.currentTime;
+      s.buffer = b; s.loop = true; g.gain.value = 0.0001; s.connect(g); g.connect(this.ambBus); s.start(t2, Math.random() * b.duration);
+      g.gain.setTargetAtTime(vol, t2, 0.9); A.layers.push({ s, g });
+    });
+    A.spotT = 3 + Math.random() * 5;
+  },
+  ambBuf(name) {
+    const A = this.lieu; if (A.buf[name]) return A.buf[name];
+    return (A.buf[name] = fetch(`assets/audio/amb/${name}.ogg`).then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(a => this.ctx.decodeAudioData(a)).catch(() => null));
+  },
+  /** bruits ponctuels de l'ambiance (mouettes au port, tonnerre lointain au Mont-Éclair…) : à appeler à chaque image */
+  ambTick(dt) {
+    const A = this.lieu; if (!A || !A.key) return; const sp = AMB_SPOTS[A.key]; if (!sp) return;
+    A.spotT -= dt; if (A.spotT > 0) return; A.spotT = sp[1] + Math.random() * (sp[2] - sp[1]);
+    this.p3(sp[0], sp[3] * (0.6 + Math.random() * 0.4), 0.9 + Math.random() * 0.2, 0, Math.random() * 1.6 - 0.8, this.ambBus);
   },
 });
 
