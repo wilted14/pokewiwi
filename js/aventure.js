@@ -2123,7 +2123,7 @@ export async function buildRegion(ctx) {
   await T('grottes', 'Les champions et les énigmes…');
   buildChampions(ROOMS);
   buildPuzzles({ say, toast: (...a) => X.toast(...a), flags: () => F(), save: () => X.saveGame(), signs: ADV.signs,
-    jingle: () => { if (Sound.jingle) Sound.jingle('lot'); if (X.confetti) X.confetti(); }, sfx: (n, v) => Sound.sfx && Sound.sfx(n, v) }, ROOMS);
+    jingle: () => { if (Sound.jingle) Sound.jingle('lot'); if (X.confetti) X.confetti(); }, sfx: (n, v) => Sound.sfx && Sound.sfx(n, v), hit: () => Sound.hit && Sound.hit(1) }, ROOMS);
   { const g1 = ROOMS.grotte1; if (g1 && g1.group) {
     const at = (lx, lz) => g1.group.worldToLocal(g1.toWorld(lx, lz).clone());
     const cry = new THREE.Mesh(new THREE.OctahedronGeometry(1.6, 0), new THREE.MeshStandardMaterial({ color: '#9ff0ff', emissive: '#2ab4ff', emissiveIntensity: 1.3, roughness: 0.2 })); cry.scale.set(1, 2.1, 1); cry.position.copy(at(9, -16)).add(new THREE.Vector3(0, 3.2, 0)); g1.group.add(cry);
@@ -2265,7 +2265,7 @@ export async function spawnNPCs() {
   }
   // public des Arènes, sur les gradins
   const R = rnd(5);
-  for (const ar of [ROOMS.arene, ROOMS.arene2]) if (ar && ar.stands) for (const [sx, h] of ar.stands) for (let i = 0; i < (ar.crowdN || 4); i++) {
+  for (const ar of [ROOMS.arene, ROOMS.arene2, ROOMS.arene5]) if (ar && ar.stands) for (const [sx, h] of ar.stands) for (let i = 0; i < (ar.crowdN || 4); i++) {
     const model = CROWD_MODELS[Math.floor(R() * CROWD_MODELS.length)], col = CROWD_COLS[Math.floor(R() * CROWD_COLS.length)];
     const colors = { White: col, LightBrown: col, Purple: col, Shirt: col, Dress: col, Orange: col, Worker_Vest: col, LightGreen: col };
     const char = await makeChar({ model, colors, scale: 0.9 + R() * 0.12 });

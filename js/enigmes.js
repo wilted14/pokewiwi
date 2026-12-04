@@ -3,6 +3,8 @@
    - Roche (Galetville)   : pousser deux rochers sur des dalles → la porte de pierre s'ouvre
    - Eau (Port-Brume)     : tourner les vannes dans l'ordre des fontaines → le pont se lève
    - Électrik (Mont-Éclair) : interrupteurs « à voisins » → la clôture électrique se coupe
+   - Feu (Castelmijot)    : la recette du cassoulet → le passe-plat s'ouvre
+   - Combat (Lacsérène)   : frapper les mannequins dans l'ordre des ceintures → les portes du dojo coulissent
    Chaque énigme bloque le hall d'entrée (z > 20) ; une fois résolue, c'est sauvegardé.
    ===================================================================== */
 import { THREE, G, TAU } from './core.js';
@@ -237,10 +239,81 @@ function kitchenPuzzle(room) {
   return P;
 }
 
-/** construit les trois énigmes (après les intérieurs) */
+/* ===================== 5) ARÈNE COMBAT (dojo de Lacsérène) : les ceintures du karatéka ===================== */
+function dojoPuzzle(room) {
+  const g = room.group, P = { room, flag: 'puz_arene5', badge: 'badge5', done: false, title: 'Énigme : les ceintures du karatéka', hint: 'Frappe les 4 mannequins dans l\'ordre des ceintures (lis la plaque près de l\'entrée)', win: '🥋 Osu ! Les portes coulissantes s\'ouvrent : le dojo t\'attend !' };
+  const wood = M('#5a2e18', { roughness: 0.7 }), wood2 = M('#8a5432', { roughness: 0.7 }), red = M('#b8322a', { roughness: 0.55 }), black = M('#1d1612', { roughness: 0.6 }), straw = M('#cfae62', { roughness: 1 });
+  const shoji = (() => { const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d'); x.fillStyle = '#f7efd9'; x.fillRect(0, 0, 256, 256); x.strokeStyle = '#5a2e18'; x.lineWidth = 10; x.strokeRect(0, 0, 256, 256); x.lineWidth = 5; for (let i = 1; i < 4; i++) { x.beginPath(); x.moveTo(i * 64, 0); x.lineTo(i * 64, 256); x.stroke(); } for (let i = 1; i < 5; i++) { x.beginPath(); x.moveTo(0, i * 51.2); x.lineTo(256, i * 51.2); x.stroke(); } const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; })();
+  const paper = rx => { const t = shoji.clone(); t.needsUpdate = true; t.repeat.set(rx, 1.6); return new THREE.MeshStandardMaterial({ map: t, emissive: '#fff0c8', emissiveIntensity: 0.3, roughness: 0.9 }); };
+  // la cloison de papier en travers du dojo, et ses deux portes coulissantes
+  const H = 4.4;
+  for (const [x0, x1] of [[-26, -3], [3, 26]]) { mesh(g, new THREE.BoxGeometry(x1 - x0, H, 0.16), paper((x1 - x0) / 2.4), (x0 + x1) / 2, H / 2, 20); addBox(room, x0, x1, 19.5, 20.5); }
+  mesh(g, new THREE.BoxGeometry(52, 0.35, 0.42), wood, 0, H + 0.17, 20); mesh(g, new THREE.BoxGeometry(52, 0.1, 0.42), wood, 0, 0.05, 20);
+  for (let x = -26; x <= 26.01; x += 52 / 12) if (Math.abs(x) > 3.2 || Math.abs(x) < 0.01) { if (Math.abs(x) < 0.01) continue; mesh(g, new THREE.BoxGeometry(0.3, H, 0.36), wood, x, H / 2, 20); }
+  const emb = (() => { const c = document.createElement('canvas'); c.width = 256; c.height = 256; const x = c.getContext('2d'); x.fillStyle = '#c0281c'; x.beginPath(); x.arc(128, 128, 110, 0, Math.PI * 2); x.fill(); x.fillStyle = '#ffd84a'; x.beginPath(); x.moveTo(146, 34); x.lineTo(86, 140); x.lineTo(124, 140); x.lineTo(104, 224); x.lineTo(176, 108); x.lineTo(136, 108); x.closePath(); x.fill(); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
+  const leaves = [-1, 1].map(s => {
+    const lf = new THREE.Group(); lf.position.set(s * 1.5, 0, 20 + s * 0.13); g.add(lf);
+    mesh(lf, new THREE.BoxGeometry(3, H - 0.12, 0.1), paper(1.25), 0, H / 2, 0);
+    for (const e of [-1, 1]) mesh(lf, new THREE.BoxGeometry(0.16, H - 0.1, 0.16), wood, e * 1.42, H / 2, 0);
+    const half = emb.clone(); half.needsUpdate = true; half.repeat.set(0.5, 1); half.offset.set(s < 0 ? 0 : 0.5, 0);
+    const pl = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 2.4), new THREE.MeshBasicMaterial({ map: half, transparent: true })); pl.userData.noToon = true;
+    pl.position.set(-s * 0.9, 2.6, 0.07); lf.add(pl);
+    return { lf, s };
+  });
+  const mid = addBox(room, -3, 3, 19.5, 20.5);
+  // le portique (torii) au-dessus des portes, et ses quatre lanternes de papier
+  for (const s of [-1, 1]) mesh(g, new THREE.CylinderGeometry(0.32, 0.38, 7.4, 14), red, s * 6.6, 3.7, 20);
+  mesh(g, new THREE.BoxGeometry(16.5, 0.5, 0.7), black, 0, 7.6, 20); mesh(g, new THREE.BoxGeometry(15.4, 0.35, 0.6), red, 0, 7.15, 20); mesh(g, new THREE.BoxGeometry(14, 0.32, 0.45), red, 0, 6.0, 20);
+  mesh(g, new THREE.BoxGeometry(0.4, 1.1, 0.4), red, 0, 6.6, 20);
+  const lamps = [-4.5, -1.5, 1.5, 4.5].map(x => {
+    mesh(g, new THREE.CylinderGeometry(0.02, 0.02, 0.5, 4), black, x, 5.6, 20);
+    const m = new THREE.MeshStandardMaterial({ color: '#efe6d2', emissive: '#ff9a3a', emissiveIntensity: 0, roughness: 0.8 });
+    const l = mesh(g, new THREE.SphereGeometry(0.45, 16, 10), m, x, 4.95, 20); l.scale.y = 1.35; l.castShadow = false; l.userData.noToon = true;
+    for (const y of [0.55, -0.55]) mesh(l, new THREE.CylinderGeometry(0.28, 0.28, 0.08, 12), black, 0, y / 1.35, 0);
+    return { l, m, on: false };
+  });
+  // les quatre mannequins d'entraînement (makiwara), chacun avec sa ceinture
+  const BELTS = { blanche: '#f4f2ea', jaune: '#f2c81a', verte: '#2f9a3a', noire: '#141414' }, ORDER = ['blanche', 'jaune', 'verte', 'noire'];
+  const dummies = [[-22.5, 'verte'], [-13.5, 'noire'], [13.5, 'blanche'], [22.5, 'jaune']].map(([x, belt]) => {
+    const z = 24, piv = new THREE.Group(); piv.position.set(x, 0.3, z); g.add(piv);
+    mesh(g, new THREE.BoxGeometry(1.4, 0.3, 1.4), wood, x, 0.15, z);
+    mesh(piv, new THREE.CylinderGeometry(0.2, 0.24, 2.6, 10), wood2, 0, 1.3, 0);
+    mesh(piv, new THREE.CylinderGeometry(0.46, 0.42, 1.25, 14), straw, 0, 2.0, 0);
+    for (let k = 0; k < 4; k++) mesh(piv, new THREE.TorusGeometry(0.45, 0.025, 5, 18).rotateX(Math.PI / 2), M('#8a6a32'), 0, 1.55 + k * 0.3, 0);
+    mesh(piv, new THREE.SphereGeometry(0.34, 14, 10), straw, 0, 2.95, 0);
+    for (const s of [-1, 1]) { const a = mesh(piv, new THREE.CylinderGeometry(0.07, 0.07, 0.8, 6), wood2, s * 0.62, 2.25, 0.1); a.rotation.z = s * 1.1; }
+    const bm = M(BELTS[belt], { roughness: 0.7 });
+    mesh(piv, new THREE.TorusGeometry(0.47, 0.08, 6, 20).rotateX(Math.PI / 2), bm, 0, 1.55, 0);
+    mesh(piv, new THREE.BoxGeometry(0.22, 0.2, 0.12), bm, 0, 1.55, 0.48);
+    for (const s of [-1, 1]) { const tail = mesh(piv, new THREE.BoxGeometry(0.14, 0.55, 0.05), bm, s * 0.1, 1.27, 0.52); tail.rotation.z = s * 0.15; }
+    room.boxes.push({ x0: room.x + x - 0.75, x1: room.x + x + 0.75, z0: room.z + z - 0.75, z1: room.z + z + 0.75 });
+    const D = { belt, piv, ang: 0, vel: 0, hit: false };
+    spot(room, x, z + 1.5, `Frapper le mannequin à la ceinture ${belt}`, async () => {
+      if (P.done) return C.say(null, 'Les portes sont déjà ouvertes. Le mannequin oscille paisiblement.');
+      if (D.hit) return C.say(null, 'Tu as déjà frappé ce mannequin ! Passe au suivant.');
+      D.vel = -5.5; C.hit && C.hit();
+      if (belt === ORDER[P.k]) { D.hit = true; lamps[P.k].on = true; P.k++; if (P.k >= 4) { solved(P); return; } C.toast(`🥋 Hiya ! La ceinture ${belt} : une lanterne s'allume ! (${P.k}/4)`, 2200); }
+      else { P.k = 0; dummies.forEach(q => { q.hit = false; }); lamps.forEach(q => { q.on = false; }); C.sfx('drop', 0.5); await C.say(null, 'Bonk ! Les lanternes s\'éteignent toutes… Ce n\'était pas le bon ordre. Relis la plaque et recommence !'); }
+    });
+    return D;
+  });
+  P.k = 0;
+  plaque(room, g, -5.5, 34.6, ['« Le Maître ne reçoit que ceux qui connaissent le chemin du karatéka. »', 'Frappe les {b}quatre mannequins{/b} dans l\'ordre des {b}ceintures{/b}, de la première à la dernière :', 'd\'abord {b}le flocon de neige{/b}, puis {b}le soleil{/b}, ensuite {b}la feuille de bambou{/b}… et enfin {b}le ciel sans lune{/b}.', 'Chaque bon coup allume une lanterne au-dessus des portes. Un mauvais coup… et tout est à refaire !'], '#b8322a');
+  P.update = dt => {
+    const t = G.time;
+    for (const D of dummies) { D.vel += (-D.ang * 60 - D.vel * 3.2) * dt; D.ang += D.vel * dt; D.piv.rotation.x = D.ang * 0.12; }
+    for (const L of lamps) { const k = L.on ? 2.2 + Math.sin(t * 7 + L.l.position.x) * 0.2 : 0; L.m.emissiveIntensity += (k - L.m.emissiveIntensity) * Math.min(1, dt * 6); if (L.lit !== L.on) { L.lit = L.on; L.m.color.set(L.on ? '#ffc070' : '#8f8676'); } L.l.rotation.z = Math.sin(t * 1.3 + L.l.position.x) * 0.05; }
+    if (P.anim !== undefined && P.anim < 1) { P.anim = Math.min(1, P.anim + dt * 0.7); const e = 1 - (1 - P.anim) ** 3; for (const q of leaves) q.lf.position.x = q.s * (1.5 + e * 2.9); }
+  };
+  P.open = quiet => { removeBox(room, mid); lamps.forEach(q => { q.on = true; }); dummies.forEach(q => { q.hit = true; }); if (quiet) { P.anim = 1; for (const q of leaves) q.lf.position.x = q.s * 4.4; } else { P.anim = 0; C.sfx('door', 0.6); } };
+  P.focus = () => room.toWorld(0, 25);
+  return P;
+}
+
+/** construit les énigmes (après les intérieurs) */
 export function buildPuzzles(ctx, ROOMS) {
   C = ctx; PUZZLES.length = 0;
-  for (const [id, fn] of [['arene', rockPuzzle], ['arene2', waterPuzzle], ['arene3', elecPuzzle], ['arene4', kitchenPuzzle]]) {
+  for (const [id, fn] of [['arene', rockPuzzle], ['arene2', waterPuzzle], ['arene3', elecPuzzle], ['arene4', kitchenPuzzle], ['arene5', dojoPuzzle]]) {
     const room = ROOMS[id]; if (!room) continue;
     const P = fn(room); room.puzzle = P; P.gateZ = 20; PUZZLES.push(P);
   }

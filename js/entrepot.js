@@ -258,6 +258,99 @@ function dojo(g, room) {
     room.fx.push(t => { const on = !inBattle(); sp.visible = on; const hop = Math.max(0, Math.sin(t * 3)) * 0.25; sp.position.y = s / 2 + hop; sp.scale.set(s * (1 - hop * 0.08), s * (1 + hop * 0.08), 1);
       sparks.forEach((k, i) => { k.visible = on && Math.sin(t * 13 + i * 2.1) > 0.2; k.position.set(2.8 + Math.sin(t * 9 + i) * 0.9, 0.25 + Math.abs(Math.sin(t * 7 + i * 1.3)) * 0.8, -16.2 + Math.cos(t * 8 + i) * 0.4); k.scale.setScalar(0.3 + Math.random() * 0.35); }); }); }
   room.fx.push(t => { lantM.emissiveIntensity = 1 + Math.sin(t * 1.3) * 0.12; lants.forEach((l, i) => { l.rotation.z = Math.sin(t * 0.8 + i) * 0.05; }); });
+  dojoPlus(g, room, wood, red);
+}
+
+/* rouleau de calligraphie (kakemono) : un mot écrit de haut en bas, avec le sceau rouge du Maître */
+function scrollTex(word, ink = '#1d1410') {
+  return canvasTex(160, 600, (c, W, H) => {
+    c.fillStyle = '#7a4a2a'; c.fillRect(0, 0, W, H); c.fillStyle = '#efe4c8'; c.fillRect(14, 22, W - 28, H - 44);
+    c.fillStyle = '#c9b48a'; c.fillRect(14, 22, W - 28, 30); c.fillRect(14, H - 52, W - 28, 30);
+    const L = [...word], step = Math.min(56, (H - 190) / L.length); c.fillStyle = ink; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.font = `bold ${Math.round(step * 0.95)}px "Palatino Linotype", Georgia, serif`;
+    L.forEach((ch, i) => { c.save(); c.translate(W / 2 + Math.sin(i * 2.3) * 3, 92 + i * step + step / 2); c.rotate(Math.sin(i * 1.7) * 0.06); c.fillText(ch, 0, 0); c.restore(); });
+    c.fillStyle = '#c0281c'; c.fillRect(W / 2 - 18, H - 104, 36, 36); c.fillStyle = '#f6d2c0'; c.font = 'bold 22px sans-serif'; c.fillText('K', W / 2, H - 85);
+  });
+}
+/* la cascade : de l'eau qui ruisselle (texture qui défile) */
+const fallTex = once(() => { const t = canvasTex(64, 256, (c, W, H) => { c.fillStyle = 'rgba(170,225,255,0.55)'; c.fillRect(0, 0, W, H); for (let i = 0; i < 120; i++) { const x = Math.random() * W, y = Math.random() * H, l = 20 + Math.random() * 70, a = 0.25 + Math.random() * 0.55, w = 1 + Math.random() * 2.5; c.fillStyle = `rgba(255,255,255,${a})`; c.fillRect(x, y, w, l); c.fillRect(x, y - H, w, l); } }); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; });
+const rippleTex = once(() => { const t = canvasTex(256, 256, (c, W, H) => { c.fillStyle = '#2f86b8'; c.fillRect(0, 0, W, H); c.strokeStyle = 'rgba(255,255,255,.35)'; c.lineWidth = 2; for (let i = 0; i < 40; i++) { c.beginPath(); c.ellipse(Math.random() * W, Math.random() * H, 8 + Math.random() * 20, 4 + Math.random() * 8, Math.random() * 3, 0, TAU); c.stroke(); } }); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; });
+
+/** le dojo du Maître Kinku, en plus détaillé : la cascade d'entraînement, les rouleaux, les mannequins de bois,
+ *  le grand tambour, les lanternes de pierre, les gradins habillés et les bannières du public */
+function dojoPlus(g, room, wood, red) {
+  const { w, d } = room, B = (x0, x1, z0, z1) => room.boxes.push({ x0: room.x + x0, x1: room.x + x1, z0: room.z + z0, z1: room.z + z1 });
+  const stoneM = T.M('#8d8678', { roughness: 0.95 }), stone2 = T.M('#77705f', { roughness: 0.95 }), darkW = T.M('#3e2414', { roughness: 0.7 }), straw = T.M('#c9a85a', { roughness: 1 }), gold = T.M('#c9a24a', { metalness: 0.7, roughness: 0.3 });
+  const add = (geo, m, x, y, z) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; g.add(o); return o; };
+  // ---- 1) la cascade d'entraînement de Pohmarmotte (au fond, à droite de l'estrade)
+  { const cx = 13, cz = -d / 2 + 1.6, pz = -d / 2 + 4.2;
+    for (const [x, y, z, r] of [[-3, 1.2, 0, 1.6], [3, 1.3, 0, 1.7], [-3.2, 3.8, -0.2, 1.5], [3.1, 4.1, -0.1, 1.5], [-2.8, 6.4, -0.3, 1.4], [3, 6.6, -0.2, 1.4], [-2.4, 8.9, -0.3, 1.3], [2.5, 9, -0.3, 1.3], [-1.2, 10.6, -0.4, 1.3], [1.3, 10.7, -0.4, 1.2], [0, 11.3, -0.6, 1.1], [-4.4, 0.9, 1.4, 1.1], [4.4, 0.9, 1.4, 1.1]]) {
+      const m = add(new THREE.DodecahedronGeometry(r, 1), (x * 7 + y) % 2 > 1 ? stoneM : stone2, cx + x, y, cz + z); m.scale.set(1, 0.9, 0.8); m.rotation.set(x, y, 0); }
+    add(new THREE.BoxGeometry(5, 11, 1), stone2, cx, 5.5, cz - 0.8);
+    const fm = new THREE.MeshBasicMaterial({ map: fallTex(), transparent: true, depthWrite: false, side: THREE.DoubleSide }), fm2 = fm.clone(); fm2.map = fallTex().clone(); fm2.map.needsUpdate = true; fm2.map.repeat.set(1.6, 1.3); fm2.opacity = 0.7;
+    const sheet = add(new THREE.PlaneGeometry(2.8, 10.6), fm, cx, 5.6, cz + 0.4); sheet.castShadow = false; sheet.userData.noToon = true;
+    const sheet2 = add(new THREE.PlaneGeometry(3.1, 10.6), fm2, cx, 5.6, cz + 0.55); sheet2.castShadow = false; sheet2.userData.noToon = true;
+    // le bassin et son écume
+    add(new THREE.CylinderGeometry(3.3, 3.5, 0.6, 28), stoneM, cx, 0.3, pz);
+    const rp = rippleTex(), pool = add(new THREE.CircleGeometry(2.8, 28).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: rp, emissive: '#0d4a74', emissiveIntensity: 0.4, roughness: 0.1, metalness: 0.2 }), cx, 0.62, pz); pool.castShadow = false;
+    const foam = []; for (let i = 0; i < 9; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: '#ffffff', transparent: true, depthWrite: false, opacity: 0.5 })); s.userData.noToon = true; g.add(s); foam.push({ s, ph: i / 9 }); }
+    B(cx - 5.6, cx + 5.6, -d / 2, pz + 3.4);
+    room.fx.push(t => { fm.map.offset.y = t * 1.5; fm2.map.offset.y = t * 1.05; rp.offset.set(Math.sin(t * 0.3) * 0.2, t * 0.06);
+      for (const q of foam) { const k = (t * 0.6 + q.ph) % 1; q.s.position.set(cx + Math.sin(q.ph * 40) * 1.4 * (0.4 + k), 0.8 + k * 1.6, cz + 1 + k * 1.6); q.s.scale.setScalar(0.8 + k * 1.8); q.s.material.opacity = (1 - k) * 0.45; } }); }
+  // ---- 2) rouleaux de calligraphie sur les murs de papier
+  [['VÉRITÉ', -1, 14], ['FOUDRE', 1, 14], ['RESPECT', -1, 29.5], ['HARMONIE', 1, 29.5]].forEach(([word, s, z]) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 6.2), new THREE.MeshStandardMaterial({ map: scrollTex(word), roughness: 0.85 })); m.position.set(s * (w / 2 - 0.2), 6.6, z); m.rotation.y = -s * Math.PI / 2; g.add(m);
+    T.box(g, 0.14, 0.14, 2.1, darkW, s * (w / 2 - 0.25), 9.75, z); T.box(g, 0.14, 0.14, 2.0, darkW, s * (w / 2 - 0.25), 3.5, z);
+  });
+  { const m = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 6.2), new THREE.MeshStandardMaterial({ map: scrollTex('ESPRIT'), roughness: 0.85 })); m.position.set(-20, 7, -d / 2 + 0.25); g.add(m); }
+  // ---- 3) coin d'entraînement : mannequins de bois (mook jong), râtelier de bâtons
+  for (const [x, z, ry] of [[-22.6, -27.5, Math.PI / 2], [-22.6, -21, Math.PI / 2], [22.6, -21.5, -Math.PI / 2]]) {
+    const mj = new THREE.Group(); mj.position.set(x, 0, z); mj.rotation.y = ry; g.add(mj);
+    T.box(mj, 1.4, 0.3, 1.4, darkW, 0, 0.15, 0);
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.34, 3.4, 14), wood); post.position.y = 2; post.castShadow = true; mj.add(post);
+    for (const [y, a] of [[2.9, 0.5], [2.9, -0.5], [2.2, 0]]) { const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 1.1, 8), wood); arm.rotation.x = Math.PI / 2; arm.position.set(Math.sin(a) * 0.5, y, Math.cos(a) * 0.65); arm.rotation.y = a; mj.add(arm); }
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 1.2, 8), wood); leg.position.set(0, 0.9, 0.55); leg.rotation.x = 0.9; mj.add(leg);
+    room.colliders.push({ x: room.x + x, z: room.z + z, r: 0.9 });
+  }
+  { const rk = new THREE.Group(); rk.position.set(-17.5, 0, -d / 2 + 0.6); g.add(rk);
+    T.box(rk, 5.2, 0.3, 0.6, darkW, 0, 0.6, 0.2); T.box(rk, 5.2, 0.3, 0.3, darkW, 0, 4.2, 0); for (const s of [-1, 1]) T.box(rk, 0.3, 4.6, 0.5, darkW, s * 2.5, 2.3, 0.1);
+    for (let i = 0; i < 6; i++) { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 4.4, 8), i % 2 ? wood : T.M('#a87a4a')); b.position.set(-2 + i * 0.8, 2.6, 0.35); b.rotation.z = 0.08; b.castShadow = true; rk.add(b); }
+    B(-20.4, -14.6, -d / 2, -d / 2 + 1.4); }
+  // ---- 4) le grand tambour taiko, à gauche de l'estrade
+  { const tk = new THREE.Group(); tk.position.set(-20.5, 0, -30.5); tk.rotation.y = 0.5; g.add(tk);
+    for (const s of [-1, 1]) { const l = T.box(tk, 0.25, 2.6, 0.25, darkW, s * 1.2, 1.3, 0); l.rotation.z = s * 0.25; }
+    T.box(tk, 2.8, 0.25, 0.4, darkW, 0, 0.4, 0);
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.25, 1.6, 24, 1, true).rotateX(Math.PI / 2), T.M('#7a2a18', { side: THREE.DoubleSide })); body.position.y = 2.5; body.castShadow = true; tk.add(body);
+    const bulge = new THREE.Mesh(new THREE.SphereGeometry(1.32, 24, 12), T.M('#7a2a18')); bulge.scale.set(1, 1, 0.62); bulge.position.y = 2.5; tk.add(bulge);
+    const headT = canvasTex(256, 256, (c, W, H) => { c.fillStyle = '#efe0bd'; c.beginPath(); c.arc(W / 2, H / 2, W / 2, 0, TAU); c.fill(); c.fillStyle = '#c0281c'; for (let k = 0; k < 3; k++) { const a = k * TAU / 3; c.beginPath(); c.arc(W / 2 + Math.cos(a) * 34, H / 2 + Math.sin(a) * 34, 30, 0, TAU); c.fill(); } c.strokeStyle = '#2a1a10'; c.lineWidth = 10; c.beginPath(); c.arc(W / 2, H / 2, W / 2 - 6, 0, TAU); c.stroke(); });
+    for (const s of [-1, 1]) { const hd = new THREE.Mesh(new THREE.CircleGeometry(1.18, 32), new THREE.MeshStandardMaterial({ map: headT, roughness: 0.8 })); hd.position.set(0, 2.5, s * 0.82); if (s < 0) hd.rotation.y = Math.PI; tk.add(hd); const rim = new THREE.Mesh(new THREE.TorusGeometry(1.2, 0.07, 6, 32), gold); rim.position.set(0, 2.5, s * 0.8); tk.add(rim); }
+    room.colliders.push({ x: room.x - 20.5, z: room.z - 30.5, r: 1.7 }); }
+  // ---- 5) lanternes de pierre (tōrō) à l'entrée
+  const glowM = new THREE.MeshStandardMaterial({ color: '#ffd9a0', emissive: '#ffa040', emissiveIntensity: 1.4 }); glowM.userData = {};
+  for (const s of [-1, 1]) {
+    const x = s * 9.6, z = 35.2, tl = new THREE.Group(); tl.position.set(x, 0, z); g.add(tl);
+    T.box(tl, 1.3, 0.3, 1.3, stoneM, 0, 0.15, 0); const col = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.3, 1.6, 10), stoneM); col.position.y = 1.1; tl.add(col);
+    T.box(tl, 1.1, 0.25, 1.1, stoneM, 0, 1.95, 0); const lamp = T.box(tl, 0.8, 0.75, 0.8, glowM, 0, 2.45, 0); lamp.castShadow = false; lamp.userData.noToon = true;
+    for (const c of [-1, 1]) T.box(tl, 0.12, 0.8, 0.85, stoneM, c * 0.42, 2.45, 0);
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(1.05, 0.7, 4), stoneM); roof.rotation.y = Math.PI / 4; roof.position.y = 3.15; roof.castShadow = true; tl.add(roof);
+    const top = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 8), stoneM); top.position.y = 3.6; tl.add(top);
+    room.colliders.push({ x: room.x + x, z: room.z + z, r: 0.8 });
+  }
+  // ---- 6) gradins habillés : coussins rouges, garde-corps, et grandes bannières (nobori) derrière le public
+  const cushM = T.M('#b8322a', { roughness: 0.9 });
+  for (const s of [-1, 1]) {
+    for (let z = -13.6; z < 10.5; z += 2.1) T.box(g, 1.3, 0.16, 1.2, cushM, s * 19.7, 2.88, z);
+    T.box(g, 0.14, 0.14, 26, red, s * 12.95, 1.25, -2); for (let z = -14.8; z <= 10.8; z += 3.2) T.box(g, 0.16, 1.2, 0.16, darkW, s * 12.95, 0.6, z);
+    B(s < 0 ? -13.1 : 12.8, s < 0 ? -12.8 : 13.1, -15, 11);
+    for (const z of [-12, -2, 8]) {
+      T.box(g, 0.14, 8.5, 0.14, darkW, s * 23.6, 4.25, z - 0.9); T.box(g, 0.1, 0.1, 2.0, darkW, s * 23.6, 8.3, z);
+      const nb = canvasTex(128, 512, (c, W, H) => { c.fillStyle = s < 0 ? '#c0281c' : '#1d3f7a'; c.fillRect(0, 0, W, H); c.fillStyle = '#ffd84a'; c.beginPath(); c.moveTo(74, 60); c.lineTo(38, 190); c.lineTo(66, 190); c.lineTo(48, 300); c.lineTo(94, 160); c.lineTo(66, 160); c.closePath(); c.fill(); c.fillStyle = '#fff'; c.font = 'bold 34px Fredoka, sans-serif'; c.textAlign = 'center'; c.save(); c.translate(W / 2, 400); c.fillText('OSU !', 0, 0); c.restore(); c.strokeStyle = '#fff'; c.lineWidth = 8; c.strokeRect(6, 6, W - 12, H - 12); });
+      const fl = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 6.4), new THREE.MeshStandardMaterial({ map: nb, side: THREE.DoubleSide, roughness: 0.8 })); fl.position.set(s * 23.55, 5.1, z); fl.rotation.y = Math.PI / 2; g.add(fl);
+      room.fx.push(t => { fl.rotation.z = Math.sin(t * 1.1 + z) * 0.02; });
+    }
+  }
+  // ---- 7) un cadre de bois sombre autour des tatamis
+  for (const s of [-1, 1]) { T.box(g, 0.45, 0.16, 44.9, darkW, s * 11.2, 0.08, -4); T.box(g, 22.9, 0.16, 0.45, darkW, 0, 0.08, -4 + s * 22.2); }
 }
 
 /** ajoute les pièces de la ligne Express aux définitions d'interieurs.js */

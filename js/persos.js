@@ -84,6 +84,28 @@ function emoteTexture(k) {
 
 /* ---------- Création d'un personnage ---------- */
 const live = new Set();
+/* pose « assis » fabriquée pour les modèles qui n'ont pas d'animation assise : on plie les hanches et les genoux
+   (et les bras posés sur les cuisses) par-dessus l'animation de repos. Rotations autour de l'axe gauche-droite du personnage. */
+const _fq = new THREE.Quaternion(), _fq2 = new THREE.Quaternion();
+function fakeSitPose(model, group) {
+  const B = {}; model.traverse(o => { if (o.isBone) B[o.name.replace(/[^a-z]/gi, '').toLowerCase()] = o; });
+  const out = []; group.updateMatrixWorld(true); group.getWorldQuaternion(_fq2); const gInv = _fq2.clone().invert();
+  const add = (keys, ang) => { const b = keys.map(k => B[k]).find(Boolean); if (!b) return; b.getWorldQuaternion(_fq); _fq.premultiply(gInv).invert();
+    out.push([b, new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0).applyQuaternion(_fq).normalize(), ang), b.quaternion.clone(), new THREE.Quaternion(2, 0, 0, 0)]); };
+  for (const s of ['l', 'r']) {
+    const side = s === 'l' ? 'left' : 'right';
+    add([`upperleg${s}`, `${side}upleg`], -Math.PI / 2); add([`lowerleg${s}`, `${side}leg`], Math.PI / 2 - 0.05);
+    add([`upperarm${s}`, `${side}arm`], -0.22); add([`lowerarm${s}`, `${side}forearm`], -0.85);
+  }
+  return out.length >= 4 ? out : null;
+}
+/** applique (on) ou retire la pose assise fabriquée ; un os que l'animation ne touche pas garde sa rotation d'origine (pas d'accumulation) */
+function applyFakeSit(list, on) {
+  for (const [b, q, base, last] of list) {
+    if (b.quaternion.equals(last)) b.quaternion.copy(base); else base.copy(b.quaternion);
+    if (on) { b.quaternion.multiply(q); last.copy(b.quaternion); } else last.set(2, 0, 0, 0);
+  }
+}
 /**
  * def = { model, colors: { NomMatériau: '#couleur' }, scale }
  * Renvoie un objet compatible avec l'ancien dresseur (group, hipL… factices)
@@ -128,7 +150,11 @@ export async function makeChar(def) {
     hipL: dummy(), hipR: dummy(), armL: dummy(), armR: dummy(), head: dummy(), label: null,
     base: 'idle', cur: null, onceT: 0, emoteSprite: null, emoteT: 0,
     /** animation de fond : idle / walk / run */
-    setBase(name) { if (this.base === name) return; this.base = name; if (this.onceT <= 0) this._fade(name); },
+    setBase(name) {
+      if (this.base === name) return; if (this.base === 'sit' && this.fakeSit) applyFakeSit(this.fakeSit, false); this.base = name;
+      if (name === 'sit' && !getAction('sit')) { if (this.fakeSit === undefined) this.fakeSit = fakeSitPose(model, group); if (this.onceT <= 0) this._fade('idle'); return; }
+      if (this.onceT <= 0) this._fade(name);
+    },
     _fade(name, dur = 0.25) {
       const a = getAction(name); if (!a || a === this.cur) return;
       a.reset(); a.setEffectiveWeight(1); a.play(); if (this.cur) this.cur.crossFadeTo(a, dur, false); this.cur = a;
@@ -142,14 +168,19 @@ export async function makeChar(def) {
     },
     update(dt) {
       mixer.update(dt);
+      if (this.base === 'sit' && this.fakeSit) applyFakeSit(this.fakeSit, true);
       for (const [b, k] of chibi) b.scale.setScalar(k);
       for (const it of accItems) { const b = it.on === 'head' ? bones.head : bones.chest || bones.head; if (!b) continue; b.getWorldPosition(_v); group.worldToLocal(_v); it.obj.position.copy(_v).add(it.off); }
-      if (this.onceT > 0) { this.onceT -= dt; if (this.onceT <= 0) this._fade(this.base, 0.3); }
+      if (this.onceT > 0) { this.onceT -= dt; if (this.onceT <= 0) this._fade(this.base === 'sit' && this.fakeSit ? 'idle' : this.base, 0.3); }
       if (this.emoteSprite && this.emoteSprite.visible) {
         this.emoteT -= dt; const s = this.emoteT > 0 ? Math.min(1.1, this.emoteSprite.scale.x + dt * 8) : this.emoteSprite.scale.x - dt * 6;
         this.emoteSprite.scale.setScalar(Math.max(0, s)); this.emoteSprite.position.y = this.height + 0.75 + Math.sin(performance.now() / 160) * 0.05;
         if (s <= 0) this.emoteSprite.visible = false;
       }
+    },
+    hips() {
+      if (this._hip === undefined) { this._hip = null; model.traverse(o => { if (!this._hip && o.isBone && /hips|pelvis/i.test(o.name)) this._hip = o; }); }
+      if (!this._hip) return null; group.updateMatrixWorld(true); return group.worldToLocal(this._hip.getWorldPosition(new THREE.Vector3()));
     },
     lookAt(x, z) { this.group.rotation.y = Math.atan2(x - this.group.position.x, z - this.group.position.z); },
     dispose() { live.delete(this); scene.remove(group); mixer.stopAllAction(); },

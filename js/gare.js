@@ -273,12 +273,12 @@ function makeCar(T, num, doors, wheels) {
   for (const s of [-1, 1]) {
     const z = s * 2.05;
     for (const [a, b] of segs) {
-      const w = a - b, cx = (a + b) / 2; bx(st, w, 1.45, 0.12, T.blue, cx, 1.575, z); bx(st, w, 0.14, 0.16, T.red, cx, 2.32, z);
-      if (w < 2) bx(st, w, 1.8, 0.12, T.white, cx, 3.2, z);
+      const w = a - b, cx = (a + b) / 2; bx(st, w, 1.1, 0.12, T.blue, cx, 1.4, z); bx(st, w, 0.14, 0.16, T.red, cx, 1.97, z);
+      if (w < 2) bx(st, w, 2.1, 0.12, T.white, cx, 3.05, z);
     }
     const mA = h - 2.6, mB = -h + 2.6, mw = mA - mB, nP = Math.round(mw / 1.95);
-    const gl = new THREE.Mesh(new THREE.PlaneGeometry(mw, 1.8), T.glass); gl.position.set(0, 3.2, z); st.add(gl);
-    for (let k = 0; k <= nP; k++) { bx(st, 0.3, 1.8, 0.14, T.white, mB + k * mw / nP, 3.2, z); bx(st, 0.36, 1.95, 0.05, T.curtain, mB + k * mw / nP, 3.25, s * 1.95); }
+    const gl = new THREE.Mesh(new THREE.PlaneGeometry(mw, 2.1), T.glass); gl.position.set(0, 3.05, z); st.add(gl);
+    for (let k = 0; k <= nP; k++) { bx(st, 0.3, 2.1, 0.14, T.white, mB + k * mw / nP, 3.05, z); bx(st, 0.36, 2.2, 0.05, T.curtain, mB + k * mw / nP, 3.1, s * 1.95); }
     bx(st, L, 0.9, 0.12, T.white, 0, 4.55, z); bx(st, L, 0.1, 0.16, T.gold, 0, 4.12, z);
     const lg = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 0.65), T.logo); lg.position.set(-0.6, 4.6, s * 2.12); if (s < 0) lg.rotation.y = Math.PI; st.add(lg);
   }
@@ -305,7 +305,7 @@ function makeCar(T, num, doors, wheels) {
 function makeLoco(T, wheels) {
   const v = new THREE.Group(), st = new THREE.Group(); v.add(st);
   bx(st, 13.4, 0.3, 4.0, T.dark, -0.3, 0.7, 0); bx(st, 12.4, 0.5, 3.4, T.dark, -0.4, 0.3, 0);
-  bx(st, 10.6, 1.45, 4.2, T.blue, -1.7, 1.575, 0); bx(st, 10.64, 0.14, 4.26, T.red, -1.7, 2.32, 0); bx(st, 10.6, 2.7, 4.2, T.white, -1.7, 3.65, 0); bx(st, 10.64, 0.1, 4.26, T.gold, -1.7, 4.12, 0);
+  bx(st, 10.6, 1.1, 4.2, T.blue, -1.7, 1.4, 0); bx(st, 10.64, 0.14, 4.26, T.red, -1.7, 1.97, 0); bx(st, 10.6, 3.04, 4.2, T.white, -1.7, 3.48, 0); bx(st, 10.64, 0.1, 4.26, T.gold, -1.7, 4.12, 0);
   const roof = roofHalf(10.6, T); roof.position.set(-1.7, 5.0, 0); st.add(roof);
   for (const s of [-1, 1]) {
     const gr = new THREE.Mesh(new THREE.PlaneGeometry(5, 1.3), T.grille); gr.position.set(-3.4, 3.2, s * 2.11); if (s < 0) gr.rotation.y = Math.PI; st.add(gr);
@@ -315,8 +315,8 @@ function makeLoco(T, wheels) {
   // le nez profilé (profil extrudé), jupe bleue, pare-brise incliné
   const prof = (pts, depth, m) => { const sh = new THREE.Shape(); pts.forEach(([x, y], i) => i ? sh.lineTo(x, y) : sh.moveTo(x, y)); const geo = new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: true, bevelSize: 0.05, bevelThickness: 0.05, bevelSegments: 2 }); geo.translate(0, 0, -depth / 2); const me = new THREE.Mesh(geo, m); me.castShadow = me.receiveShadow = true; st.add(me); return me; };
   prof([[3.6, 0.55], [7.0, 0.55], [7.2, 1.3], [6.7, 2.4], [5.6, 4.0], [4.4, 4.9], [3.6, 5.0]], 4.16, T.white);
-  prof([[3.6, 0.55], [7.0, 0.55], [7.2, 1.3], [7.06, 1.75], [3.6, 1.75]], 4.24, T.blue);
-  prof([[3.6, 1.75], [7.06, 1.75], [6.98, 2.0], [3.6, 2.0]], 4.25, T.red);
+  prof([[3.6, 0.55], [7.0, 0.55], [7.2, 1.3], [7.03, 1.9], [3.6, 1.9]], 4.24, T.blue);
+  prof([[3.6, 1.9], [7.03, 1.9], [6.96, 2.04], [3.6, 2.04]], 4.25, T.red);
   { const ang = Math.atan2(1.1, 1.6), ws = new THREE.Mesh(new THREE.PlaneGeometry(3.7, 1.94).rotateY(Math.PI / 2).rotateZ(ang), T.wind); ws.position.set(6.15 + Math.cos(ang) * 0.06, 3.2 + Math.sin(ang) * 0.06, 0); st.add(ws); }
   for (const s of [-1, 1]) { const hl = new THREE.Mesh(new THREE.CircleGeometry(0.26, 16).rotateY(Math.PI / 2), T.lamp); hl.position.set(7.17, 1.5, s * 1.3); st.add(hl); glow(v, 7.4, 1.5, s * 1.3, '#fff3c0', 1.6); }
   bx(st, 0.5, 0.5, 1.2, T.dark, 7.3, 0.9, 0);
@@ -333,8 +333,76 @@ function makeTrain(nCars = 3) {
   // la loco est construite de −7 à +7,2 : son centre est à −7 du nez
   lo.position.x = -7.2;
   for (let i = 0; i < nCars; i++) { const c = makeCar(T, i + 1, doors, wheels); c.position.x = x - CAR / 2; g.add(c); veh.push(c); x -= CAR + GAP; }
-  g.userData = { veh, doors, wheels, len: -x - GAP, base: veh.map(v => v.position.x) };
+  g.userData = { veh, doors, wheels, len: -x - GAP, base: veh.map(v => v.position.x), noCull: true };
   return g;
+}
+/** installe le dresseur assis dans une voiture (côté fenêtre « side ») ; renvoie la position monde de ses pieds */
+const _sm = new THREE.Matrix4(), _sq = new THREE.Quaternion(), _sv = new THREE.Vector3(), _ss = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
+const _sh = new THREE.Vector3();
+/** position (repère de la voiture) d'un personnage assis : ses hanches posées au fond du coussin du siège x */
+function seatLocal(ch, x, z, dir, out) {
+  const hl = ch.hips && ch.base === 'sit' ? ch.hips() : null;
+  if (!hl || hl.y < 0.4 || hl.y > 2.2) return out.set(x - dir * 0.73, 0.8, z);   // repli : mesures de l'animation « assis » d'origine
+  hl.multiply(ch.group.scale);
+  return out.set(x + dir * 0.1 + dir * hl.z, 1.74 - hl.y, z - dir * hl.x);
+}
+function seatPlayer(car, side, bounce = 0) {
+  const p = A.P(), tr = p.trainer, k = 2, x = CAR / 2 - 3.6 - k * 1.95, dir = -1;
+  car.updateMatrixWorld(true);
+  seatLocal(tr, x, side * 1.25, dir, _sh); _sh.y += bounce;
+  _sm.compose(_sh, _sq.setFromAxisAngle(_up, -dir * Math.PI / 2), _ss.set(1, 1, 1)).premultiply(car.matrixWorld);
+  _sm.decompose(_sv, _sq, _ss); tr.group.position.copy(_sv); tr.group.quaternion.copy(_sq); tr.group.visible = true;
+  p.tpos.copy(_sv); p.tvy = 0; p.tGround = true;
+  return _sh.set(x + dir * 0.1, 1.74, side * 1.25).applyMatrix4(car.matrixWorld);   // les hanches, dans le monde
+}
+/** remet le dresseur debout, bien droit */
+function standUp(yaw) { const tr = A.P().trainer; tr.group.rotation.set(0, yaw, 0); tr.setBase && tr.setBase('idle'); }
+function whistle() { if (!Sound.ctx || !Sound.tone) return; const t = Sound.now(); Sound.tone(1480, t, 0.32, 'sine', 0.05); Sound.tone(1980, t + 0.05, 0.55, 'sine', 0.04); Sound.tone(1480, t + 0.7, 0.9, 'sine', 0.05); Sound.tone(1980, t + 0.75, 0.85, 'sine', 0.035); }
+
+/* le départ et l'arrivée, filmés sur le quai avec le vrai train de la gare (le dresseur assis à la fenêtre) */
+const STATION_TRAIN = { mijot: () => GS.express, friche: () => GS.fTrain, lac: () => GS.lTrain };
+const STATION_SIDE = { mijot: -1, friche: 1, lac: -1 };   // côté du quai par rapport à la voie
+async function stationScene(stId, mode) {
+  const train = STATION_TRAIN[stId] && STATION_TRAIN[stId](); if (!train) return false;
+  if (!(train.userData.__cull ? train.userData.__cull.want : train.visible)) return false;   // (un train lointain est masqué par la distance : on regarde s'il doit être là)
+  const ADV = A.ADV, X = A.X(), p = A.P(), tr = p.trainer, side = STATION_SIDE[stId], u = train.userData, car = u.veh[1];
+  const x0 = train.position.x, tz = train.position.z, dep = mode === 'dep', DUR = dep ? 6.6 : 7.4, ACC = 3.2, T0 = 2.3, TA = 4.6;
+  const doors = u.doors.filter(d => d.s === side), head = new THREE.Vector3(), head0 = new THREE.Vector3();
+  const setDoors = k => doors.forEach(d => { d.k = k; for (const l of d.leaves) l.m.position.x = l.x0 + l.k * 0.76 * k; if (d.ind) d.ind.material.emissiveIntensity = 0; });
+  setDoors(dep ? 1 : 0); tr.setBase && tr.setBase('sit');
+  ADV.rideZone = dep ? STATIONS[stId].name : 'Express Lumibrise';
+  ADV.cine = { snap: true, pos: new THREE.Vector3(), look: new THREE.Vector3() };
+  let t = 0, run = false, done = null, shot = -1, closed = false, blown = false, opened = false;
+  const frame = dt => {
+    // le train : il démarre doucement (départ) ou freine jusqu'à son arrêt (arrivée)
+    const off = dep ? (t < T0 ? 0 : 0.5 * ACC * (t - T0) ** 2) : (t < TA ? -0.5 * ACC * (TA - t) ** 2 : 0);
+    const v = dep ? Math.max(0, ACC * (t - T0)) : Math.max(0, ACC * (TA - t));
+    train.position.x = x0 + off;
+    for (const w of u.wheels) w.rotation.z -= v * dt / 0.45;
+    u.veh.forEach((vh, i) => { vh.position.y = v > 0.1 ? Math.sin(t * 9 + i) * 0.025 * Math.min(1, v / 6) : 0; });
+    // les portes côté quai
+    const open = dep ? t < 0.8 : t > TA + 0.7;
+    doors.forEach(d => animDoor(d, open, dt));
+    if (dep && t > 0.8 && !closed) { closed = true; Sound.sfx && Sound.sfx('door', 0.35); }
+    if (dep && t > 1.4 && !blown) { blown = true; whistle(); }
+    if (!dep && t > TA + 0.7 && !opened) { opened = true; Sound.sfx && Sound.sfx('door', 0.35); chime(); }
+    // le dresseur, assis à la fenêtre côté quai
+    head.copy(seatPlayer(car, side)); head.y += 0.75; if (t === 0 || !head0.lengthSq()) head0.copy(head);
+    // plans : la fenêtre en gros plan, puis le train qui part (ou qui arrive) vu du quai
+    const close = dep ? t < T0 + 0.2 : t > TA - 0.2, c = ADV.cine;
+    const want = close ? 0 : 1; if (want !== shot) { shot = want; c.snap = true; }
+    if (close) { c.pos.set(head.x - 1.5, head.y + 0.25, tz + side * 4.7); c.look.set(head.x + 0.3, head.y - 0.2, tz + side * 1.1); }
+    else if (dep) { c.pos.set(x0 - 4, head0.y + 0.7, tz + side * 6.2); c.look.set(head.x, head.y - 0.3, tz); }
+    else { c.pos.set(x0 - 2, head0.y + 0.9, tz + side * 6.5); c.look.set(Math.max(head.x, x0 - 60), head.y - 0.3, tz); }
+  };
+  ADV.ride = dt => { const d = Math.min(dt, 0.05); if (run) t += d; frame(run ? d : 0); if (run && t >= DUR && done) { run = false; done(); } };
+  ADV.ride(0); X.snapCam && X.snapCam();
+  if (!dep) X.toast('🎙️ « Mesdames et messieurs, nous arrivons en gare de ' + STATIONS[stId].name + '. »', 3800);
+  await wait(150); await A.fade(false);
+  await new Promise(res => { done = res; run = true; });
+  await A.fade(true);
+  ADV.ride = null; ADV.cine = null; train.position.x = x0; u.veh.forEach(vh => { vh.position.y = 0; }); setDoors(0);
+  return true;
 }
 function resetPose(tr) { const u = tr.userData; u.veh.forEach((v, i) => { v.position.set(u.base[i], 0, 0); v.rotation.set(0, 0, 0); }); }
 /** déraillement : la loco pique du nez hors des rails, les voitures se mettent en portefeuille */
@@ -361,7 +429,7 @@ function makeDraisine() {
   const lever = new THREE.Group(); lever.position.set(0, 2.75, 0); g.add(lever); bx(lever, 2.8, 0.14, 0.14, T.red, 0, 0, 0); for (const s of [-1, 1]) bx(lever, 0.12, 0.12, 1.4, T.dark, s * 1.4, 0, 0);
   const wheels = [], wg = new THREE.CylinderGeometry(0.4, 0.4, 0.14, 14).rotateX(Math.PI / 2);
   for (const x of [-1.1, 1.1]) for (const s of [-1, 1]) { const w = new THREE.Mesh(wg, T.black); w.position.set(x, 0.4, s * 0.78); g.add(w); wheels.push(w); }
-  merge(g, st); g.userData = { lever, wheels }; return g;
+  merge(g, st); g.userData = { lever, wheels, noCull: true }; return g;
 }
 
 /* =====================================================================
@@ -880,13 +948,13 @@ function buildStage() {
   // des passagers : des Pokémon sur les sièges, et quelques voyageurs assis
   S2.pass = [];
   const seatAt = (car, k, side) => { const x = CAR / 2 - 3.6 - k * 1.95, dir = k % 2 ? 1 : -1; return { x, z: side * 1.25, dir, car }; };
-  for (const [ci, k, side, dex, sc] of [[1, 1, -1, 35, 1.1], [1, 2, 1, 54, 1.2], [2, 0, -1, 39, 1.0], [2, 3, 1, 52, 1.0], [3, 1, 1, 25, 0.9]]) {
+  for (const [ci, k, side, dex, sc] of [[1, 1, 1, 35, 1.1], [1, 2, 1, 54, 1.2], [2, 0, -1, 39, 1.0], [2, 3, 1, 52, 1.0], [3, 1, 1, 25, 0.9]]) {
     const car = S2.train.userData.veh[ci]; if (!car) continue; const q = seatAt(car, k, side);
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: monTexture(dex, false), transparent: true, alphaTest: 0.08 })); s.userData.noToon = true; s.scale.setScalar(sc); s.position.set(q.x, 1.62 + sc / 2, q.z); car.add(s); S2.pass.push({ s, y: s.position.y, ph: S2.pass.length * 1.7 });
   }
   for (const [ci, k, side, look] of [[1, 0, 1, LOOK.voyageuse], [1, 3, -1, LOOK.voyageur], [2, 1, 1, LOOK.gamin], [2, 2, -1, { model: 'dress', colors: {} }]]) {
     const car = S2.train.userData.veh[ci]; if (!car) continue; const q = seatAt(car, k, side);
-    makeChar(look).then(ch => { ch.setBase('sit'); car.add(ch.group); ch.group.position.set(q.x - q.dir * 0.73, 0.8, q.z); ch.group.rotation.y = -q.dir * Math.PI / 2; }).catch(() => {});
+    makeChar(look).then(ch => { ch.setBase('sit'); ch.update(1); car.add(ch.group); ch.group.rotation.y = -q.dir * Math.PI / 2; seatLocal(ch, q.x, q.z, q.dir, ch.group.position); }).catch(() => {});
   }
   GS.stage = S2; return S2;
 }
@@ -904,9 +972,10 @@ export async function rideTrain(from, to, opts = {}) {
     Sound.sfx && Sound.sfx('latch', 0.7);
     if (from === 'mijot' && !opts.draisine) { X.toast('🎙️ « Attention au départ : le train express en direction de Lacsérène va quitter le quai n°2. Veuillez vérifier vos billets et vos équipes Pokémon. »', 5200); chime(); await wait(1600); }
     await A.fade(true); await wait(220);
+    if (!opts.draisine) await stationScene(from, 'dep');
     const S2 = buildStage(); S2.root.visible = true; S2.root.updateMatrixWorld(true); resetPose(S2.train); S2.train.visible = !opts.draisine;
     let drai = null; if (opts.draisine) { drai = makeDraisine(); drai.position.y = 0.55; S2.root.add(drai); }
-    const tr = p.trainer; tr.setBase && tr.setBase('idle');
+    const tr = p.trainer; tr.setBase && tr.setBase(opts.draisine ? 'idle' : 'sit');
     const DUR = opts.derail ? 21000 : opts.draisine ? 12000 : 21000, V = opts.draisine ? 14 : 36, KH = 0.6, KC = 0.24, TL = trainMats().light;
     let slow = 1, hit = false;
     ADV.rideZone = opts.draisine ? 'Draisine de secours' : 'Express Lumibrise'; ADV.music = opts.derail ? 'aventure2' : 'aventure1';
@@ -942,10 +1011,10 @@ export async function rideTrain(from, to, opts = {}) {
         else S2.train.userData.veh.forEach((vh, i) => { vh.position.y = Math.sin(t * 9 + i) * 0.03 * Math.min(1, v / 10); vh.rotation.x = Math.sin(t * 2.3 + i * 0.7) * 0.012; });
         for (const q of S2.pass) q.s.position.y = q.y + (crash > 0 && crash < 0.6 ? Math.abs(Math.sin(t * 13 + q.ph)) * 0.45 : 0);
       } else S2.train.userData.veh.forEach((vh, i) => { vh.position.y = Math.sin(t * 9 + i) * 0.03 * Math.min(1, v / 10); vh.rotation.x = Math.sin(t * 2.3 + i * 0.7) * 0.012; });
-      // le dresseur, debout dans la première voiture (on le voit derrière la vitre)
+      // le dresseur : assis à la fenêtre dans la première voiture (debout sur la draisine)
       const car = S2.train.userData.veh[1];
-      if (drai) seat.set(R0.x - 0.4, R0.y + 1.75, R0.z + 0.2); else { car.updateMatrixWorld(true); seat.set(-1.5, 0.87, 0.6).applyMatrix4(car.matrixWorld); }
-      p.tpos.copy(seat); p.tvy = 0; p.tGround = true; p.tyaw = Math.PI / 2 * (drai ? 1 : -1); tr.group.position.copy(seat); tr.group.rotation.y = p.tyaw;
+      if (drai) { seat.set(R0.x - 0.4, R0.y + 1.75, R0.z + 0.2); p.tpos.copy(seat); p.tvy = 0; p.tGround = true; p.tyaw = Math.PI / 2; tr.group.position.copy(seat); tr.group.rotation.set(0, p.tyaw, 0); }
+      else seat.copy(seatPlayer(car, -1, opts.derail && crash > 0 && crash < 0.6 ? Math.abs(Math.sin(t * 13 + 0.6)) * 0.3 : 0));
       // Ponyta qui galopent à côté du train
       const pOn = !opts.draisine && k > 0.25 && k < 0.62;
       S2.pony.forEach((s, i) => { s.visible = pOn; if (!pOn) return; const gal = t * 11 + i * 2.1; s.position.set(-16 - i * 7 + Math.sin(t * 0.7 + i) * 4, s.userData.k / 2 + Math.abs(Math.sin(gal)) * 0.6, -7.5 - i * 2.4); s.scale.set(s.userData.k * (1 + Math.sin(gal) * 0.05), s.userData.k * (1 - Math.sin(gal) * 0.05), 1); });
@@ -960,11 +1029,12 @@ export async function rideTrain(from, to, opts = {}) {
       const lead = new THREE.Vector3(R0.x, R0.y, R0.z);
       if (drai) { if (k < 0.5) { eye.set(lead.x - 9, lead.y + 3.2, lead.z - 6); look.set(lead.x + 2, lead.y + 1.5, lead.z); } else { eye.set(lead.x + 12, lead.y + 2.4, lead.z + 5); look.set(lead.x, lead.y + 1.6, lead.z); } }
       else if (opts.derail && k > 0.47 && k < KH) { const cx = S2.clamp.position.x; eye.set(lead.x + cx + 7, lead.y + 1.0, lead.z - 2.8); look.set(lead.x + cx - 8, lead.y + 1.7, lead.z + 0.4); }   // au ras des rails : le piège, et le train qui arrive
-      else if (opts.derail && crash > 0 && crash < 0.2) { car.updateMatrixWorld(true); eye.set(5.2, 3.0, -0.3).applyMatrix4(car.matrixWorld); look.set(-4, 2.2, 0.5).applyMatrix4(car.matrixWorld); }   // dans la voiture : secousses, lumières qui clignotent
+      else if (opts.derail && crash > 0 && crash < 0.2) { car.updateMatrixWorld(true); eye.set(1.75, 2.8, 0.35).applyMatrix4(car.matrixWorld); look.set(-0.5, 2.15, -1.2).applyMatrix4(car.matrixWorld); }   // dans la voiture : secousses, lumières qui clignotent
       else if (opts.derail && crash > 0 && crash < 1) { const lo = S2.train.userData.veh[0].position; eye.set(lead.x + lo.x + 15, lead.y + 3.6, lead.z - 14); look.set(lead.x + lo.x - 6, lead.y + 2, lead.z + lo.z * 0.5); }
       else if (opts.derail && crash >= 1) { const lo = S2.train.userData.veh[0].position, a = -0.9 + (k - KH - KC) / (1 - KH - KC) * 1.3; eye.set(lead.x + lo.x - 4 + Math.cos(a) * 24, lead.y + 8, lead.z + lo.z + Math.sin(a) * 24); look.set(lead.x + lo.x - 6, lead.y + 1.6, lead.z + lo.z * 0.5); }   // l'épave, en tournant lentement autour
       else if (k < 0.12) { eye.set(lead.x - 66, lead.y + 2.6, lead.z - 8.5); look.set(lead.x - 10, lead.y + 2.6, lead.z); }
       else if (k < 0.34) { eye.set(lead.x - 22 + (k - 0.12) * 30, lead.y + 4.2, lead.z - 15); look.set(lead.x - 22, lead.y + 2.4, lead.z); }
+      else if (k < 0.44) { car.updateMatrixWorld(true); eye.set(1.75, 2.8, 0.35).applyMatrix4(car.matrixWorld); look.set(-0.5, 2.2, -1.2).applyMatrix4(car.matrixWorld); }   // face au dresseur, assis à la fenêtre
       else if (k < 0.55 && !(opts.derail && k > 0.47)) { car.updateMatrixWorld(true); eye.set(5.2, 3.05, -0.35).applyMatrix4(car.matrixWorld); look.set(-4, 2.3, 0.45).applyMatrix4(car.matrixWorld); }
       else if (k < 0.78) { eye.set(lead.x + 50, lead.y + 24, lead.z - 34); look.set(lead.x - 18, lead.y, lead.z); }
       else { eye.set(lead.x + 18, lead.y + 2.8, lead.z - 9); look.set(lead.x - 6, lead.y + 2.2, lead.z); }
@@ -990,12 +1060,14 @@ export async function rideTrain(from, to, opts = {}) {
     ADV.ride = null; ADV.cine = null; ADV.rideZone = null; ADV.music = null; S2.root.visible = false; if (drai) S2.root.remove(drai); resetPose(S2.train);
     if (opts.derail) { f.derail = true; gareSync(f); }
     const st = STATIONS[to], [lx, lz] = st.land();
+    if (!opts.derail && !opts.draisine) await stationScene(to, 'arr');
+    standUp(st.yaw);
     A.setRoom(p, null); p.tpos.copy(A.L(lx, lz)); p.tvy = 0; p.tGround = true; p.tyaw = st.yaw; p.camYaw = st.yaw + Math.PI; p.camPitch = 0.32; p.camDist = 11; X.snapCam && X.snapCam();
     await wait(200); await A.fade(false); A.closeDialog();
     if (opts.derail) await afterDerail();
     else { Sound.jingle && Sound.jingle('item', 0.5); X.toast(`🚉 Bienvenue à ${st.name} !`, 3000); }
     X.saveGame();
-  } finally { A.closeDialog(); ADV.lock = false; ADV.ride = null; ADV.rideZone = null; ADV.music = null; if (GS.stage) GS.stage.root.visible = false; trainMats().light.emissiveIntensity = 1.2; }
+  } finally { if (ADV.ride) standUp(p.tyaw); A.closeDialog(); ADV.lock = false; ADV.ride = null; ADV.cine = null; ADV.rideZone = null; ADV.music = null; if (GS.stage) GS.stage.root.visible = false; trainMats().light.emissiveIntensity = 1.2; }
 }
 function chime() { if (!Sound.ctx) return; Sound.melody([[659, 0, 0.32], [523, 0.34, 0.32], [784, 0.68, 0.5]], 'sine', 0.06); }
 async function afterDerail() {
@@ -1180,7 +1252,7 @@ export function gareNpcs(C) {
     { id: 'vendeur5', name: 'Sora', title: 'Vendeuse', look: C.vendeuse, room: 'boutique5', at: [5.6, -7.4, 0], talk: async n => { await A.talk(n, ['Bienvenue à la Boutique de Lacsérène ! Ici, tout est calme… sauf les clients qui sortent du dojo.']); A.X().openShop({ role: 'balls', only: 'balls', name: 'Sora', title: 'Vendeuse de Lacsérène', icon: '🛒', line: 'Une Hyper Ball pour un Pokémon hyper rare !' }); } },
     { id: 'soin5', name: 'Kaede', title: 'Pharmacienne', look: C.vendeur, room: 'boutique5', at: [10.4, -7.4, 0], talk: async n => { await A.talk(n, ['Rayon soins de Lacsérène ! Après un combat au dojo, tout le monde passe ici. Tout le monde.']); A.X().openShop({ role: 'balls', only: 'heal', name: 'Kaede', title: 'Pharmacienne · rayon soins', icon: '🧪', line: 'Un Pokémon en forme est un Pokémon qui gagne.' }); } },
     // ---------- le dojo du Maître Kinku (5e Arène) ----------
-    { id: 'guide5', name: 'Guide de l\'Arène', look: C.guide, room: 'arene5', at: [14, 30, -0.9], talk: n => A.talk(n, f().badge5 ? ['Le Badge Harmonie ! Tu as trouvé la vérité du combat. Moi, je cherche encore mes clés.'] : ['Bienvenue au dojo de Lacsérène ! Le {b}Maître Kinku{/b} y enseigne la vérité du combat.', 'Ses Pokémon sont de type {b}Combat{/b} et {b}Électrik{/b}. Le {b}Sol{/b}, le {b}Psy{/b} et le {b}Vol{/b} te seront précieux… et méfie-toi de son Pohmarmotte !']) },
+    { id: 'guide5', name: 'Guide de l\'Arène', look: C.guide, room: 'arene5', at: [14, 30, -0.9], talk: n => A.talk(n, f().badge5 ? ['Le Badge Harmonie ! Tu as trouvé la vérité du combat. Moi, je cherche encore mes clés.'] : !f().puz_arene5 ? ['Bienvenue au dojo de Lacsérène ! Pour entrer, il faut frapper les mannequins dans l\'ordre des {b}ceintures{/b}.', 'Un indice ? Au karaté, on commence avec une ceinture toute claire… et on finit avec la plus foncée de toutes. Osu !'] : ['Bienvenue au dojo de Lacsérène ! Le {b}Maître Kinku{/b} y enseigne la vérité du combat.', 'Ses Pokémon sont de type {b}Combat{/b} et {b}Électrik{/b}. Le {b}Sol{/b}, le {b}Psy{/b} et le {b}Vol{/b} te seront précieux… et méfie-toi de son Pohmarmotte !']) },
     { id: 'kenji5', name: 'Kenji', title: 'Disciple', look: LOOK.disciple, room: 'arene5', at: [-6, 14, 0.9], trainer: { team: [L5(67, 36), L5(125, 36)], prize: 1440, intro: ['Osu ! Un disciple doit toujours accueillir les visiteurs… par un combat !'], lose: ['Osu… J\'ai encore beaucoup à apprendre.'], win: 'Osu ! La discipline paie !', after: 'Le Maître dit qu\'il faut écouter le bruit de l\'eau pour trouver son rythme. J\'écoute. J\'entends surtout mon ventre.' } },
     { id: 'aiko', name: 'Aiko', title: 'Disciple', look: LOOK.disciple, room: 'arene5', at: [7, 2, -0.9], trainer: { team: [L5(308, 37), L5(107, 36)], prize: 1480, intro: ['Mon esprit est calme comme le lac. Mes poings, eux, sont un peu moins calmes.'], lose: ['Mon lac intérieur a débordé…'], win: 'La sérénité l\'emporte !', after: 'Le Pohmarmotte du Maître s\'entraîne sous la cascade tous les matins. Il est plus rapide qu\'un éclair.' } },
     { id: 'taro', name: 'Taro', title: 'Disciple', look: LOOK.disciple, room: 'arene5', at: [-7, -6, 0.9], trainer: { team: [L5(107, 37), L5(405, 37)], prize: 1480, intro: ['Dernier disciple avant le Maître ! Si tu passes, tu mérites de le rencontrer. Hajime !'], lose: ['Tu es prêt. Va, le Maître t\'attend.'], win: 'Reviens quand tu seras plus fort !', after: 'Combat ET Électrik… Kinku est un maître complet. Ne baisse pas ta garde.' } },
