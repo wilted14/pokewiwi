@@ -328,6 +328,39 @@ const gymExtra = (T = ROCK) => (g, room) => {
       room.fx.push(t => { const on = Math.sin(t * 5 + k * 1.7 + side) > 0.7; line.visible = on; if (!on) return; const p = geo.attributes.position; for (let i = 0; i < 10; i++) { const v = new THREE.Vector3().lerpVectors(a.position, b.position, i / 9); if (i && i < 9) v.add(new THREE.Vector3((Math.random() - 0.5) * 0.8, (Math.random() - 0.5) * 1.2, (Math.random() - 0.5) * 0.8)); p.setXYZ(i, v.x, v.y, v.z); } p.needsUpdate = true; });
     }
   }
+  if (T.deco === 'ice') {
+    // patinoire devant le terrain : on glisse ! des blocs de glace obligent à zigzaguer jusqu'au Champion
+    const iceTex = canvasTex(256, 256, (c, W, H) => { const gr = c.createLinearGradient(0, 0, W, H); gr.addColorStop(0, '#d9f3ff'); gr.addColorStop(1, '#a9dcf2'); c.fillStyle = gr; c.fillRect(0, 0, W, H); c.strokeStyle = 'rgba(255,255,255,.75)'; c.lineWidth = 1.5; for (let i = 0; i < 40; i++) { let x = Math.random() * W, y = Math.random() * H; c.beginPath(); c.moveTo(x, y); for (let q = 0; q < 4; q++) { x += (Math.random() - 0.5) * 60; y += (Math.random() - 0.5) * 60; c.lineTo(x, y); } c.stroke(); } c.fillStyle = 'rgba(255,255,255,.35)'; for (let i = 0; i < 12; i++) { c.save(); c.translate(Math.random() * W, Math.random() * H); c.rotate(-0.7); c.fillRect(-30, -2, 60, 4); c.restore(); } });
+    iceTex.wrapS = iceTex.wrapT = THREE.RepeatWrapping; iceTex.repeat.set(3, 3);
+    const rink = new THREE.Mesh(new THREE.PlaneGeometry(26, 26).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: iceTex, roughness: 0.08, metalness: 0.25, transparent: true, opacity: 0.92 })); rink.position.set(0, 0.08, 14); rink.receiveShadow = true; g.add(rink);
+    const ICE_SF = { ice: true }; room.surface = (x, z) => { const lx = x - room.x, lz = z - room.z; return Math.abs(lx) < 13 && lz > 1 && lz < 27 ? ICE_SF : null; };
+    const blockM = new THREE.MeshStandardMaterial({ color: '#79c4ec', roughness: 0.12, metalness: 0.1, transparent: true, opacity: 0.88, emissive: '#1d6a9a', emissiveIntensity: 0.35 });
+    for (const [x, z, s] of [[-7, 23, 2.6], [-2.5, 23, 2.6], [6, 19, 2.6], [10.2, 19, 2.6], [-9.5, 13, 2.6], [-1, 13.5, 2.6], [3.5, 13.5, 2.6], [8, 7, 2.6], [-5, 6.5, 2.6], [-9.5, 6.5, 2.6]]) {
+      const b = box(g, s, 2.2 + Math.random() * 0.8, s, blockM, x, 1.2, z); b.rotation.y = (Math.random() - 0.5) * 0.25;
+      room.boxes.push({ x0: room.x + x - s / 2, x1: room.x + x + s / 2, z0: room.z + z - s / 2, z1: room.z + z + s / 2 });
+    }
+    // colonnes de glace, statues de dragons stylisées près de l'estrade, givre au bas des murs
+    const pillarM = new THREE.MeshStandardMaterial({ color: '#dff6ff', roughness: 0.1, transparent: true, opacity: 0.8, emissive: '#3aa0d8', emissiveIntensity: 0.35 });
+    for (const sx of [-1, 1]) for (const z of [-12, 4, 20]) { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.3, 12, 6), pillarM); c.position.set(sx * 13.2, 6, z); g.add(c); room.colliders.push({ x: room.x + sx * 13.2, z: room.z + z, r: 1.3 }); }
+    const drM = new THREE.MeshStandardMaterial({ color: '#7fa6c8', roughness: 0.35, metalness: 0.4 }), eyeM = new THREE.MeshStandardMaterial({ color: '#6ad0ff', emissive: '#6ad0ff', emissiveIntensity: 2 });
+    for (const sx of [-1, 1]) { const s = new THREE.Group(); s.position.set(sx * 10.5, 1.4, -d / 2 + 6); s.rotation.y = -sx * 0.5; g.add(s);
+      box(s, 3, 1.4, 3, M('#5f7f96'), 0, -0.7, 0);
+      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.9, 5, 8), drM); neck.position.set(0, 2.4, 0); neck.rotation.x = 0.25; s.add(neck);
+      const head = new THREE.Mesh(new THREE.ConeGeometry(0.75, 2.6, 6).rotateX(Math.PI / 2), drM); head.position.set(0, 5.1, 1.1); s.add(head);
+      for (const e of [-1, 1]) { const eye = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), eyeM); eye.position.set(e * 0.42, 5.35, 0.9); s.add(eye); const horn = new THREE.Mesh(new THREE.ConeGeometry(0.16, 1.4, 5), drM); horn.position.set(e * 0.4, 5.9, 0.2); horn.rotation.x = -0.7; s.add(horn); }
+      for (const e of [-1, 1]) { const wing = new THREE.Mesh(new THREE.ConeGeometry(1.6, 3.6, 3), drM); wing.position.set(e * 1.4, 3.2, -0.4); wing.rotation.set(0, 0, e * 1.1); wing.scale.z = 0.2; s.add(wing); }
+      room.boxes.push({ x0: room.x + sx * 10.5 - 1.6, x1: room.x + sx * 10.5 + 1.6, z0: room.z - d / 2 + 4.4, z1: room.z - d / 2 + 7.6 }); }
+    const frost = new THREE.MeshStandardMaterial({ color: '#f4fbff', roughness: 0.9 });
+    for (const sx of [-1, 1]) { const m = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.7, d - 4), frost); m.position.set(sx * (w / 2 - 0.7), 0.35, 0); g.add(m); }
+    // des stalactites au plafond, de la neige qui tombe doucement dans l'arène
+    const icicleM = new THREE.MeshStandardMaterial({ color: '#e8f8ff', roughness: 0.1, transparent: true, opacity: 0.85 });
+    for (let i = 0; i < 60; i++) { const ic = new THREE.Mesh(new THREE.ConeGeometry(0.25 + Math.random() * 0.3, 1 + Math.random() * 2.4, 5), icicleM); ic.rotation.x = Math.PI; ic.position.set((Math.random() - 0.5) * (w - 4), 13 - Math.random() * 0.5, (Math.random() - 0.5) * (d - 6)); g.add(ic); }
+    const n = 700, pos = new Float32Array(n * 3); for (let i = 0; i < n; i++) { pos[i * 3] = (Math.random() - 0.5) * w; pos[i * 3 + 1] = Math.random() * 13; pos[i * 3 + 2] = (Math.random() - 0.5) * d; }
+    const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const flakes = new THREE.Points(pg, new THREE.PointsMaterial({ color: '#ffffff', size: 0.16, transparent: true, opacity: 0.85, depthWrite: false })); flakes.userData.noToon = true; flakes.frustumCulled = false; g.add(flakes);
+    room.fx.push((t) => { const a = pg.attributes.position; for (let i = 0; i < n; i++) { let y = a.getY(i) - 0.03; if (y < 0) y = 13; a.setY(i, y); a.setX(i, a.getX(i) + Math.sin(t + i) * 0.006); } a.needsUpdate = true; });
+    room.lampColor = '#d8f0ff';
+  }
 };
 DEFS.arene = { name: 'Arène de Galetville', w: 52, d: 76, floor: ['pierre'], wall: '#7d7264', low: '#5a5046', wallH: 14, windows: 0, door: 8, music: 'tropical', extra: gymExtra(ROCK) };
 DEFS.centre2 = { ...DEFS.centre, name: 'Centre Pokémon de Port-Brume' };
@@ -357,14 +390,20 @@ DEFS.arene3.art = { banners: ['pika', 'jirashi', 'rayquaza', 'dialga', 'arceus',
 
 // la ligne Express : entrepôt de la Team Flichte (3 niveaux), dojo du Maître Kinku, Centre et Boutique de Lacsérène
 addExpressRooms(DEFS, { box, M, floorTex, sign, plant, counter, gymExtra });
+// le Grand Nord : l'Arène de Drake (Dragon / Glace), le Centre et la Boutique de Cimegivre
+const ICE = { field: '#dff1fa', fire: ['#e8fbff', '#6ad0ff'], crystal: ['#c8f4ff', '#4ab8ff'], banner: ['DRAKE', 'Champion · Dragon / Glace'], bg: ['#1d3f6a', '#0b1a33'], fg: '#bfe9ff', emblem: ['#e8fbff', '#6ad0ff'], stone: '#8fa9bd', stand: ['#5f7f96', '#6f8fa6'], deco: 'ice' };
+DEFS.arene6 = { name: 'Arène de Cimegivre', w: 52, d: 76, floor: ['carreaux', '#cfe6f2', '#b3d2e6'], wall: '#9fc4dc', low: '#4a6f8a', wallH: 14, windows: 0, door: 8, music: 'sanctuaire', extra: gymExtra(ICE), ox: 7400 };
+DEFS.centre6 = { ...DEFS.centre, name: 'Centre Pokémon de Cimegivre', ox: 7560 };
+DEFS.boutique6 = { ...DEFS.boutique, name: 'Boutique de Cimegivre', ox: 7700 };
+DEFS.arene6.art = { banners: ['draco', 'lochlass', 'carchacrok', 'rayquaza'] };
 
 /* =====================================================================
    CONSTRUCTION & PASSAGE INTÉRIEUR / EXTÉRIEUR
    ===================================================================== */
 export async function buildInteriors() {
   // boîte noire autour des pièces : on ne voit pas le reste du monde depuis l'intérieur
-  const voidBox = new THREE.Mesh(new THREE.BoxGeometry(4800, 500, 500), new THREE.MeshBasicMaterial({ color: '#100c0a', side: THREE.BackSide, fog: false }));
-  voidBox.position.set(BASE.x + 1900, BASE.y + 150, BASE.z); voidBox.userData.noToon = true; voidBox.visible = false; scene.add(voidBox); ROOMS._void = voidBox;
+  const voidBox = new THREE.Mesh(new THREE.BoxGeometry(5600, 500, 500), new THREE.MeshBasicMaterial({ color: '#100c0a', side: THREE.BackSide, fog: false }));
+  voidBox.position.set(BASE.x + 2300, BASE.y + 150, BASE.z); voidBox.userData.noToon = true; voidBox.visible = false; scene.add(voidBox); ROOMS._void = voidBox;
   let i = 0; for (const [id, def] of Object.entries(DEFS)) await buildRoom(id, i++, def);
   // éclairage doux d'intérieur (déplacé dans la pièce où l'on se trouve)
   const lamp = new THREE.PointLight('#ffe2b8', 0, 70, 1.4); scene.add(lamp); ROOMS._lamp = lamp;

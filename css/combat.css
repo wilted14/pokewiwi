@@ -288,6 +288,8 @@ body.in-battle #toast{top:14px}
 .b-dock .b-body{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;max-height:none;overflow:visible}
 .b-dock .b-body.t-capture,.b-dock .b-body.t-bag,.b-dock .b-body.t-mons{grid-template-columns:repeat(3,1fr);max-height:178px;overflow:auto;padding-right:4px}
 .b-dock .b-body.t-choice{grid-template-columns:1fr}
+.b-dock .b-body.t-shift{grid-template-columns:1fr}
+.b-dock .b-body.t-shift.pick{grid-template-columns:repeat(3,1fr);max-height:178px;overflow:auto;padding-right:4px}
 .b-dock .b-tip{order:2;background:none;border:none;backdrop-filter:none;padding:0 4px;font-size:13px}
 /* cartes d'attaque : grandes et lisibles */
 .b-dock .b-move{grid-template-columns:34px 1fr;grid-template-rows:auto auto;padding:10px 12px;min-height:74px;border-radius:14px;border-left-width:5px}

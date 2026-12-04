@@ -1328,6 +1328,10 @@ function footPhysics(p, dt) {
   const len = Math.hypot(mx, mz), moving = len > 0.01 && !enc;
   let spd = (keys.ShiftLeft || keys.ShiftRight) ? 15 : 8.5;
   if (islandHeight(isl, p.tpos.x, p.tpos.z) < 0.1) spd *= 0.6;
+  // sol spécial (Grand Nord, Arène de Drake) : glace qui glisse, neige profonde qui ralentit, rafales qui poussent
+  const sf = isl.surface && !ADV.lock ? isl.surface(p.tpos.x, p.tpos.z) : null;
+  if (sf && sf.deep) spd *= sf.deep;
+  if (!p.iceV) p.iceV = { x: 0, z: 0 };
   // obstacles (arbres, rochers, maisons, meubles) : on sort le dresseur du côté d'où il vient ;
   // jamais vers un endroit interdit (mer, falaise, passage gardé)
   const solve = () => {
@@ -1348,16 +1352,21 @@ function footPhysics(p, dt) {
     }
   };
   const px0 = p.tpos.x, pz0 = p.tpos.z, stuck0 = isl.walkable && !isl.walkable(px0, pz0);
-  if (moving) {
-    mx /= len; mz /= len;
+  let vx = 0, vz = 0; if (moving) { vx = mx / len * spd; vz = mz / len * spd; }
+  if (sf && sf.ice && !enc) { const k = 1 - Math.exp(-dt * (moving ? 1.5 : 0.45)); p.iceV.x += (vx - p.iceV.x) * k; p.iceV.z += (vz - p.iceV.z) * k; vx = p.iceV.x; vz = p.iceV.z; }
+  else { p.iceV.x = vx; p.iceV.z = vz; }
+  if (sf && sf.wind && !enc) { vx += sf.wind[0]; vz += sf.wind[1]; }
+  const vl = Math.hypot(vx, vz);
+  if (vl > 0.05 && !enc) {
+    if (moving) { mx /= len; mz /= len; }
     const stuck = stuck0;   // déjà coincé : on laisse sortir
     // hors du domaine (poussé par quelqu'un, mauvais point d'arrivée…) : on ne peut que revenir vers l'intérieur, jamais s'éloigner
     const back = (nx, nz) => { if (isl.walkable(nx, nz)) return true; const s = ADV.safe; if (!s || ADV.safeIsl !== isl) return false; return Math.hypot(nx - s.x, nz - s.z) < Math.hypot(p.tpos.x - s.x, p.tpos.z - s.z); };
     const tryMove = (dx, dz) => { const nx = p.tpos.x + dx, nz = p.tpos.z + dz; if (stuck) { if (!back(nx, nz)) return false; } else { if (islandHeight(isl, nx, nz) < -2.3) return false; if (isl.blocked && isl.blocked(nx, nz)) return false; if (isl.walkable && !isl.walkable(nx, nz)) return false; } p.tpos.x = nx; p.tpos.z = nz; return true; };
     // petits pas (≤ 0,3) : même quand le jeu rame, on ne traverse plus les murs fins ni les meubles
-    const steps = Math.max(1, Math.ceil(spd * dt / 0.3)), dx = mx * spd * dt / steps, dz = mz * spd * dt / steps;
-    for (let s = 0; s < steps; s++) { if (!tryMove(dx, dz)) { if (!tryMove(dx, 0)) tryMove(0, dz); } solve(); }
-    p.tyaw = lerpAngle(p.tyaw, Math.atan2(mx, mz), 1 - Math.exp(-dt * 12));
+    const steps = Math.max(1, Math.ceil(vl * dt / 0.3)), dx = vx * dt / steps, dz = vz * dt / steps;
+    for (let s = 0; s < steps; s++) { if (!tryMove(dx, dz)) { if (!tryMove(dx, 0)) { p.iceV.x *= 0.2; tryMove(0, dz); } else p.iceV.z *= 0.2; } solve(); }
+    if (moving) p.tyaw = lerpAngle(p.tyaw, Math.atan2(mx, mz), 1 - Math.exp(-dt * 12));
   } else solve();
   const ground = islandHeight(isl, p.tpos.x, p.tpos.z);
   if (p.tGround && keys.Space && !enc) { p.tvy = 11; p.tGround = false; Sound.jump(); squash(tr.group, 1.14, 0.26); }
@@ -1613,11 +1622,12 @@ function updateCamera(dt) {
 /** Musique selon l'endroit : menu, port, mer, île (tropicale ou non), nuit, combat */
 let musicTimer = 0, lastEncMusic = false;
 /** ambiance sonore du lieu (oiseaux, vent, vagues, foule, usine…) ; rien en combat, dans les menus et dans la plupart des intérieurs */
-const AMB_ZONE = { 'Bourg-Pépère': 'bourg', 'Route 1': 'route1', 'Galetville': 'galetville', 'Route 2': 'route2', 'Port-Brume': 'port', 'Route 3': 'route3', 'Mont-Éclair': 'monteclair', 'Route 4': 'route4', 'Castelmijot': 'castelmijot', 'Gare de Castelmijot': 'gare', 'Friche de Rouillac': 'friche', 'Lacsérène': 'lac', 'Prairie de Lacsérène': 'prairie', 'Sanctuaire de Lacsérène': 'sanctuaire' };
+const AMB_ZONE = { 'Aérodrome de Lacsérène': 'aeroport', 'Aérodrome du Grand Nord': 'blizzard', 'Route 6': 'blizzard', 'Cimegivre': 'cimegivre', 'Bourg-Pépère': 'bourg', 'Route 1': 'route1', 'Galetville': 'galetville', 'Route 2': 'route2', 'Port-Brume': 'port', 'Route 3': 'route3', 'Mont-Éclair': 'monteclair', 'Route 4': 'route4', 'Castelmijot': 'castelmijot', 'Gare de Castelmijot': 'gare', 'Friche de Rouillac': 'friche', 'Lacsérène': 'lac', 'Prairie de Lacsérène': 'prairie', 'Sanctuaire de Lacsérène': 'sanctuaire' };
 function ambKey(p) {
   if (state !== 'play' || !p || enc) return null;
   if (p.mode === 'boat') return 'mer';
   if (p.island && p.island.interior) return p.island.cave ? 'grotte' : p.island.music === 'entrepot' ? 'entrepot' : null;
+  if (ADV.active && ADV.amb) return ADV.amb;   // vol : bruit de cabine
   if (ADV.active && ADV.ride) return null;   // voyage en train : la scène a ses propres sons
   if (ADV.active && p.island === REGION) return AMB_ZONE[ADV.zone] || null;
   return isArchi(p.island) ? (p.island.port ? 'port' : 'ile') : null;
@@ -1629,7 +1639,7 @@ function musicKey(p) {
   if (ADV.active && p.mode === 'boat') return G.night > 0.6 ? 'piano' : 'mer';
   if (ADV.active && isArchi(p.island)) return p.island.port ? 'port' : p.island.biome === 'tropical' ? 'tropical' : G.night > 0.6 ? 'nuit' : 'ile';
   if (ADV.active && ADV.music) return ADV.music;   // voyage en train
-  if (ADV.active) { if (p.island && p.island.interior) return p.island.music || 'menu'; const z = ADV.zone; if (G.night > 0.6 && z === 'Route 1') return 'nuit'; const N = G.night > 0.6; return { 'Bourg-Pépère': 'bourg', 'Route 1': 'aventure1', 'Galetville': 'galetville', 'Arène de Galetville': 'tropical', 'Route 2': (N ? 'nuit' : 'aventure2'), 'Port-Brume': 'port', 'Route 3': (N ? 'nuit' : 'route3'), 'Mont-Éclair': 'montagne', 'Route 4': (N ? 'nuit' : 'route4'), 'Castelmijot': 'castelmijot', 'Gare de Castelmijot': 'gare', 'Friche de Rouillac': 'friche', 'Lacsérène': 'piano', 'Prairie de Lacsérène': (N ? 'nuit' : 'prairie'), 'Sanctuaire de Lacsérène': 'sanctuaire' }[z] || 'ile'; }
+  if (ADV.active) { if (p.island && p.island.interior) return p.island.music || 'menu'; const z = ADV.zone; if (G.night > 0.6 && z === 'Route 1') return 'nuit'; const N = G.night > 0.6; return { 'Aérodrome de Lacsérène': 'gare', 'Aérodrome du Grand Nord': 'montagne', 'Route 6': (N ? 'nuit' : 'montagne'), 'Cimegivre': 'piano', 'Bourg-Pépère': 'bourg', 'Route 1': 'aventure1', 'Galetville': 'galetville', 'Arène de Galetville': 'tropical', 'Route 2': (N ? 'nuit' : 'aventure2'), 'Port-Brume': 'port', 'Route 3': (N ? 'nuit' : 'route3'), 'Mont-Éclair': 'montagne', 'Route 4': (N ? 'nuit' : 'route4'), 'Castelmijot': 'castelmijot', 'Gare de Castelmijot': 'gare', 'Friche de Rouillac': 'friche', 'Lacsérène': 'piano', 'Prairie de Lacsérène': (N ? 'nuit' : 'prairie'), 'Sanctuaire de Lacsérène': 'sanctuaire' }[z] || 'ile'; }
   const nearPort = p.mode === 'foot' ? p.island === PORT : Math.hypot(p.pos.x - PORT.x, p.pos.z - PORT.z) < 280;
   if (nearPort) return 'port';
   if (G.night > 0.6) return p.mode === 'boat' ? 'piano' : 'nuit';

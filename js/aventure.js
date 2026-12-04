@@ -31,6 +31,7 @@ import { pokeHouse, pokeGym, mergeByMat, doorPixTex, stoneTex, pixMat, tiledBox,
 import { chooseStarter } from './starter.js';
 import { levelCap } from './regles.js';
 import { initGare, gareWD, garePlateau, gareDip, gareBlocked, gareTint, gareClear, fenceSkip, gareZone, garePatches, buildGare, gareSync, gareUpdate, gareNpcs, gareWalkers, gareObjective } from './gare.js';
+import { NORD_Z, initNeige, neigeWD, neigeH, aeroFlat, neigeBlocked, neigeSurface, neigeGround, neigeZone, neigeFenceSkip, neigePatches, buildNeige, neigeSync, neigeUpdate, neigeNpcs, neigeWalkers, neigeObjective } from './neige.js';
 
 let X = null;
 const $ = id => document.getElementById(id);
@@ -74,9 +75,11 @@ function wdist(lx, lz) {
   if (lz < 170 && lz > -110) d = Math.min(d, lineD(lx, lz, PATH) - 26);
   if (lx < -280) d = Math.min(d, rectD(lx, lz, RECTS.teleA), plateauD(lx, lz));   // gare du téléphérique, Route 4, Castelmijot
   d = Math.min(d, gareWD(lx, lz));   // la ligne Express : Friche de Rouillac, Lacsérène, sa prairie, son sanctuaire
+  d = Math.min(d, neigeWD(lx, lz));   // l'aérodrome de Lacsérène et tout le Grand Nord (Route 6, Cimegivre)
   return d;
 }
 function heightLocal(lx, lz) {
+  if (lz > NORD_Z) return neigeH(lx, lz);   // le Grand Nord a son propre relief
   const d = wdist(lx, lz);
   let h = 4 + fbm(lx * 0.03, lz * 0.03, 3) * (d > 0 ? 0.8 : 0.25);
   if (d > 0) h += smooth(0, 38, d) * (9 + 14 * (0.5 + 0.5 * fbm(lx * 0.015 + 3, lz * 0.015, 3))) + Math.max(0, d - 45) * 0.22;
@@ -84,6 +87,7 @@ function heightLocal(lx, lz) {
   // rivière de la Route 2 (on la traverse par le pont)
   const rv = Math.abs(lz - RIVER_Z); if (rv < 8 && lz < -380 && !onBridge(lx, lz)) h -= smooth(8, 3.5, rv) * 3.4;
   h -= gareDip(lx, lz);   // ruisseau et bassins de Lacsérène
+  h = aeroFlat(lx, lz, h);   // l'aérodrome est tout plat
   const e = Math.hypot(lx / (lx < 0 ? 560 : 360), (lz + 230) / 720);
   if (e > 0.86) h = lerp(h, -14, smooth(0.86, 1.0, e));
   if (rectD(lx, lz, RECTS.ponton) <= 0) h = 1.45;   // ponton de Port-Brume
@@ -104,6 +108,7 @@ const REGION = {
     const lx = x - RX, lz = z - RZ;
     if (wdist(lx, lz) > 1.5 || inSea(lx, lz)) return true;
     if (gareBlocked(lx, lz)) return true;   // voies, quais, ruisseau, sbire devant l'entrepôt
+    if (neigeBlocked(lx, lz)) return true;   // pistes, ravin, blocs de glace
     const f = X && X.cur() && X.cur().adv && X.cur().adv.flags;
     if (f && !f.starter && lz < 166 && lz > 120) { ADV.bump = 'margot'; return true; }
     if (Math.abs(lz - RIVER_Z) < 4.6 && lz < -380 && !onBridge(lx, lz)) return true;   // on ne nage pas (encore)
@@ -117,6 +122,7 @@ const REGION = {
     return false;
   },
 };
+REGION.surface = (x, z) => neigeSurface(x - RX, z - RZ);   // glace, neige profonde, rafales
 export { REGION };
 const L = (lx, lz) => new THREE.Vector3(RX + lx, REGION.heightFn(RX + lx, RZ + lz), RZ + lz);   // hauteur de marche (tient compte du pont)
 
@@ -339,6 +345,9 @@ function tallGrass(group, R) {
   };
   mat.customProgramCacheKey = () => 'tallgrass';
   mat.userData.foliage = true;
+  // hautes herbes enneigées du Grand Nord : mêmes brins, givrés
+  const snowMat = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.9, color: '#e4f0f4', emissive: '#7f97a6', emissiveIntensity: 0.55 });
+  snowMat.defines = mat.defines; snowMat.onBeforeCompile = mat.onBeforeCompile; snowMat.customProgramCacheKey = () => 'tallgrass-snow'; snowMat.userData.foliage = true;
   for (const pt of REGION.patches) {
     const lists = geos.map(() => []);
     const n = Math.round(pt.r * pt.r * 2.6);
@@ -350,7 +359,7 @@ function tallGrass(group, R) {
     }
     geos.forEach((g, k) => {
       if (!lists[k].length) return;
-      const im = new THREE.InstancedMesh(g, mat, lists[k].length); lists[k].forEach((m, i) => im.setMatrixAt(i, m));
+      const im = new THREE.InstancedMesh(g, pt.snow ? snowMat : mat, lists[k].length); lists[k].forEach((m, i) => im.setMatrixAt(i, m));
       im.castShadow = false; im.receiveShadow = true; im.userData.kind = 'grass'; im.computeBoundingSphere(); group.add(im);
       VILLAGE.swaps.push(s => { im.geometry = s !== 'ancien' ? neoGeos[k] : g; });   // nouveau style : brins aux tons plus doux
     });
@@ -369,6 +378,7 @@ export function groundKind(x, z, isl) {
   if (rectD(lx, lz, [-372, -248, -462, -328]) <= 0 || rectD(lx, lz, [-6, 130, -840, -660]) <= 0 || rectD(lx, lz, [-36, 36, 176, 206]) < 1 || rectD(lx, lz, [-6, 6, 160, 262]) < 0.5 || rectD(lx, lz, [-60, 64, -200, -128]) <= 0) return 'pave';
   const dp = lz < 172 && lz > -112 ? lineD(lx, lz, PATH) : 1e9;
   if (dp < 2.9 || lineD(lx, lz, EXIT) < 3.4 || lineD(lx, lz, ROUTE2) < 3.8 || lineD(lx, lz, ROUTE3) < 3.6) return 'terre';
+  if (lz > NORD_Z) return inPatch(lx, lz) ? 'hautes' : neigeGround(lx, lz);
   if (inPatch(lx, lz)) return 'hautes';
   if (wdist(lx, lz) > 30) return 'pierre';
   return 'herbe';
@@ -1857,10 +1867,13 @@ function walkW(npc, x, z, speed = 6) {
 const groundOf = (npc, x, z) => npc.room && ROOMS[npc.room] ? ROOMS[npc.room].y + (npc.yOff || 0) : REGION.heightFn(x, z);
 function giveItem(id, n = 1) { const p = P(); p.items[id] = (p.items[id] || 0) + n; Sound.item && Sound.item(); }
 function heal(where) { const p = P(); healAll(p); p.adv.heal = where; Sound.heal(); X.updateHUD(true); }
-const HEALS = { centre: ['centre', 'au Centre Pokémon de Galetville'], centre2: ['centre2', 'au Centre Pokémon de Port-Brume'], centre3: ['centre3', 'au Centre Pokémon du Mont-Éclair'], centre4: ['centre4', 'au Centre Pokémon de Castelmijot'], centre5: ['centre5', 'au Centre Pokémon de Lacsérène'], maison: ['maison_joueur', 'chez toi, à Bourg-Pépère'] };
+const HEALS = { centre: ['centre', 'au Centre Pokémon de Galetville'], centre2: ['centre2', 'au Centre Pokémon de Port-Brume'], centre3: ['centre3', 'au Centre Pokémon du Mont-Éclair'], centre4: ['centre4', 'au Centre Pokémon de Castelmijot'], centre5: ['centre5', 'au Centre Pokémon de Lacsérène'], centre6: ['centre6', 'au Centre Pokémon de Cimegivre'], maison: ['maison_joueur', 'chez toi, à Bourg-Pépère'] };
 /* la ligne Express (gare.js) : on lui prête les outils d'aventure.js, puis on ajoute ses personnages */
 initGare({ RX, RZ, REGION, ADV, L, heightLocal, addFloor, solid, addDoor, pokeCenter, shop, styledHouse, kprop, signpost, mon, talk, chat, say, ask, closeDialog, fade, setRoom, P, F, face, walkW, talkJoelle, talkCapa, X: () => X });
 NPC_DEFS.push(...gareNpcs(C)); WALKERS.push(...gareWalkers());
+/* le Grand Nord (neige.js) */
+initNeige({ RX, RZ, REGION, ADV, L, heightLocal, addFloor, solid, addDoor, pokeCenter, shop, kprop, signpost, mon, talk, chat, say, ask, closeDialog, fade, setRoom, P, F, face, walkW, talkJoelle, talkCapa, X: () => X, C });
+NPC_DEFS.push(...neigeNpcs(C)); WALKERS.push(...neigeWalkers());
 const healOf = () => HEALS[P().adv.heal] || HEALS.maison;
 export function healSpot() { const id = healOf()[0]; return id === 'maison_joueur' ? ROOMS.maison_joueur.toWorld(-1, 3) : ROOMS[id].toWorld(0, 1); }
 /** Réveil après K.O. : dans le Centre Pokémon, ou à la maison */
@@ -2037,7 +2050,7 @@ function syncWorld() {
   const f = F() || {};
   if (!f.pflichtA && P() && P().adv && P().adv.defeated.includes('bodo')) f.pflichtA = true;
   syncPuzzles(f);
-  gareSync(f);
+  gareSync(f); neigeSync(f);
   if (ADV.barrier) ADV.barrier.visible = !f.pflichtA;
   if (ADV.machine) { ADV.machine.visible = !f.pflichtC; const i = REGION.colliders.indexOf(ADV.machineCol); if (f.pflichtC && i >= 0) REGION.colliders.splice(i, 1); }
   for (const [id, flag] of [['helga', 'helgaPartie'], ['klaus', 'klausParti'], ['dieter', 'klausParti']]) if (ADV.byId && ADV.byId[id] && f[flag]) ADV.byId[id].char.group.visible = false;
@@ -2079,7 +2092,7 @@ function buildFences(group) {
     if (Math.abs(z - RIVER_Z) < 10 && z < -380) continue;                         // berges de la rivière et pont
     if (caves.some(([cx, cz]) => Math.hypot(x - cx, z - cz) < 13) || rectD(x, z, RECTS.grotteE) < 8) continue;
     if (rectD(x, z, RECTS.teleA) < 4 || rectD(x, z, RECTS.teleB) < 4) continue;   // gares du téléphérique
-    if (fenceSkip(x, z)) continue;   // gares de la ligne Express, ruisseau de Lacsérène
+    if (fenceSkip(x, z) || neigeFenceSkip(x, z)) continue;   // gares de la ligne Express, ruisseau de Lacsérène, piste de l'aérodrome
     const wx = RX + x, wz = RZ + z;
     if (nearBox(wx, wz)) continue;
     const y = REGION.heightFn(wx, wz);
@@ -2135,7 +2148,7 @@ export async function buildRegion(ctx) {
     const note = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 1.2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#f4f1ea' })); note.position.set(-2, 0.05, 1.5); note.rotation.y = 0.4; dr.add(note);
     g1.colliders = g1.colliders || []; } }
   await T('arenes', 'Le terrain…');
-  definePatches(); garePatches();
+  definePatches(); garePatches(); neigePatches();
   buildTerrain(group);
   await T('terrain', 'Les villes…');
   // Bourg-Pépère
@@ -2154,6 +2167,7 @@ export async function buildRegion(ctx) {
   kprop(group, 'stall-red', -300, -398, Math.PI, 4.2, 2.4); kprop(group, 'fountain-round', -322, -398, 0, 4.6, 0); kprop(group, 'fountain-center', -322, -398, 0, 4.6, 0); REGION.colliders.push({ x: RX - 322, z: RZ - 398, r: 4.8 });
   buildMijot(group);
   buildGare(group);   // gare de Castelmijot, Friche de Rouillac, Lacsérène et la 5e Arène
+  buildNeige(group);   // l'aérodrome, le Grand Nord, la Route 6, Cimegivre et l'Arène de Drake
   caveMouth(group, -192, -638, Math.PI / 2, 'grotte1'); caveMouth(group, -232, -395, -Math.PI / 2, 'grotte2');
   await T('batiments', 'Les maisons et la rivière…');
   houses(group); townProps(group); river(group); chantier(group); phasenfeld(group, 62, -728); harbour(group); buildLife();
@@ -2276,7 +2290,7 @@ export async function spawnNPCs() {
 }
 export function zoneAt(x, z) {
   const lx = x - RX, lz = z - RZ;
-  const gz = gareZone(lx, lz); if (gz) return gz;
+  const gz = gareZone(lx, lz) || neigeZone(lx, lz); if (gz) return gz;
   if (lx < -300 && lz > -40 && lz < 60) return 'Castelmijot';
   if (lx < -300 && lz > -200 && lz <= -40) return 'Route 4';
   if (lz > 160) return 'Bourg-Pépère';
@@ -2294,12 +2308,13 @@ export function updateAdventure(dt, p) {
     for (const n of ADV.npcs) { const g = n.char.group.position; setCharActive(n.char, (n.room ? ROOMS[n.room] : null) === area && (area || (g.x - p.tpos.x) ** 2 + (g.z - p.tpos.z) ** 2 < (n.villager ? 140 * 140 : 230 * 230))); }
     for (const c of ADV.crowd || []) setCharActive(c, c.room === area);
     cullChunks(p); cullZones(camera.position, !area); cullFar(); G.fogD = area ? 0 : (p.mode === 'boat' || (p.island && p.island !== REGION)) ? 0.00034 : 0.0011;
+    if (ADV.fogD != null) G.fogD = ADV.fogD;   // vol au-dessus des nuages : on voit loin
   } else if (ADV.ready) { cullChunks({}); cullZones(camera.position, true); cullFar(); }   // écran titre, création du perso : on ne dessine pas non plus le décor lointain
   updateChars(dt);
   if (!ADV.active || !p) return;
   for (const s of ADV.spin || []) s.rotation.y += dt * 0.8;
   for (const f of ADV.flames) f.scale.set(1 + Math.sin(G.time * 9 + f.position.z) * 0.12, 1 + Math.sin(G.time * 13 + f.position.x) * 0.18, 1);
-  animateRooms(G.time); updateLife(dt, p); updateObjective(dt, p); updatePuzzles(dt, p); updateChampions(dt, p); updateMint(dt, p); updateIntroStage(dt); updateMons(dt, camera.position, p.island === REGION); gareUpdate(dt, p);
+  animateRooms(G.time); updateLife(dt, p); updateObjective(dt, p); updatePuzzles(dt, p); updateChampions(dt, p); updateMint(dt, p); updateIntroStage(dt); updateMons(dt, camera.position, p.island === REGION); gareUpdate(dt, p); neigeUpdate(dt, p);
   for (const r of ADV.rotors || []) r.rotation.z += dt * 1.3;
   for (const o of ADV.portals || []) { o.rune.rotation.y += dt * 0.6; o.col.material.opacity = 0.1 + Math.sin(G.time * 2 + o.ph) * 0.05; o.crystals.forEach((c, i) => { const a = G.time * 0.9 + i * TAU / 3; c.position.set(Math.cos(a) * 2.2, 1.6 + Math.sin(G.time * 2 + i) * 0.35, Math.sin(a) * 2.2); c.rotation.y += dt * 2; }); }
   if (ADV.teleOrb) ADV.teleOrb.scale.setScalar(1 + Math.sin(G.time * 4) * 0.15);
@@ -2667,7 +2682,7 @@ function objectiveNow(p) {
     if (lz < -40) return { t: 'Route 4 : rejoins Castelmijot', s: 'Gare aux très gros Pokémon dans les hautes herbes !', at: L(-356, -40) };
     return { t: 'Bats Merguez, Champion de Castelmijot', s: 'Son Arène-boucherie est au milieu du village', at: inRoom('arene4', 'merguez'), room: 'arene4', badge: true };
   }
-  { const go = gareObjective(p, f, room, { npc, door, inRoom }); if (go) return go; }
+  { const go = gareObjective(p, f, room, { npc, door, inRoom }) || neigeObjective(p, f, room, { npc, door, inRoom }); if (go) return go; }
   if (!f.bateau) return { t: 'Trouve un bateau pour prendre la mer', s: 'Yves, le vieux loup de mer, est au bout du ponton de Port-Brume', at: npc('loup') };
   const n = X.archi ? X.archi() : null;
   if (n && n.next) return { t: `Explore l'archipel : ${n.seen} / ${n.total} îles`, s: `Prochaine île : ${n.next.name} · parle à Yves ou appuie sur T en mer`, at: new THREE.Vector3(n.next.x, 0, n.next.z) };

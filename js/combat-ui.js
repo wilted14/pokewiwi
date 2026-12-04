@@ -443,10 +443,11 @@ function renderMenu() {
   const body = $('bBody'); body.innerHTML = ''; body.className = 'b-body t-' + S.tab;
   $('bTabs').querySelectorAll('button').forEach(b => {
     const t = b.dataset.t; b.classList.toggle('on', t === S.tab || (t === 'bag' && S.tab === 'capture'));
-    b.disabled = S.tab === 'choice' ? t !== 'run' : S.forced ? t !== 'mons' : (!S.B && (t === 'fight' || t === 'mons')) || (S.trainer && t === 'run') || (t === 'bag' && !S.B && S.trainer);
+    b.disabled = S.tab === 'shift' ? true : S.tab === 'choice' ? t !== 'run' : S.forced ? t !== 'mons' : (!S.B && (t === 'fight' || t === 'mons')) || (S.trainer && t === 'run') || (t === 'bag' && !S.B && S.trainer);
   });
   $('bTip').classList.add('hidden');
   const p = S.p;
+  if (S.tab === 'shift' && S.shift) return renderShift(body);
   if (S.tab === 'choice') {
     const box = el('div', 'b-choice'), lead = S.Bwait.act(0);
     const f = el('button', 'fight'); f.append(el('span', 'ch-ic', '⚔️'), el('b', '', 'Combattre'), el('small', '', `Envoie ${lead.name} (Niv. ${lead.level}) : le Pokémon gagne de l'expérience et s'affaiblit, plus facile à capturer.`));
@@ -743,6 +744,8 @@ async function afterTurn() {
     if (idx >= 0) {
       const nx = B.sides[1].mons[idx];
       await say(`${S.trainer.name} va envoyer ${nx.name} !`, 500);
+      // comme dans les vrais jeux : on peut changer de Pokémon avant que l'adversaire envoie le suivant (sans perdre de tour)
+      if (B.act(0).hp > 0 && S.team.some((m, k) => k !== B.sides[0].active && m.hp > 0)) { await askShift(nx); if (!S) return; }
       const ev2 = []; B.switchIn(1, idx, ev2, false, true);
       S.wildMon = nx; swapFake(S.w, nx); S.w.shrink = 0; npcAnim('throw');
       X.Sound.throw(); await tween(400, k => { S.w.shrink = k; }); X.Sound.cry(false); renderPanels();
@@ -754,6 +757,34 @@ async function afterTurn() {
   if (B) B.pendingSwitch = null;
   if (B && B.act(0).hp <= 0) { S.forced = true; S.tab = 'mons'; X.saveGame(); return menu(); }
   menu();
+}
+/** « Le dresseur va envoyer X. Changer de Pokémon ? » — se résout une fois le choix fait (et l'éventuel changement joué) */
+function askShift(nx) {
+  return new Promise(res => {
+    S.shift = { nx, step: 'ask', res }; S.tab = 'shift'; S.sub = null; S.busy = false;
+    $('bMsgTxt').textContent = `${S.trainer.name} va envoyer ${nx.name}. Veux-tu changer de Pokémon ?`;
+    $('bDock').classList.remove('busy'); renderMenu(); X.Sound.blip();
+  });
+}
+async function shiftDone(i) {
+  const sh = S && S.shift; if (!sh) return;
+  S.shift = null; S.tab = 'fight'; S.busy = true; hideMenu();
+  if (i >= 0 && S.B) { const ev = []; S.B.switchIn(0, i, ev); await play(ev); if (S) renderPanels(); }
+  sh.res();
+}
+function renderShift(body) {
+  const sh = S.shift, me = S.B.act(0), act = S.B.sides[0].active;
+  if (sh.step === 'ask') {
+    const box = el('div', 'b-choice');
+    const y = el('button', 'catch'); y.append(el('span', 'ch-ic', '🔄'), el('b', '', 'Changer de Pokémon'), el('small', '', `Choisis qui affrontera ${sh.nx.name}. Le changement ne te fait pas perdre de tour.`));
+    const n = el('button', 'fight'); n.append(el('span', 'ch-ic', '⚔️'), el('b', '', `Garder ${me.name}`), el('small', '', `${UP(me.name)} reste au combat face à ${sh.nx.name}.`));
+    y.addEventListener('click', () => { X.Sound.blip(); sh.step = 'pick'; $('bMsgTxt').textContent = `Quel Pokémon envoyer contre ${sh.nx.name} ?`; renderMenu(); });
+    n.addEventListener('click', () => { X.Sound.blip(); shiftDone(-1); });
+    box.append(y, n); body.appendChild(box); return;
+  }
+  body.classList.add('pick');
+  S.team.forEach((m, i) => { const b = teamBtn(m, i, () => shiftDone(i)); if (m.hp <= 0 || i === act) b.disabled = true; body.appendChild(b); });
+  const back = el('button', 'b-item back', `← Garder ${me.name}`); back.addEventListener('click', () => { X.Sound.blip(); shiftDone(-1); }); body.appendChild(back);
 }
 async function chooseSwitch(i) {
   if (!S || S.busy || !S.B) return;
@@ -888,6 +919,7 @@ export function battleKey(e) {
     if (d != null && d < n) { chooseMove(d); return true; }
     if (e.code === 'Enter' || e.code === 'Space') { chooseMove(S.sel); return true; }
   }
+  if (S.tab === 'shift' && S.shift) { if (e.code === 'Escape') { if (S.shift.step === 'pick') { S.shift.step = 'ask'; $('bMsgTxt').textContent = `${S.trainer.name} va envoyer ${S.shift.nx.name}. Veux-tu changer de Pokémon ?`; renderMenu(); } else shiftDone(-1); } return true; }
   if (e.code === 'Escape') { if (S.tab === 'choice') return true; const home = S.B ? 'fight' : 'bag'; if (S.sub) S.sub = null; else if (S.tab !== home && !S.forced) S.tab = home; renderMenu(); return true; }
   return true;
 }
