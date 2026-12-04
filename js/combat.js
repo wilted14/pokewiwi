@@ -8,6 +8,7 @@
    ===================================================================== */
 import { DEX, MOVES } from './data/pokedex.js';
 import { TALENTS, DEX_TALENTS } from './data/talents.js';
+import './data/ajouts.js';   // Meloetta, Sylveroy, Pamo / Pamoss / Pohmarmotte
 export { DEX, MOVES, TALENTS };
 
 /* ---------- Types ---------- */

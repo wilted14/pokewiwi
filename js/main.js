@@ -1586,7 +1586,8 @@ function musicKey(p) {
   if (enc) return enc.trainer && (enc.trainer.stay || /Champion|Rival|Kommand|Direktor/i.test(enc.trainer.title || '')) ? 'champion' : 'combat';   // grands combats : musique de boss
   if (ADV.active && p.mode === 'boat') return G.night > 0.6 ? 'piano' : 'mer';
   if (ADV.active && isArchi(p.island)) return p.island.port ? 'port' : p.island.biome === 'tropical' ? 'tropical' : G.night > 0.6 ? 'nuit' : 'ile';
-  if (ADV.active) { if (p.island && p.island.interior) return p.island.music || 'menu'; const z = ADV.zone; if (G.night > 0.6 && z === 'Route 1') return 'nuit'; return { 'Bourg-Pépère': 'menu', 'Route 1': 'aventure1', 'Galetville': 'port', 'Arène de Galetville': 'tropical', 'Route 2': (G.night > 0.6 ? 'nuit' : 'aventure2'), 'Port-Brume': 'port', 'Route 3': (G.night > 0.6 ? 'nuit' : 'aventure1'), 'Mont-Éclair': 'montagne' }[z] || 'ile'; }
+  if (ADV.active && ADV.music) return ADV.music;   // voyage en train
+  if (ADV.active) { if (p.island && p.island.interior) return p.island.music || 'menu'; const z = ADV.zone; if (G.night > 0.6 && z === 'Route 1') return 'nuit'; return { 'Bourg-Pépère': 'menu', 'Route 1': 'aventure1', 'Galetville': 'port', 'Arène de Galetville': 'tropical', 'Route 2': (G.night > 0.6 ? 'nuit' : 'aventure2'), 'Port-Brume': 'port', 'Route 3': (G.night > 0.6 ? 'nuit' : 'aventure1'), 'Mont-Éclair': 'montagne', 'Gare de Castelmijot': 'port', 'Friche de Rouillac': 'nuit', 'Lacsérène': 'piano', 'Prairie de Lacsérène': (G.night > 0.6 ? 'nuit' : 'aventure2'), 'Sanctuaire de Lacsérène': 'piano' }[z] || 'ile'; }
   const nearPort = p.mode === 'foot' ? p.island === PORT : Math.hypot(p.pos.x - PORT.x, p.pos.z - PORT.z) < 280;
   if (nearPort) return 'port';
   if (G.night > 0.6) return p.mode === 'boat' ? 'piano' : 'nuit';
@@ -2026,3 +2027,5 @@ addEventListener('beforeunload', saveGame);
 
 // Accès console pour le débogage
 window.__jeu = { ADV, REGION, OCC, get OPT() { return OPT; }, THREE, scene, camera, controls, players, visitors, wilds, chests, ISLANDS, PORT, VENDORS, keys, G, cur, interact, nextPlayer, saveGame, openShop, get state() { return state; }, startEncounter, get enc() { return enc; } };
+// Tests en local : relance la boucle quand l'onglet est caché (requestAnimationFrame en pause)
+if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.__jeu.kick = () => { window.requestAnimationFrame = cb => setTimeout(() => cb(performance.now()), 16); requestAnimationFrame(loop); };

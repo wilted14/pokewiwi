@@ -12,6 +12,7 @@ import { EXTRA_LANDS } from './world.js';
 import { pickNature, NATURE } from './nature.js';
 import { signTexture } from './enseignes.js';
 import { banner, img, PIN, CARTE, BALL } from './deco.js';
+import { addExpressRooms } from './entrepot.js';
 
 export const ROOMS = {};   // id → pièce (+ _void, _lamp : objets techniques)
 const BASE = { x: 3200, y: 300, z: -3400 };
@@ -354,13 +355,16 @@ DEFS.arene.art = { banners: ['tyranocif', 'carchacrok', 'kabutops', 'relicanth',
 DEFS.arene2.art = { banners: ['amphinobi', 'akwakwak', 'leviator', 'lochlass', 'suicune', 'lagron'] };
 DEFS.arene3.art = { banners: ['pika', 'jirashi', 'rayquaza', 'dialga', 'arceus', 'zarbi'] };
 
+// la ligne Express : entrepôt de la Team Flichte (3 niveaux), dojo du Maître Kinku, Centre et Boutique de Lacsérène
+addExpressRooms(DEFS, { box, M, floorTex, sign, plant, counter, gymExtra });
+
 /* =====================================================================
    CONSTRUCTION & PASSAGE INTÉRIEUR / EXTÉRIEUR
    ===================================================================== */
 export async function buildInteriors() {
   // boîte noire autour des pièces : on ne voit pas le reste du monde depuis l'intérieur
-  const voidBox = new THREE.Mesh(new THREE.BoxGeometry(3800, 500, 500), new THREE.MeshBasicMaterial({ color: '#100c0a', side: THREE.BackSide, fog: false }));
-  voidBox.position.set(BASE.x + 1500, BASE.y + 150, BASE.z); voidBox.userData.noToon = true; voidBox.visible = false; scene.add(voidBox); ROOMS._void = voidBox;
+  const voidBox = new THREE.Mesh(new THREE.BoxGeometry(4800, 500, 500), new THREE.MeshBasicMaterial({ color: '#100c0a', side: THREE.BackSide, fog: false }));
+  voidBox.position.set(BASE.x + 1900, BASE.y + 150, BASE.z); voidBox.userData.noToon = true; voidBox.visible = false; scene.add(voidBox); ROOMS._void = voidBox;
   let i = 0; for (const [id, def] of Object.entries(DEFS)) await buildRoom(id, i++, def);
   // éclairage doux d'intérieur (déplacé dans la pièce où l'on se trouve)
   const lamp = new THREE.PointLight('#ffe2b8', 0, 70, 1.4); scene.add(lamp); ROOMS._lamp = lamp;

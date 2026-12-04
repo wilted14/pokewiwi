@@ -28,6 +28,7 @@ import { addOutlines } from './style.js';
 import { VILLAGE, villageGroups, setVillageStyle, inStyled, townAt, cozyGym, cozyHouse, cozyLamp, buildCozyTrees, softGrassTex, softenGeo, cozyStation, cozyCabin, cozyPylon } from './village.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { pokeHouse, pokeGym, mergeByMat, doorPixTex, stoneTex, pixMat, tiledBox, grassPixTex } from './pixel.js';
+import { initGare, gareWD, garePlateau, gareDip, gareBlocked, gareTint, gareClear, fenceSkip, gareZone, garePatches, buildGare, gareSync, gareUpdate, gareNpcs, gareWalkers, gareObjective } from './gare.js';
 
 let X = null;
 const $ = id => document.getElementById(id);
@@ -56,7 +57,7 @@ const RECTS = { bourg: [-62, 62, 160, 292], ville: [-100, 104, -218, -104], aren
 const ROUTE4 = [[-412, -164], [-418, -122], [-398, -86], [-380, -58], [-356, -42]];
 /** le plateau est en hauteur (on n'y monte qu'en téléphérique) */
 const PLAT_H = 26;
-const plateauD = (lx, lz) => Math.min(rectD(lx, lz, RECTS.mijot), rectD(lx, lz, RECTS.teleB), lineD(lx, lz, ROUTE4) - 9);
+const plateauD = (lx, lz) => Math.min(rectD(lx, lz, RECTS.mijot), rectD(lx, lz, RECTS.teleB), lineD(lx, lz, ROUTE4) - 9, garePlateau(lx, lz));
 /** données utiles à la grande carte de la région */
 export const MAPDATA = { PATH, EXIT, ROUTE2, ROUTE3, ROUTE4, RECTS, towns: () => TOWNS, visited: () => villesVisitees() };
 /** hauteur du dessus des planches du pont (planches de 0,35 posées à +0,05) */
@@ -70,6 +71,7 @@ function wdist(lx, lz) {
   let d = Math.min(rectD(lx, lz, RECTS.bourg), rectD(lx, lz, RECTS.ville), rectD(lx, lz, RECTS.arene), rectD(lx, lz, RECTS.brume), rectD(lx, lz, RECTS.ponton), rectD(lx, lz, RECTS.eclair), rectD(lx, lz, RECTS.plage), rectD(lx, lz, RECTS.grotteE), lineD(lx, lz, ROUTE3) - 12, lineD(lx, lz, EXIT) - 9, lineD(lx, lz, ROUTE2) - 18);
   if (lz < 170 && lz > -110) d = Math.min(d, lineD(lx, lz, PATH) - 26);
   if (lx < -280) d = Math.min(d, rectD(lx, lz, RECTS.teleA), plateauD(lx, lz));   // gare du téléphérique, Route 4, Castelmijot
+  d = Math.min(d, gareWD(lx, lz));   // la ligne Express : Friche de Rouillac, Lacsérène, sa prairie, son sanctuaire
   return d;
 }
 function heightLocal(lx, lz) {
@@ -79,6 +81,7 @@ function heightLocal(lx, lz) {
   if (lx < -280 && lz > -260) { const pd = plateauD(lx, lz); if (pd < 80) h += PLAT_H * (1 - smooth(14, 80, pd)); }   // plateau de Castelmijot, entouré de sommets
   // rivière de la Route 2 (on la traverse par le pont)
   const rv = Math.abs(lz - RIVER_Z); if (rv < 8 && lz < -380 && !onBridge(lx, lz)) h -= smooth(8, 3.5, rv) * 3.4;
+  h -= gareDip(lx, lz);   // ruisseau et bassins de Lacsérène
   const e = Math.hypot(lx / (lx < 0 ? 560 : 360), (lz + 230) / 720);
   if (e > 0.86) h = lerp(h, -14, smooth(0.86, 1.0, e));
   if (rectD(lx, lz, RECTS.ponton) <= 0) h = 1.45;   // ponton de Port-Brume
@@ -98,6 +101,7 @@ const REGION = {
   blocked: (x, z) => {
     const lx = x - RX, lz = z - RZ;
     if (wdist(lx, lz) > 1.5 || inSea(lx, lz)) return true;
+    if (gareBlocked(lx, lz)) return true;   // voies, quais, ruisseau, sbire devant l'entrepôt
     const f = X && X.cur() && X.cur().adv && X.cur().adv.flags;
     if (f && !f.starter && lz < 166 && lz > 120) { ADV.bump = 'margot'; return true; }
     if (Math.abs(lz - RIVER_Z) < 4.6 && lz < -380 && !onBridge(lx, lz)) return true;   // on ne nage pas (encore)
@@ -136,6 +140,7 @@ function buildTerrain(group) {
     if (rectD(lx, lz, [-36, 36, 176, 206]) < 1 || rectD(lx, lz, [-6, 6, 160, 262]) < 0.5) c.lerp(pave, 0.55);
     if (rectD(lx, lz, [-60, 64, -200, -128]) <= 0) c.lerp(pave, 0.85 - 0.15 * Math.abs(n));
     if (rectD(lx, lz, RECTS.arene) <= 0) c.lerp(arena, 0.9);
+    gareTint(lx, lz, c, n);
     if (lz < -838 && rectD(lx, lz, RECTS.plage) < 4) c.lerp(sand, smooth(-837, -842, lz) * (1 - smooth(0, 4, rectD(lx, lz, RECTS.plage))));
     if (wdist(lx, lz) < 0.5) for (const pt of REGION.patches) { const k = 1 - Math.hypot(lx - pt.lx, lz - pt.lz) / (pt.r + 1.5); if (k > 0) c.lerp(tallG, smooth(0, 0.25, k) * 0.75); }
     const steep = wdist(lx, lz); if (steep > 30) c.lerp(rock, smooth(30, 70, steep) * 0.55);
@@ -181,7 +186,7 @@ function buildNature(group) {
     const lx = -400 + R() * 620, lz = 290 - R() * 1140, d = wdist(lx, lz); if (d > 1 || d < -40) continue;
     if (Math.abs(lz - RIVER_Z) < 9 || rectD(lx, lz, RECTS.brume) < 2) continue;
     const dp = lz < 170 && lz > -110 ? lineD(lx, lz, PATH) : 99; if (dp < 5) continue;
-    if (inPatch(lx, lz) || nearBuilding(lx, lz) || rectD(lx, lz, RECTS.arene) < 3) continue;
+    if (inPatch(lx, lz) || nearBuilding(lx, lz) || rectD(lx, lz, RECTS.arene) < 3 || gareClear(lx, lz)) continue;
     const r = R();
     if (d > -5 && r < 0.45) add('bush', lx, lz, 0.9 + R() * 0.6, { col: 0.9 });
     else if (r < 0.8) add('bloom', lx, lz, 0.9 + R() * 0.5, { cast: false });
@@ -1235,6 +1240,7 @@ const TOWNS = [
   { id: 'Port-Brume', land: [112, -652], portal: [112, -646], blurb: 'Port, plage et Arène Eau' },
   { id: 'Mont-Éclair', land: [-250, -362], portal: [-250, -356], blurb: 'La ville de l\'électricité · Arène Électrik' },
   { id: 'Castelmijot', land: [-338, 14], portal: [-338, 8], blurb: 'Le village gourmand · Arène Feu' },
+  { id: 'Lacsérène', land: [196, 50], portal: [186, 54], blurb: 'Jardins, eau claire et dojo · Arène Combat' },
 ];
 export function villesVisitees() {
   const f = F() || {}, s = new Set(f.villes || []); s.add('Bourg-Pépère');
@@ -1841,7 +1847,10 @@ function walkW(npc, x, z, speed = 6) {
 const groundOf = (npc, x, z) => npc.room && ROOMS[npc.room] ? ROOMS[npc.room].y + (npc.yOff || 0) : REGION.heightFn(x, z);
 function giveItem(id, n = 1) { const p = P(); p.items[id] = (p.items[id] || 0) + n; Sound.item && Sound.item(); }
 function heal(where) { const p = P(); healAll(p); p.adv.heal = where; Sound.heal(); X.updateHUD(true); }
-const HEALS = { centre: ['centre', 'au Centre Pokémon de Galetville'], centre2: ['centre2', 'au Centre Pokémon de Port-Brume'], centre3: ['centre3', 'au Centre Pokémon du Mont-Éclair'], maison: ['maison_joueur', 'chez toi, à Bourg-Pépère'] };
+const HEALS = { centre: ['centre', 'au Centre Pokémon de Galetville'], centre2: ['centre2', 'au Centre Pokémon de Port-Brume'], centre3: ['centre3', 'au Centre Pokémon du Mont-Éclair'], centre4: ['centre4', 'au Centre Pokémon de Castelmijot'], centre5: ['centre5', 'au Centre Pokémon de Lacsérène'], maison: ['maison_joueur', 'chez toi, à Bourg-Pépère'] };
+/* la ligne Express (gare.js) : on lui prête les outils d'aventure.js, puis on ajoute ses personnages */
+initGare({ RX, RZ, REGION, ADV, L, heightLocal, addFloor, solid, addDoor, pokeCenter, shop, styledHouse, kprop, signpost, mon, talk, chat, say, ask, closeDialog, fade, setRoom, P, F, face, walkW, talkJoelle, talkCapa, X: () => X });
+NPC_DEFS.push(...gareNpcs(C)); WALKERS.push(...gareWalkers());
 const healOf = () => HEALS[P().adv.heal] || HEALS.maison;
 export function healSpot() { const id = healOf()[0]; return id === 'maison_joueur' ? ROOMS.maison_joueur.toWorld(-1, 3) : ROOMS[id].toWorld(0, 1); }
 /** Réveil après K.O. : dans le Centre Pokémon, ou à la maison */
@@ -2015,6 +2024,7 @@ async function pflichtC(n) {
 function syncWorld() {
   const f = F() || {};
   syncPuzzles(f);
+  gareSync(f);
   if (ADV.barrier) ADV.barrier.visible = !f.pflichtA;
   if (ADV.machine) { ADV.machine.visible = !f.pflichtC; const i = REGION.colliders.indexOf(ADV.machineCol); if (f.pflichtC && i >= 0) REGION.colliders.splice(i, 1); }
   for (const [id, flag] of [['helga', 'helgaPartie'], ['klaus', 'klausParti'], ['dieter', 'klausParti']]) if (ADV.byId && ADV.byId[id] && f[flag]) ADV.byId[id].char.group.visible = false;
@@ -2039,7 +2049,7 @@ function buildFences(group) {
   const caves = [[-192, -638], [-232, -395], [-238, -395]];
   const nearBox = (x, z) => { for (const b of REGION.boxes) if (x > b.x0 - 1.2 && x < b.x1 + 1.2 && z > b.z0 - 1.2 && z < b.z1 + 1.2) return true; return false; };
   const seen = new Set();
-  for (let lx = -450; lx <= 180; lx += S) for (let lz = -905; lz <= 305; lz += S) {
+  for (let lx = -450; lx <= 272; lx += S) for (let lz = -905; lz <= 305; lz += S) {
     if (out(lx, lz)) continue;
     if (!(out(lx + S, lz) || out(lx - S, lz) || out(lx, lz + S) || out(lx, lz - S))) continue;
     // on glisse le point sur la ligne « un peu à l'intérieur du bord »
@@ -2056,6 +2066,7 @@ function buildFences(group) {
     if (Math.abs(z - RIVER_Z) < 10 && z < -380) continue;                         // berges de la rivière et pont
     if (caves.some(([cx, cz]) => Math.hypot(x - cx, z - cz) < 13) || rectD(x, z, RECTS.grotteE) < 8) continue;
     if (rectD(x, z, RECTS.teleA) < 4 || rectD(x, z, RECTS.teleB) < 4) continue;   // gares du téléphérique
+    if (fenceSkip(x, z)) continue;   // gares de la ligne Express, ruisseau de Lacsérène
     const wx = RX + x, wz = RZ + z;
     if (nearBox(wx, wz)) continue;
     const y = REGION.heightFn(wx, wz);
@@ -2111,7 +2122,7 @@ export async function buildRegion(ctx) {
     const note = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 1.2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#f4f1ea' })); note.position.set(-2, 0.05, 1.5); note.rotation.y = 0.4; dr.add(note);
     g1.colliders = g1.colliders || []; } }
   await T('arenes', 'Le terrain…');
-  definePatches();
+  definePatches(); garePatches();
   buildTerrain(group);
   await T('terrain', 'Les villes…');
   // Bourg-Pépère
@@ -2129,6 +2140,7 @@ export async function buildRegion(ctx) {
   for (const [lx, lz] of [[-290, -372], [-330, -372], [-290, -420], [-330, -420]]) { const o = kprop(group, 'lantern', lx, lz, 0, 3.6, 0.6); ADV.lamps.push(L(lx, lz)); if (inStyled(lx, lz)) { const V = villageGroups(group), n = cozyLamp(); n.position.copy(o.position); V.oldG.add(o); V.neoG.add(n); } }
   kprop(group, 'stall-red', -300, -398, Math.PI, 4.2, 2.4); kprop(group, 'fountain-round', -322, -398, 0, 4.6, 0); kprop(group, 'fountain-center', -322, -398, 0, 4.6, 0); REGION.colliders.push({ x: RX - 322, z: RZ - 398, r: 4.8 });
   buildMijot(group);
+  buildGare(group);   // gare de Castelmijot, Friche de Rouillac, Lacsérène et la 5e Arène
   caveMouth(group, -192, -638, Math.PI / 2, 'grotte1'); caveMouth(group, -232, -395, -Math.PI / 2, 'grotte2');
   await T('batiments', 'Les maisons et la rivière…');
   houses(group); townProps(group); river(group); chantier(group); phasenfeld(group, 62, -728); harbour(group); buildLife();
@@ -2251,6 +2263,7 @@ export async function spawnNPCs() {
 }
 export function zoneAt(x, z) {
   const lx = x - RX, lz = z - RZ;
+  const gz = gareZone(lx, lz); if (gz) return gz;
   if (lx < -300 && lz > -40 && lz < 60) return 'Castelmijot';
   if (lx < -300 && lz > -200 && lz <= -40) return 'Route 4';
   if (lz > 160) return 'Bourg-Pépère';
@@ -2273,7 +2286,7 @@ export function updateAdventure(dt, p) {
   if (!ADV.active || !p) return;
   for (const s of ADV.spin || []) s.rotation.y += dt * 0.8;
   for (const f of ADV.flames) f.scale.set(1 + Math.sin(G.time * 9 + f.position.z) * 0.12, 1 + Math.sin(G.time * 13 + f.position.x) * 0.18, 1);
-  animateRooms(G.time); updateLife(dt, p); updateObjective(dt, p); updatePuzzles(dt, p); updateChampions(dt, p); updateMint(dt, p); updateIntroStage(dt); updateMons(dt, camera.position, p.island === REGION);
+  animateRooms(G.time); updateLife(dt, p); updateObjective(dt, p); updatePuzzles(dt, p); updateChampions(dt, p); updateMint(dt, p); updateIntroStage(dt); updateMons(dt, camera.position, p.island === REGION); gareUpdate(dt, p);
   for (const r of ADV.rotors || []) r.rotation.z += dt * 1.3;
   for (const o of ADV.portals || []) { o.rune.rotation.y += dt * 0.6; o.col.material.opacity = 0.1 + Math.sin(G.time * 2 + o.ph) * 0.05; o.crystals.forEach((c, i) => { const a = G.time * 0.9 + i * TAU / 3; c.position.set(Math.cos(a) * 2.2, 1.6 + Math.sin(G.time * 2 + i) * 0.35, Math.sin(a) * 2.2); c.rotation.y += dt * 2; }); }
   if (ADV.teleOrb) ADV.teleOrb.scale.setScalar(1 + Math.sin(G.time * 4) * 0.15);
@@ -2289,7 +2302,7 @@ export function updateAdventure(dt, p) {
   if (p.island && p.island.stands) for (const c of ADV.crowd) if (c.room === p.island && Math.random() < dt * 0.25) c.play(Math.random() < 0.7 ? 'cheer' : 'wave');
   // le joueur : marche / course / repos selon sa vitesse
   const tr = p.trainer;
-  if (tr.setBase && !CABLE.ride) {
+  if (tr.setBase && !CABLE.ride && !ADV.ride) {
     const sp = ADV.lastPos ? Math.hypot(p.tpos.x - ADV.lastPos.x, p.tpos.z - ADV.lastPos.z) / Math.max(dt, 1e-4) : 0;
     ADV.lastPos = (ADV.lastPos || new THREE.Vector3()).copy(p.tpos);
     tr.setBase(sp > 11 ? 'run' : sp > 1.2 ? 'walk' : 'idle');
@@ -2359,7 +2372,7 @@ export function updateAdventure(dt, p) {
     else for (const d of ADV.doors) if ((p.tpos.x - d.x) ** 2 + (p.tpos.z - d.z) ** 2 < 4.4) { goIn(p, d.room); break; }
   }
   // zone (bannière + musique)
-  const z = CABLE.ride ? 'Téléphérique du Mont-Éclair' : p.mode === 'boat' ? 'En mer' : p.island && (p.island.interior || p.island !== REGION) ? p.island.name : zoneAt(p.tpos.x, p.tpos.z);   // en mer / sur une île de l'archipel
+  const z = ADV.rideZone ? ADV.rideZone : CABLE.ride ? 'Téléphérique du Mont-Éclair' : p.mode === 'boat' ? 'En mer' : p.island && (p.island.interior || p.island !== REGION) ? p.island.name : zoneAt(p.tpos.x, p.tpos.z);   // en mer / sur une île de l'archipel
   if (z !== ADV.zone) {
     ADV.zone = z; showBanner(z);
     const f = F(); if (f && TOWNS.some(t => t.id === z)) { f.villes = f.villes || []; if (!f.villes.includes(z)) { f.villes.push(z); if (z !== 'Bourg-Pépère') X.toast(`✨ ${z} est maintenant une destination du Téléporteur !`, 3200); } }
@@ -2410,7 +2423,7 @@ async function runTrainer(n) {
       p.tpos.x = px; p.tpos.z = pz; p.tvy = 0; p.tyaw = Math.atan2(n.home.x - px, n.home.z - pz); face(n);
       p.camYaw = p.tyaw + Math.PI + 0.35; p.camPitch = 0.3; p.camDist = 12; X.snapCam && X.snapCam(); await fade(false);
     }
-    if (n.trainer.scene) await duoScene(n, n.trainer.scene); else await talk(n, n.trainer.intro);
+    if (n.trainer.scene) await duoScene(n, n.trainer.scene); else if (typeof n.trainer.intro === 'function') await n.trainer.intro(n); else await talk(n, n.trainer.intro);
     closeDialog();
     ADV.fightChar = n.char;
     const won = await startTrainerBattle({ stay: !!n.leader, still: !!n.still, aceLine: n.trainer.aceLine, aura: n.trainer.aura, onLine: l => { if (/OWEN/.test(l)) owenJump(); },
@@ -2639,6 +2652,7 @@ function objectiveNow(p) {
     if (lz < -40) return { t: 'Route 4 : rejoins Castelmijot', s: 'Gare aux très gros Pokémon dans les hautes herbes !', at: L(-356, -40) };
     return { t: 'Bats Merguez, Champion de Castelmijot', s: 'Son Arène-boucherie est au milieu du village', at: inRoom('arene4', 'merguez'), room: 'arene4', badge: true };
   }
+  { const go = gareObjective(p, f, room, { npc, door, inRoom }); if (go) return go; }
   if (!f.bateau) return { t: 'Trouve un bateau pour prendre la mer', s: 'Yves, le vieux loup de mer, est au bout du ponton de Port-Brume', at: npc('loup') };
   const n = X.archi ? X.archi() : null;
   if (n && n.next) return { t: `Explore l'archipel : ${n.seen} / ${n.total} îles`, s: `Prochaine île : ${n.next.name} · parle à Yves ou appuie sur T en mer`, at: new THREE.Vector3(n.next.x, 0, n.next.z) };
