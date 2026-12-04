@@ -431,3 +431,13 @@ body.in-battle #toast{top:14px}
 #battle .bb.ko::after{background:#9a9a9a}
 #battle .bb.vide{background:transparent;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.35)}
 #battle .bb.vide::after{display:none}
+
+/* glisser-déposer des Pokémon dans l'écran Équipe */
+.tm-drag{cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
+.tm-drag img{pointer-events:none;-webkit-user-drag:none}
+body.tm-dragging,body.tm-dragging *{cursor:grabbing!important}
+.tm-drag.dragging{opacity:.35;transform:scale(.97)}
+.tm-ghost{position:fixed;z-index:100000;pointer-events:none;margin:0;opacity:.95;transform:rotate(-2.5deg) scale(1.04);box-shadow:0 14px 34px rgba(0,0,0,.55);border-color:#ffd84a!important;background:#1f2a3d!important}
+.tm-slot.drop-on{border-color:#5ad17a!important;background:rgba(90,209,122,.18)!important;box-shadow:0 0 0 3px rgba(90,209,122,.35)}
+.tm-coll.drop-on{outline:3px dashed #ff8a5a;outline-offset:6px;border-radius:14px;background:rgba(255,138,90,.08)}
+.tc.tm-drag{touch-action:pan-y}

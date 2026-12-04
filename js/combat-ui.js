@@ -1012,12 +1012,74 @@ function statBars(m) {
   for (const k in names) { const v = s[k], r = el('div', 'st'); const bar = el('span', 'sb'); const f = el('i'); f.style.width = Math.min(100, v / (m.level * 2.2 + 30) * 100) + '%'; bar.appendChild(f); r.append(el('span', 'sn', names[k]), el('b', '', k === 'pv' ? `${m.hp}/${v}` : v), bar); box.appendChild(r); }
   return box;
 }
+/* ---------- glisser-déposer à la souris (ou au doigt) dans l'écran Équipe ----------
+   · un Pokémon de l'équipe glissé sur une autre place : il change de place (les autres se décalent) ;
+   · un Pokémon de la collection glissé sur une place : il rejoint l'équipe (sur une place prise, il échange avec celui qui y était) ;
+   · un Pokémon de l'équipe glissé dans la collection : il quitte l'équipe. */
+let tmDrag = null, tmJustDragged = false;
+function tmDraggable(node, info) {
+  node.classList.add('tm-drag');
+  node.addEventListener('pointerdown', e => {
+    if (e.button !== 0 || e.target.closest('button')) return;
+    e.preventDefault();
+    tmDrag = { info, node, x0: e.clientX, y0: e.clientY, on: false, over: null };
+  });
+}
+function tmDropTarget(x, y) {
+  const t = document.elementFromPoint(x, y); if (!t) return null;
+  return t.closest('#tmTeam .tm-slot') || t.closest('#tmColl, .tm-coll-title');
+}
+function tmDropApply(info, target) {
+  const p = X.cur(), m = info.m; let msg = null;
+  if (target.closest('#tmTeam')) {
+    const j = +target.dataset.slot;
+    if (info.kind === 'team') {
+      const i = p.team.indexOf(m.uid); if (i < 0) return;
+      const to = Math.min(j, p.team.length - 1); if (to === i) return;
+      p.team.splice(i, 1); p.team.splice(to, 0, m.uid);
+      msg = to === 0 ? `⭐ ${m.name} passe en tête de l'équipe !` : `${m.name} passe à la place ${to + 1}.`;
+    } else {
+      if (j < p.team.length) { const old = p.mons.find(x => x.uid === p.team[j]); p.team[j] = m.uid; msg = `${m.name} prend la place de ${old ? old.name : '?'}, qui retourne dans la collection.`; }
+      else if (p.team.length < 6) { p.team.push(m.uid); msg = `${m.name} rejoint l'équipe !`; }
+      else return;
+    }
+  } else if (info.kind === 'team') msg = toggleTeam(p, m);
+  else return;
+  tmSel = m; X.Sound.blip && X.Sound.blip(); if (msg) X.toast(msg);
+  renderTeam(); X.updateHUD(true); X.saveGame();
+}
+function tmDragEnd() {
+  const d = tmDrag; tmDrag = null; if (!d) return;
+  if (d.ghost) d.ghost.remove(); d.node.classList.remove('dragging'); document.body.classList.remove('tm-dragging');
+  if (d.over) d.over.classList.remove('drop-on');
+  return d;
+}
+addEventListener('pointermove', e => {
+  const d = tmDrag; if (!d) return;
+  if (!d.on) {
+    if (Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < 6) return;
+    d.on = true; const r = d.node.getBoundingClientRect();
+    d.dx = d.x0 - r.left; d.dy = d.y0 - r.top;
+    d.ghost = d.node.cloneNode(true); d.ghost.classList.add('tm-ghost'); d.ghost.style.width = r.width + 'px'; d.ghost.style.height = r.height + 'px';
+    document.body.appendChild(d.ghost); d.node.classList.add('dragging'); document.body.classList.add('tm-dragging');
+  }
+  d.ghost.style.left = (e.clientX - d.dx) + 'px'; d.ghost.style.top = (e.clientY - d.dy) + 'px';
+  const t = tmDropTarget(e.clientX, e.clientY), ok = t && !(t.closest('#tmColl, .tm-coll-title') && d.info.kind === 'coll');
+  const over = ok ? (t.closest('.tm-coll-title') ? $('tmColl') : t) : null;
+  if (over !== d.over) { if (d.over) d.over.classList.remove('drop-on'); d.over = over; if (over) over.classList.add('drop-on'); }
+});
+addEventListener('pointerup', e => {
+  const d = tmDragEnd(); if (!d || !d.on) return;
+  tmJustDragged = true; setTimeout(() => { tmJustDragged = false; }, 0);   // pas de « clic » à la fin d'un glisser
+  const t = tmDropTarget(e.clientX, e.clientY); if (t) tmDropApply(d.info, t);
+});
+addEventListener('pointercancel', () => { tmDragEnd(); });
 function renderTeam() {
   const p = X.cur(), team = teamOf(p), tb = $('tmTeam'); tb.innerHTML = '';
   $('tmSub').textContent = `${team.length} / 6 Pokémon · ${p.mons.length} dans ta collection`;
   for (let i = 0; i < 6; i++) {
     const m = team[i];
-    if (!m) { tb.appendChild(el('div', 'tm-slot empty', 'Emplacement libre — ajoute un Pokémon depuis ta collection')); continue; }
+    if (!m) { const e = el('div', 'tm-slot empty', 'Emplacement libre — glisse ici un Pokémon de ta collection'); e.dataset.slot = i; tb.appendChild(e); continue; }
     const r = m.hp / maxHp(m), xp = expProgress(m), d = el('div', 'tm-slot' + (m === tmSel ? ' sel' : '') + (m.hp <= 0 ? ' ko' : '') + (m.shiny ? ' shiny' : ''));
     const im = el('img'); im.src = monImg(m.dex, m.shiny); im.onerror = () => { im.onerror = null; im.src = monArt(m.dex, m.shiny); };
     const g = GENDER[m.gender] || GENDER.N;
@@ -1026,14 +1088,16 @@ function renderTeam() {
     const xb = el('div', 'ts-bar xp'); const xf = el('i'); xf.style.width = xp.ratio * 100 + '%'; xb.appendChild(xf);
     const info = el('div', 'ts-info'); info.append(top, hb, el('span', 'ts-hp', m.hp <= 0 ? 'K.O.' : `${m.hp} / ${maxHp(m)} PV${m.status ? ' · ' + STATUS_NAME[m.status] : ''}`), xb);
     d.append(el('span', 'ts-n', i + 1), im, info);
-    d.addEventListener('click', () => { tmSel = m; renderTeam(); });
+    d.dataset.slot = i; d.title = 'Glisse-le pour changer sa place dans l’équipe';
+    d.addEventListener('click', () => { if (tmJustDragged) return; tmSel = m; renderTeam(); });
+    tmDraggable(d, { kind: 'team', m });
     tb.appendChild(d);
   }
   renderTeamDetail();
   // collection
   const coll = $('tmColl'); coll.innerHTML = '';
   const rest = p.mons.filter(m => !inTeam(p, m)).sort((a, b) => b.level - a.level);
-  $('tmCollTitle').textContent = `📦 Collection (${rest.length}) — clique pour voir, « + » pour l'ajouter à l'équipe`;
+  $('tmCollTitle').textContent = `📦 Collection (${rest.length}) — clique pour voir, glisse un Pokémon sur une place de l'équipe (ou « + »)`;
   if (!rest.length) coll.appendChild(el('p', 'empty', 'Tous tes Pokémon sont dans ton équipe. Capture-en d\'autres sur les îles !'));
   for (const m of rest) {
     const d = el('div', 'tc' + (m === tmSel ? ' sel' : '') + (m.shiny ? ' shiny' : ''));
@@ -1041,7 +1105,8 @@ function renderTeam() {
     const add = el('button', 'tc-add', '+'); add.title = "Ajouter à l'équipe"; add.disabled = p.team.length >= 6;
     add.addEventListener('click', ev => { ev.stopPropagation(); X.toast(toggleTeam(p, m)); tmSel = m; renderTeam(); X.updateHUD(true); X.saveGame(); });
     d.append(im, el('b', '', m.name), el('span', '', `Niv. ${m.level}`), add);
-    d.addEventListener('click', () => { tmSel = m; renderTeam(); });
+    d.addEventListener('click', () => { if (tmJustDragged) return; tmSel = m; renderTeam(); });
+    tmDraggable(d, { kind: 'coll', m });
     coll.appendChild(d);
   }
 }
