@@ -961,7 +961,7 @@ function buildStage() {
 const STATIONS = {
   mijot: { name: 'Castelmijot', land: () => [CX - 12, S.q2a + 2.4], yaw: Math.PI / 2 },
   friche: { name: 'la Friche de Rouillac', land: () => [-226, FR.track + 4.3], yaw: Math.PI },
-  lac: { name: 'Lacsérène', land: () => [190, LH.z1 - 3.4], yaw: Math.PI },
+  lac: { name: 'Lacsérène', land: () => [191.6, LH.z1 - 6], yaw: Math.PI },   // entre deux colonnes de l'abri, loin du train (place pour la caméra)
 };
 /** le voyage en train (ou en draisine). opts.derail : l'accident près de la Friche de Rouillac */
 export async function rideTrain(from, to, opts = {}) {

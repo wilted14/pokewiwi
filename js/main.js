@@ -1478,6 +1478,7 @@ function snapCam() {
   const p = cur(); if (!p) return; const t = p.tpos, cp = Math.cos(p.camPitch), d = p.camDist;
   camera.position.set(t.x + Math.sin(p.camYaw) * cp * d, t.y + 2 + Math.sin(p.camPitch) * d, t.z + Math.cos(p.camYaw) * cp * d); camLook.set(t.x, t.y + 2, t.z);
   clampRoomCam(p, camera.position); camera.lookAt(camLook);
+  liftK = 0; armK = 1; camLift = 0; camDistS = d;   // téléportation (porte, train, soin…) : la caméra repart d'une vue normale
 }
 /** Dans une pièce, la caméra reste à l'intérieur des murs (vue « maison de poupée ») */
 function clampRoomCam(p, v) {
@@ -1528,9 +1529,16 @@ function armFree(from, to) {
   }
   return 1;
 }
-let armK = 1, liftK = 0, camMode = '', footK = 1, camLift = 0, camDistS = 10;
-const _v3 = new THREE.Vector3();
+let armK = 1, liftK = 0, liftP = 0, camMode = '', footK = 1, camLift = 0, camDistS = 10;
+const _v3 = new THREE.Vector3(), _v4 = new THREE.Vector3();
 const LIFT_PITCH = 1.1;   // ~63° : vue plongeante quand un mur est juste derrière
+const LOW_PITCH = 0.04;   // presque à l'horizontale : pour passer sous un toit (abri de quai, halle, auvent)
+/** longueur libre (m) du bras de caméra pour un angle donné */
+function armLen(t, yaw, pitch, d) {
+  const cp = Math.cos(pitch);
+  _v4.set(t.x + Math.sin(yaw) * cp * d, t.y + 2.0 + Math.sin(pitch) * d, t.z + Math.cos(yaw) * cp * d);
+  return armFree(_v2, _v4) * d;
+}
 function updateCamera(dt) {
   if (state === 'create') { controls.update(); focus.copy(controls.target); return; }
   if (state !== 'play') { controls.update(); focus.copy(previewShip ? previewShip.root.position : ATELIER_POS); return; }
@@ -1558,13 +1566,22 @@ function updateCamera(dt) {
     const d = camDistS;
     _v2.set(t.x, t.y + 2.0, t.z);
     // dos à un mur : plutôt que de se coller au dresseur, la caméra monte et regarde par-dessus (avec une marge, pour ne pas clignoter)
+    // Bras gêné : on essaie de passer au-dessus (mur juste derrière) ou en dessous (toit au-dessus de la tête), et on ne garde
+    // ce détour que s'il dégage vraiment la vue. Sinon le bras se raccourcit simplement (plus bas). Avant, la caméra montait
+    // toujours : sous un toit, elle se collait au-dessus de la tête et ne redescendait qu'une fois 7 m dégagés.
     if (p.island === REGION) {
-      const cp0 = Math.cos(p.camPitch);
-      _v1.set(t.x + Math.sin(p.camYaw) * cp0 * d, t.y + 2.0 + Math.sin(p.camPitch) * d, t.z + Math.cos(p.camYaw) * cp0 * d);
-      const free = armFree(_v2, _v1) * d, want = free < 4.5 ? 1 : free > 7 ? 0 : (liftK > 0.5 ? 1 : 0);
+      const free = armLen(t, p.camYaw, p.camPitch, d), need = Math.min(2.5, d * 0.4), ok = Math.min(4.5, d * 0.6);
+      let want = 0, to = liftP;
+      if (free < need || (liftK > 0.5 && free < ok)) {
+        const up = p.camPitch < LIFT_PITCH - 0.1 ? armLen(t, p.camYaw, LIFT_PITCH, d) : 0;
+        const low = p.camPitch > LOW_PITCH + 0.1 ? armLen(t, p.camYaw, LOW_PITCH, d) : 0;
+        if (low > free + 1.5 && low >= up - 1) { want = 1; to = LOW_PITCH; }        // passer dessous : la vue reste naturelle
+        else if (up > free + 1.5) { want = 1; to = LIFT_PITCH; }
+      }
+      if (liftK < 0.02) liftP = to; else liftP += (to - liftP) * (1 - Math.exp(-dt * 3));
       liftK += (want - liftK) * (1 - Math.exp(-dt * (want ? 4 : 2)));
     } else liftK = 0;
-    const pitch = p.camPitch < LIFT_PITCH ? p.camPitch + (LIFT_PITCH - p.camPitch) * liftK : p.camPitch, cp = Math.cos(pitch);
+    const pitch = p.camPitch + (liftP - p.camPitch) * liftK, cp = Math.cos(pitch);
     _v1.set(t.x + Math.sin(p.camYaw) * cp * d, t.y + 2.0 + Math.sin(pitch) * d, t.z + Math.cos(p.camYaw) * cp * d);
     // relief entre le dresseur et la caméra : on monte juste ce qu'il faut, en douceur
     let lift = 0;
@@ -1822,6 +1839,12 @@ function titleLaunch() {
   tv.play().catch(() => {});
   if (readAdvSave()) $('tsNew').classList.remove('hidden');
   ts.addEventListener('click', e => { if (e.target.closest('.ts-links')) return; titleGo('start'); });
+  // musique de l'écran titre : on essaie de la lancer tout de suite ; si le navigateur bloque le son
+  // avant le premier geste, le bouton « Activer la musique » la démarre sans lancer la partie
+  const snd = $('tsSound'), sndCheck = () => snd.classList.toggle('hidden', Sound.unlocked());
+  Sound.init(); Sound.setMusic('menu');
+  snd.addEventListener('click', e => { e.stopPropagation(); Sound.unlock(); Sound.setMusic('menu'); setTimeout(sndCheck, 400); });
+  const sndT = setInterval(() => { sndCheck(); if (ts.classList.contains('hidden')) clearInterval(sndT); }, 700); setTimeout(sndCheck, 1500);
   $('tsNew').addEventListener('click', () => titleGo('new')); $('tsSlots').addEventListener('click', () => { Sound.init(); Sound.blip(); openSlots(); }); $('tsModes').addEventListener('click', () => titleGo('modes'));
   addEventListener('keydown', e => { if (!TITLE.go && !ts.classList.contains('hidden') && !openModals.has('slotModal') && (e.code === 'Enter' || e.code === 'Space' || e.code === 'NumpadEnter')) { e.preventDefault(); e.stopImmediatePropagation(); titleGo('start'); } }, true);
 }

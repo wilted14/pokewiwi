@@ -230,7 +230,13 @@ Object.assign(Sound, {
     this.music.cur = cur;
   },
   dropTrack(tr) { clearTimeout(tr.stop); try { tr.el.pause(); tr.src.disconnect(); } catch { } },
+  /** le son est-il réellement audible ? (les navigateurs le bloquent jusqu'au premier clic ou à la première touche) */
+  unlocked() { const c = this.music.cur; return !!this.ctx && this.ctx.state === 'running' && (!c || !c.el.paused); },
+  /** à appeler sur un geste du joueur : réveille le son et relance la musique bloquée par le navigateur */
+  unlock() { this.init(); const c = this.music.cur; if (c && c.el.paused) c.el.play().catch(() => {}); },
 });
+// premier clic / première touche : la musique bloquée au démarrage repart
+for (const ev of ['pointerdown', 'keydown', 'touchstart']) document.addEventListener(ev, () => Sound.unlock(), { capture: true });
 
 /* =====================================================================
    VRAIS BRUITAGES DE COMBAT ET DU MONDE (packs CC0 d'opengameart.org :

@@ -373,6 +373,8 @@ body.in-battle #mintShout{display:none}
 #titleScreen .ts-links button{font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:17px;letter-spacing:.04em;color:#fff;padding:8px 14px;border-radius:12px;cursor:pointer;
   background:rgba(10,16,30,.6);border:2px solid rgba(255,255,255,.45);text-shadow:0 1px 2px #000}
 #titleScreen .ts-links button:hover{background:rgba(255,216,74,.3);border-color:#ffd84a}
+#titleScreen .ts-links .ts-snd{background:rgba(255,190,40,.35);border-color:#ffd84a;animation:tsSnd 1.6s ease-in-out infinite}
+@keyframes tsSnd{0%,100%{transform:scale(1)}50%{transform:scale(1.06)}}
 #titleScreen .ts-load{position:absolute;left:50%;bottom:12%;transform:translateX(-50%);display:flex;align-items:center;gap:10px;font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:22px;color:#fff;text-shadow:0 2px 4px #000}
 #titleScreen .ts-load img{width:34px;height:34px;animation:spin 1s linear infinite}
 #titleScreen .ts-load.hidden{display:none}
