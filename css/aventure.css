@@ -261,6 +261,12 @@ body.in-battle #advObj{display:none}
 .wm-go{cursor:pointer}.wm-go:hover .wm-isle{stroke:#ffd84a;stroke-width:4}
 .wm-dock{fill:#2a75bb;stroke:#fff;stroke-width:2.5}
 .wm-cable{fill:none;stroke:#2a2a2e;stroke-width:2.5;stroke-dasharray:2 5}
+.wm-rail-o{fill:none;stroke:#3a2a1c;stroke-width:5;stroke-linejoin:round}
+.wm-rail{fill:none;stroke:#e8dcc4;stroke-width:2.2;stroke-dasharray:5 4;stroke-linejoin:round}
+.wm-gare{fill:#5a6b7c;stroke:#fff;stroke-width:2}
+.wm-spot{fill:var(--c);stroke:#fff;stroke-width:2.5}
+.wm-inset-t rect{fill:#6b4a2e;stroke:#f3e3bf;stroke-width:2}
+.wm-inset-t text{font-family:'Lilita One','Barlow Condensed',sans-serif;font-size:19px;fill:#fff3c4;text-anchor:middle;pointer-events:none}
 .wm-course{fill:none;stroke:#ffd84a;stroke-width:4;stroke-dasharray:10 7;stroke-linecap:round;filter:drop-shadow(0 0 3px #fff8)}
 .wm-svg{position:absolute;left:0;top:0;overflow:visible}
 .wm-road-o{fill:none;stroke:#5a3d22;stroke-width:7;stroke-linecap:round;stroke-linejoin:round}

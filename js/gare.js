@@ -49,6 +49,8 @@ const PATH5 = [[200, 62], [200, 8], [194, -22], [204, -52], [196, -82], [206, -1
 const STREAM = [[250, 58], [244, 34], [236, 8], [240, -28], [232, -62], [228, -96], [228, -118]];
 const PONDS = [[186, -128, 7.5], [228, -127, 7.5]];
 const BRIDGE5 = [231, 249, -29.8, -26.2];
+/** données utiles à la grande carte de la région */
+export const GARE_MAP = { PATH5, DJ, WH, FR, LH };
 
 /** domaine praticable ajouté à la région (≤ 0 : on peut marcher) */
 export function gareWD(lx, lz) {

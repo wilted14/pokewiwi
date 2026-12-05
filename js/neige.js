@@ -67,6 +67,8 @@ const GYM = { x: -50, z: 1898, w: 40, d: 30 };
 const ICE = [[-12, 1660, 8], [36, 1676, 6.5], [-118, 1704, 7.5], [-150, 1626, 6], [60, 1614, 5], [22, 1452, 5], [-44, 1588, 4.2], [-74, 1170, 5.5]];
 const DRIFT = [[-96, 1616, 7], [-150, 1668, 9], [44, 1640, 7], [-22, 1712, 6], [-84, 1708, 6], [58, 1382, 6], [-2, 1466, 5]];
 const ROWS = [{ z: 1646, x0: -190, x1: 22 }, { z: 1690, x0: -128, x1: 74 }];
+/** données utiles à la grande carte de la région (encart du Grand Nord) */
+export const NORD_MAP = { AP, SA, R6, LEG, COL, CITY, GYM };
 
 const ROUTE_H = lz => 5 + 17 * smooth(1340, 1500, lz) + 2 * smooth(1500, 1600, lz) + 6 * smooth(1600, 1730, lz) + 4 * smooth(1724, 1764, lz);
 /** distance au domaine praticable du Grand Nord */

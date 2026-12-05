@@ -12,12 +12,21 @@ import { terrainHeightAt, PORT } from './world.js';
 import { ISLANDS } from './config.js';
 import { MER } from './mer.js';
 import { BADGES as BADGE_LIST } from './badges.js';
+import { NORD_MAP, NORD_Z, neigeH } from './neige.js';
+import { SABLE_MAP, sableK } from './sable.js';
+import { GARE_MAP } from './gare.js';
 
 // toute la mer : Lumibrise en haut, l'archipel en dessous (coordonnées locales à la région)
 const X0 = -2780 - REGION.x, X1 = 2780 - REGION.x, Z0 = -2780 - REGION.z, Z1 = 3640 - REGION.z;
 const W = 1160, H = Math.round(W * (Z1 - Z0) / (X1 - X0));
 const PIX = 6;   // le relief est mesuré tous les 6 m
 const px = lx => (lx - X0) / (X1 - X0) * W, pz = lz => (lz - Z0) / (Z1 - Z0) * H;
+/* ---------- l'encart du Grand Nord (on y va en avion depuis Lacsérène : il est dessiné à part, en haut à gauche) ---------- */
+const IN = { x0: -420, x1: 840, z0: 1000, z1: 2080, s: 0.3, X: 22, Y: 64 };
+const IW = (IN.x1 - IN.x0) * IN.s, IH = (IN.z1 - IN.z0) * IN.s;
+const inNord = lz => lz > NORD_Z;
+/** position sur la carte (en pixels) d'un point de la région : la carte principale, ou l'encart pour le Grand Nord */
+const proj = (lx, lz) => inNord(lz) ? [IN.X + (lx - IN.x0) * IN.s, IN.Y + (lz - IN.z0) * IN.s] : [px(lx), pz(lz)];
 
 /* ---------- les îles à venir ---------- */
 const ISLES = [
@@ -110,29 +119,29 @@ const PX_PAL = {
   psy:    { sand: [244, 222, 214], g1: [214, 164, 214], g2: [190, 140, 206], forest: [150, 104, 184], hill: [226, 180, 220], rock: [170, 140, 180], snow: [255, 240, 255] },
   spectre:{ sand: [160, 156, 170], g1: [104, 98, 130], g2: [88, 84, 116], forest: [62, 58, 92], hill: [116, 106, 136], rock: [92, 86, 112], snow: [206, 196, 236] },
   fer:    { sand: [200, 200, 196], g1: [150, 160, 150], g2: [130, 140, 132], forest: [96, 108, 100], hill: [150, 150, 156], rock: [120, 124, 132], snow: [230, 232, 240] },
+  desert: { sand: [246, 222, 160], g1: [236, 206, 140], g2: [222, 186, 118], forest: [204, 160, 100], hill: [184, 132, 92], rock: [150, 112, 88], snow: [236, 214, 170] },
   port:   { sand: [214, 176, 116], g1: [196, 156, 98], g2: [180, 140, 88], forest: [150, 112, 70], hill: [200, 170, 120], rock: [150, 140, 130], snow: [240, 230, 210] },
 };
 function smoothLand(h, P, n) {
   const g = { sand: P.sand, grass: P.g1, grass2: P.g2, forest: P.forest, hill: P.hill, rock: P.rock, snow: P.snow };
   return landColor(h, g, n);
 }
-async function paintNow(gen) {
-  const onProgress = k => PROG && PROG(k);
-  // relief mesuré tous les 6 m, puis peint en douceur (dégradés, ombrage, grain du papier) en double taille
-  const PW = Math.round((X1 - X0) / PIX), PH = Math.round((Z1 - Z0) / PIX);
+/** relief mesuré sur une grille (sample(lx, lz) → [hauteur, palette]), puis peint en douceur (dégradés, ombrage) */
+async function paintGrid(x0, z0, PW, PH, pix, sample, gen, onProgress, p0, p1) {
+  const pr = k => onProgress(p0 + (p1 - p0) * k);
   const small = document.createElement('canvas'); small.width = PW; small.height = PH; const sg = small.getContext('2d');
   const img = sg.createImageData(PW, PH), d = img.data, hs = new Float32Array(PW * PH), pals = new Array(PW * PH);
   for (let y = 0; y < PH; y++) {
-    const lz = Z0 + (y + 0.5) * PIX;
-    for (let x = 0; x < PW; x++) { const lx = X0 + (x + 0.5) * PIX, [h, p] = worldAt(lx, lz); hs[y * PW + x] = h; pals[y * PW + x] = p; }
-    const b = breathe(); if (b) { onProgress(y / PH * 0.75); await b; if (gen !== GEN) return null; }
+    const lz = z0 + (y + 0.5) * pix;
+    for (let x = 0; x < PW; x++) { const lx = x0 + (x + 0.5) * pix, [h, p] = sample(lx, lz); hs[y * PW + x] = h; pals[y * PW + x] = p; }
+    const b = breathe(); if (b) { pr(y / PH * 0.75); await b; if (gen !== GEN) return null; }
   }
   // distance à la côte (en pixels, jusqu'à 12) : haut-fonds clairs près des îles, mer profonde au large
   const dist = new Float32Array(PW * PH).fill(99);
   for (let i = 0; i < hs.length; i++) if (hs[i] > 0.4) dist[i] = 0;
   for (let pass = 0; pass < 12; pass++) for (let y = 1; y < PH - 1; y++) for (let x = 1; x < PW - 1; x++) { const i = y * PW + x; const m = Math.min(dist[i - 1], dist[i + 1], dist[i - PW], dist[i + PW]) + 1; if (m < dist[i]) dist[i] = m; }
   for (let y = 0; y < PH; y++) for (let x = 0; x < PW; x++) {
-    if (x === 0) { const b = breathe(); if (b) { onProgress(0.75 + y / PH * 0.2); await b; if (gen !== GEN) return null; } }
+    if (x === 0) { const b = breathe(); if (b) { pr(0.75 + y / PH * 0.25); await b; if (gen !== GEN) return null; } }
     const i = y * PW + x, h = hs[i], n = fbm(x * 0.06, y * 0.06, 2);
     let c;
     if (h <= 0.4) {
@@ -152,6 +161,15 @@ async function paintNow(gen) {
     const k4 = i * 4; d[k4] = c[0]; d[k4 + 1] = c[1]; d[k4 + 2] = c[2]; d[k4 + 3] = 255;
   }
   sg.putImageData(img, 0, 0);
+  return small;
+}
+/** le Grand Nord : neige, puis le dégel et le désert des Sables d'Or */
+const nordAt = (lx, lz) => [neigeH(lx, lz), sableK(lx, lz) > 0.5 ? 'desert' : 'glace'];
+async function paintNow(gen) {
+  const onProgress = k => PROG && PROG(k);
+  const PW = Math.round((X1 - X0) / PIX), PH = Math.round((Z1 - Z0) / PIX);
+  const small = await paintGrid(X0, Z0, PW, PH, PIX, worldAt, gen, onProgress, 0, 0.8); if (!small) return null;
+  const IP = 4, inset = await paintGrid(IN.x0, IN.z0, Math.round((IN.x1 - IN.x0) / IP), Math.round((IN.z1 - IN.z0) / IP), IP, nordAt, gen, onProgress, 0.8, 0.97); if (!inset) return null;
   // agrandi en douceur, puis grain du papier et vignette
   const SS = 2, cv = document.createElement('canvas'); cv.width = PW * SS; cv.height = PH * SS; cv.style.width = W + 'px'; cv.style.height = H + 'px';
   const g = cv.getContext('2d'); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(small, 0, 0, cv.width, cv.height);
@@ -159,26 +177,37 @@ async function paintNow(gen) {
   for (let i = 0; i < 30000; i++) { g.fillStyle = `rgba(120,96,60,${Math.random() * 0.06})`; g.fillRect(Math.random() * cv.width, Math.random() * cv.height, 2, 2); }
   const vg = g.createRadialGradient(cv.width / 2, cv.height / 2, cv.width * 0.4, cv.width / 2, cv.height / 2, cv.width * 0.85); vg.addColorStop(0, 'rgba(255,255,255,1)'); vg.addColorStop(1, 'rgba(200,172,124,1)'); g.fillStyle = vg; g.fillRect(0, 0, cv.width, cv.height);
   g.globalCompositeOperation = 'source-over';
+  { const k = cv.width / W, x = IN.X * k, y = IN.Y * k, w = IW * k, h = IH * k, m = 6 * k;
+    g.fillStyle = 'rgba(40,24,10,.35)'; g.fillRect(x - m + 4 * k, y - m + 5 * k, w + 2 * m, h + 2 * m);   // ombre portée
+    g.fillStyle = '#f3e3bf'; g.fillRect(x - m, y - m, w + 2 * m, h + 2 * m);
+    g.drawImage(inset, x, y, w, h);
+    g.strokeStyle = '#6b4a2e'; g.lineWidth = 2.5 * k; g.strokeRect(x - m, y - m, w + 2 * m, h + 2 * m); g.lineWidth = 1.2 * k; g.strokeRect(x, y, w, h); }
   if (gen !== GEN) return null;
   cv.className = 'wm-canvas'; CACHE = cv; onProgress(1); return cv;
 }
 
 /* ---------- surcouche : routes, lieux, étiquettes ---------- */
 const BADGES = BADGE_LIST.map(b => [b.id, b.name, b.col, b.ic, b.type, b.img]);
-const poly = pts => pts.map(([x, z]) => `${px(x).toFixed(1)},${pz(z).toFixed(1)}`).join(' ');
+const poly = pts => pts.map(([x, z]) => proj(x, z).map(v => v.toFixed(1)).join(',')).join(' ');
 function svgOverlay(p) {
   const f = p.adv.flags || {}, vis = MAPDATA.visited(), badges = p.adv.badges || [];
   const T = [];
-  const road = (pts, label, lab) => { T.push(`<polyline class="wm-road-o" points="${poly(pts)}"/><polyline class="wm-road" points="${poly(pts)}"/>`); if (label) T.push(`<text class="wm-lbl road" x="${px(lab[0])}" y="${pz(lab[1])}">${label}</text>`); };
+  const road = (pts, label, lab) => { T.push(`<polyline class="wm-road-o" points="${poly(pts)}"/><polyline class="wm-road" points="${poly(pts)}"/>`); if (label) { const [lx, ly] = proj(lab[0], lab[1]); T.push(`<text class="wm-lbl road" x="${lx.toFixed(1)}" y="${ly.toFixed(1)}">${label}</text>`); } };
   road(MAPDATA.PATH, 'Route 1', [44, 60]);
   road(MAPDATA.EXIT.concat(MAPDATA.ROUTE2.slice(1)), 'Route 2', [118, -440]);
   road(MAPDATA.ROUTE3, 'Route 3', [-112, -630]);
   road(MAPDATA.ROUTE4, 'Route 4', [-440, -110]);
+  // la ligne Express Lumibrise : gare de Castelmijot → friche de Rouillac → halte de Lacsérène
+  const RAIL = [[-369, 72], [-330, 96], [-290, 110], [GARE_MAP.FR.x0, GARE_MAP.FR.track], [GARE_MAP.FR.x1, GARE_MAP.FR.track], [-60, 100], [60, 86], [GARE_MAP.LH.x0, GARE_MAP.LH.track], [GARE_MAP.LH.x1, GARE_MAP.LH.track]];
+  T.push(`<polyline class="wm-rail-o" points="${poly(RAIL)}"/><polyline class="wm-rail" points="${poly(RAIL)}"/>`);
+  road(GARE_MAP.PATH5, 'Route 5', [236, -60]);
+  road(NORD_MAP.R6, 'Route 6', [-108, 1560]);
+  road(SABLE_MAP.R7, 'Route 7', [300, 1858]);
   T.push(`<polyline class="wm-cable" points="${poly([[-310, -305], [-412, -178]])}"/>`);
   road([[-232, -395], [-254, -395]]);
   // le cap en cours : le courant lumineux, en pointillés dorés
   // les pastilles et les noms gardent une taille lisible quel que soit le zoom (data-s : taille mini à l'écran)
-  const at = (x, z) => `data-x="${px(x).toFixed(1)}" data-y="${pz(z).toFixed(1)}" transform="translate(${px(x).toFixed(1)},${pz(z).toFixed(1)})"`;
+  const at = (x, z) => { const [X, Y] = proj(x, z).map(v => v.toFixed(1)); return `data-x="${X}" data-y="${Y}" transform="translate(${X},${Y})"`; };
   const ptAttrs = (id, info, course) => `data-id="${id}"${course ? ` data-course="${course}"` : ''} data-info="${encodeURIComponent(JSON.stringify(info))}"`;
   const mark = (id, x, z, svg, info, course, s = 0.9) => T.push(`<g class="wm-pt wm-sc${course ? ' wm-go' : ''}" data-s="${s}" ${ptAttrs(id, info, course)} ${at(x, z)}>${svg}</g>`);
   const label = (x, z, html, s) => T.push(`<g class="wm-sc" data-s="${s}" ${at(x, z)}>${html}</g>`);
@@ -190,6 +219,7 @@ function svgOverlay(p) {
     if (gymIdx != null) { const B = BADGES[gymIdx], own = badges.includes(B[0]); gym = `<g class="wm-pt" transform="translate(17,-15)" ${ptAttrs(name + '-arene', { t: 'Arène de ' + name, s: `Type ${B[4]} · Badge ${B[1]}`, d: own ? '🏅 Badge obtenu !' : 'Badge pas encore obtenu' })}><circle r="9" class="wm-gym ${own ? 'own' : ''}" style="--c:${B[2]}"/><text class="wm-ic" y="4">${B[3]}</text></g>`; }
     mark(name, x, z, `<rect x="-11" y="-11" width="22" height="22" rx="5" class="wm-town ${known ? '' : 'unk'}" style="--c:${col}"/><path d="M-7 -1 L0 -7 L7 -1 Z" fill="#fff" opacity=".9"/><rect x="-4.5" y="-1" width="9" height="6" fill="#fff" opacity=".9"/><text class="wm-lbl town" y="28">${name}</text>${gym}`, info);
   };
+  const gymMark = (name, x, z, gymIdx, where) => { const B = BADGES[gymIdx], own = badges.includes(B[0]); mark(name + '-arene', x, z, `<circle r="9" class="wm-gym ${own ? 'own' : ''}" style="--c:${B[2]}"/><text class="wm-ic" y="4">${B[3]}</text>`, { t: 'Arène de ' + name, s: `Type ${B[4]} · Badge ${B[1]}`, d: (own ? '🏅 Badge obtenu ! ' : 'Badge pas encore obtenu. ') + where }, null, 0.85); };
   town('Bourg-Pépère', 0, 228, '#3ecf8e', null, { t: 'Bourg-Pépère', s: 'Ta ville natale', d: 'La maison, le labo du Prof. Fougère, un potager et un Ronflex qui dort.' });
   town('Galetville', 0, -165, '#c0392b', 0, { t: 'Galetville', s: 'La ville au cœur de pierre', d: 'Centre Pokémon, Boutique, Café du Roc, marché… et la tour de Téo le Téléporteur.' });
   town('Port-Brume', 62, -745, '#2a75bb', 1, { t: 'Port-Brume', s: 'Port, plage et Arène Eau', d: 'Le ponton du vieux loup de mer, la crêperie et la plus belle plage de la région.' });
@@ -197,6 +227,22 @@ function svgOverlay(p) {
   town('Castelmijot', -362, 6, '#e8742c', 3, { t: 'Castelmijot', s: 'Le village gourmand, sur le plateau', d: 'Marché, saucissons qui sèchent au vent… et l\'Arène-boucherie du Champion Merguez. On y monte en téléphérique depuis le Mont-Éclair.' });
   mark('grotte', -205, -520, `<path d="M-11 6 Q-11 -9 0 -9 Q11 -9 11 6 Z" class="wm-cave"/><path d="M-5 6 Q-5 -2 0 -2 Q5 -2 5 6 Z" fill="#120c08"/>`, { t: 'Grotte du Mont-Éclair', s: 'Deux niveaux', d: 'Prends l\'escalier au niveau 1, puis la sortie lumineuse du niveau 2.' }, null, 0.7);
   mark('tele', -93, -203, `<circle r="7" fill="#7a2fd0" stroke="#fff" stroke-width="2"/><text class="wm-ic s" y="3.5">✦</text>`, { t: 'Tour du Téléporteur', s: 'Téo et ses Abra', d: 'Parle à Téo ou à un Abra pour aller dans les villes déjà visitées.' }, null, 0.6);
+  // Lacsérène et son dojo (Arène n° 5), la friche, la gare, l'aérodrome
+  town('Lacsérène', 200, 30, '#4fb0a0', null, { t: 'Lacsérène', s: 'Jardins, eau claire et dojo', d: 'Le village des jardins, la halte de l\'Express, un ruisseau plein de Poissirène… et, au nord par la Route 5, le dojo du Maître Kinku.' });
+  gymMark('Lacsérène', GARE_MAP.DJ.x, GARE_MAP.DJ.z, 4, 'Le dojo du Maître Kinku, au bout de la Route 5, derrière le sanctuaire.');
+  mark('gareM', -369, 72, `<rect x="-8" y="-6" width="16" height="12" rx="3" class="wm-gare"/><text class="wm-ic s" y="3.5">🚉</text>`, { t: 'Gare de Castelmijot', s: 'Express Lumibrise', d: 'Le train part du plateau de Castelmijot et file jusqu\'à Lacsérène, en passant par la friche de Rouillac.' }, null, 0.8);
+  mark('friche', GARE_MAP.WH.x, GARE_MAP.WH.z, `<circle r="8" class="wm-spot" style="--c:#8a7a6a"/><text class="wm-ic s" y="3.5">🏭</text>`, { t: 'Friche de Rouillac', s: 'Ancienne zone industrielle', d: 'Rails rouillés, wagons abandonnés et le mystérieux entrepôt n° 7.' }, null, 0.8);
+  mark('aero', (NORD_MAP.AP[0] + NORD_MAP.AP[1]) / 2, (NORD_MAP.AP[2] + NORD_MAP.AP[3]) / 2, `<circle r="9" class="wm-spot" style="--c:#3a7bd5"/><text class="wm-ic s" y="3.5">✈️</text>`, { t: 'Aérodrome de Lacsérène', s: 'Vols vers le Grand Nord', d: 'Un petit avion t\'emmène jusqu\'au Grand Nord (voir l\'encart en haut à gauche de la carte).' }, null, 0.85);
+  // l'encart du Grand Nord
+  T.push(`<g class="wm-inset-t"><rect x="${IN.X - 6}" y="${IN.Y - 40}" width="${IW + 12}" height="30" rx="6"/><text x="${IN.X + IW / 2}" y="${IN.Y - 19}">✈️ Le Grand Nord</text></g>`);
+  T.push(`<text class="wm-lbl small" x="${IN.X + IW - 8}" y="${IN.Y + IH - 8}" style="text-anchor:end">en avion depuis Lacsérène</text>`);
+  { const A = NORD_MAP.SA; mark('aeroN', (A[0] + A[1]) / 2, (A[2] + A[3]) / 2, `<circle r="9" class="wm-spot" style="--c:#3a7bd5"/><text class="wm-ic s" y="3.5">✈️</text>`, { t: 'Aérodrome du Grand Nord', s: 'Arrivée des vols de Lacsérène', d: 'La piste au milieu de la neige. La Route 6 part vers le nord, jusqu\'à Cimegivre.' }, null, 0.85); }
+  mark('givrelune', NORD_MAP.LEG.x, NORD_MAP.LEG.z, `<circle r="7" fill="#9fd8ff" stroke="#fff" stroke-width="2"/><text class="wm-ic s" y="3.5">✦</text>`, { t: 'Sanctuaire Givrelune', s: 'Un lieu sacré', d: 'Un sentier part de la prairie enneigée… on dit qu\'un Pokémon légendaire y attend.' }, null, 0.8);
+  { const C = NORD_MAP.COL; label((C[0] + C[1]) / 2, (C[2] + C[3]) / 2, `<text class="wm-lbl small">Col des Rafales</text>`, 0.6); }
+  { const C = NORD_MAP.CITY; town('Cimegivre', (C[0] + C[1]) / 2, (C[2] + C[3]) / 2 - 10, '#6ad0ff', 5, { t: 'Cimegivre', s: 'La cité des glaces et des dragons', d: 'Une fontaine-dragon sculptée dans la glace, le Centre Pokémon, la boutique… et le palais de glace de Drake.' }); }
+  mark('ruines', SABLE_MAP.RUINS.x, SABLE_MAP.RUINS.z, `<circle r="7" class="wm-spot" style="--c:#a8785a"/><text class="wm-ic s" y="3.5">🏛️</text>`, { t: 'Ruines ensablées', s: 'Route 7', d: 'De vieilles colonnes à moitié enfouies dans les dunes. Attention aux sables mouvants !' }, null, 0.75);
+  { const C = SABLE_MAP.CITY7; town("Sables-d'Or", (C[0] + C[1]) / 2, (C[2] + C[3]) / 2 - 20, '#e0b040', 6, { t: "Sables-d'Or", s: "L'oasis du désert", d: "Une oasis, un marché sous les voiles… et le Temple des Mirages du Champion Mcrk9." }); }
+  mark('fusee', SABLE_MAP.PAD.x, SABLE_MAP.PAD.z, `<circle r="8" class="wm-spot" style="--c:#d0d6e0"/><text class="wm-ic s" y="3.5">🚀</text>`, { t: 'Base spatiale', s: "Sables-d'Or", d: 'La piste de lancement et sa grande fusée, à l\'est de la ville.' }, null, 0.8);
   mark('plage', 40, -868, `<circle r="5" fill="#ffd84a" stroke="#fff" stroke-width="2"/><text class="wm-lbl small" y="-9">Plage</text>`, { t: 'Plage de Port-Brume', s: 'Baignade surveillée', d: 'Parasols, glaces Fraise-Bulbizarre et un Pikachu qui fait du surf.' }, null, 0.6);
   // l'archipel : chaque île est cliquable (fiche, et cap dessus si on a un bateau)
   const boat = !!(f.bateau), seenSet = p.visited || new Set(), U = W / (X1 - X0);
@@ -321,6 +367,6 @@ export async function openWorldMap(p, ctx) {
   ROOT._lastK = null; ROOT._unpin();
   ROOT._fit();
   const me = playerSpot(p), vw = ROOT.querySelector('.wm-view');
-  const center = () => { ROOT._fit(); if (!me) return; const z0 = p.mode === 'boat' ? 2.2 : 3.2, k = view.k * z0, cx = px(me.x) * k, cy = pz(me.z) * k; view.k = k; view.x = vw.clientWidth / 2 - cx; view.y = vw.clientHeight / 2 - cy; ROOT._apply(); const zl = ROOT.querySelector('.wm-zoom'); if (zl) zl.textContent = '×' + z0.toFixed(1); };
+  const center = () => { ROOT._fit(); if (!me) return; const z0 = p.mode === 'boat' ? 2.2 : 3.2, k = view.k * z0, [mx, my] = proj(me.x, me.z), cx = mx * k, cy = my * k; view.k = k; view.x = vw.clientWidth / 2 - cx; view.y = vw.clientHeight / 2 - cy; ROOT._apply(); const zl = ROOT.querySelector('.wm-zoom'); if (zl) zl.textContent = '×' + z0.toFixed(1); };
   center(); requestAnimationFrame(center);   // une 2e fois quand la fenêtre a sa taille définitive
 }

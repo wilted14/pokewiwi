@@ -45,6 +45,8 @@ const PAD = { x: 684, z: 1846 };                       // le pas de tir
 const TENT = [224, 1788];                              // la tente du nomade
 /** sables mouvants : [x, z, rayon] (le dernier est en plein sur le chemin) */
 const QS = [[252, 1866, 7], [298, 1794, 6], [372, 1856, 8], [240, 1770, 5.5], [404, 1772, 6.5], [352, 1828, 5], [380, 1797, 5.5]];
+/** données utiles à la grande carte de la région */
+export const SABLE_MAP = { R7, DUNES, RUINS, CITY7, SPACE, OASIS, GYM7, PAD };
 
 const BASE7 = lx => lerp(34, 12, smooth(112, 240, lx));
 /** domaine praticable des Sables d'Or (≤ 0 : on peut marcher) */
