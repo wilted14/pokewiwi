@@ -30,6 +30,7 @@ import { Sound } from './audio.js';
 import { actOf, HELD, boundFromDefault, ACTIONS, BIND, RESERVED, keyName, keyOf, setKey, resetKeys, refreshKeyLabels } from './touches.js';
 import { CFG, ECO, ITEMS, LOTS, BALLS, ISLANDS, FIGUREHEADS, ACCESSORIES, HULL_PATTERNS, HULL_FINISHES, TRAINERS, LOOK_PARTS, STRAT_SHOP } from './config.js';
 import { badgeCount } from './regles.js';
+import { BADGES as BADGE_LIST, badgeIcon } from './badges.js';
 
 window.__moduleLoaded = true;
 const $ = id => document.getElementById(id);
@@ -1879,7 +1880,7 @@ $('acName').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preven
 
 /* ---------- HUD de l'aventure : carte de dresseur, équipe, touches ---------- */
 export const ADV_RANKS = ['Dresseur Débutant', 'Dresseur Junior', 'Dresseur Confirmé', 'Dresseur As', 'Dresseur d\'Élite', 'Maître Pokémon'];
-const HUD_BADGES = [['galet', 'Rocaille', '#b07a3a', '🪨'], ['ressac', 'Torrent', '#2a9bd6', '🌊'], ['foudre', 'Voltage', '#ffd000', '⚡'], ['cassoulet', 'Cassoulet', '#e8742c', '🍲'], ['b5', '', '', ''], ['b6', '', '', ''], ['b7', '', '', ''], ['b8', '', '', '']];
+// les badges : js/badges.js (BADGE_LIST)
 let advHudKey = '';
 /** portrait du personnage (rendu 3D de son visage) pour le médaillon de la carte de profil */
 let portraitURL = null, portraitBusy = false;
@@ -1927,7 +1928,7 @@ function renderAdvBar(p) {
   $('abMoney').textContent = fmt(p.money);
   $('ahDex').textContent = `📕 ${p.dexCaught.size} pris · ${p.dexSeen.size} vus`;
   const bg = $('abBadges'); bg.innerHTML = '';
-  HUD_BADGES.forEach(([id, n, col, ic], i) => { const own = badges.includes(id), b = el('span', 'ah-badge' + (own ? ' own' : '')); if (own) { b.style.setProperty('--c', col); b.textContent = ic; b.title = 'Badge ' + n; } else b.title = 'Badge ' + (i + 1) + ' : pas encore obtenu'; bg.appendChild(b); });
+  BADGE_LIST.forEach((B, i) => { const own = badges.includes(B.id), b = el('span', 'ah-badge' + (own ? ' own' : '') + (own && B.img ? ' img' : '')); if (own) { b.style.setProperty('--c', B.col); b.appendChild(badgeIcon(B)); b.title = 'Badge ' + B.name; } else b.title = 'Badge ' + (i + 1) + ' : pas encore obtenu'; bg.appendChild(b); });
   // équipe
   const t = $('abTeam'); t.innerHTML = '';
   for (let i = 0; i < 6; i++) {
@@ -1981,7 +1982,7 @@ function openAdvMenu() {
 }
 function openTrainerCard() {
   const p = cur(), c = $('trainerCard'); c.innerHTML = '';
-  const BADGES = [['galet', 'Rocaille', '#9a8f80'], ['ressac', 'Torrent', '#2a9bd6'], ['foudre', 'Voltage', '#ffd000'], ['cassoulet', 'Cassoulet', '#e8742c'], ['?', '???', '#555'], ['?', '???', '#555'], ['?', '???', '#555'], ['?', '???', '#555']];
+
   c.append(el('button', 'close', '✕'));
   c.querySelector('.close').addEventListener('click', () => closeModal('cardModal'));
   c.append(el('h2', '', '🪪 Carte de dresseur'));
@@ -1989,7 +1990,7 @@ function openTrainerCard() {
   info.append(el('div', 'tc-name', p.cfg.pseudo), el('div', '', `💰 ${fmt(p.money)}`), el('div', '', `📕 Pokédex : ${[...p.dexCaught].length} capturés · ${[...p.dexSeen].length} vus`), el('div', '', `⚔️ Dresseurs battus : ${p.adv.defeated.length}`));
   c.appendChild(info);
   const bg = el('div', 'tc-badges');
-  BADGES.forEach(([id, n, col], i) => { const own = p.adv.badges.includes(id); const b = el('div', 'tc-badge' + (own ? ' own' : '')); b.style.setProperty('--c', col); b.append(el('span', '', own ? '🏅' : '·'), el('small', '', own ? 'Badge ' + n : 'Badge ' + (i + 1))); bg.appendChild(b); });
+  BADGE_LIST.forEach((B, i) => { const own = p.adv.badges.includes(B.id); const b = el('div', 'tc-badge' + (own ? ' own' : '')); b.style.setProperty('--c', B.col); b.append(own ? badgeIcon(B, 'tc-bimg') : el('span', '', '·'), el('small', '', own ? 'Badge ' + B.name : 'Badge ' + (i + 1))); bg.appendChild(b); });
   c.appendChild(bg);
   openModal('cardModal');
 }

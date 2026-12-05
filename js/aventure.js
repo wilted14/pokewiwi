@@ -30,6 +30,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { pokeHouse, pokeGym, mergeByMat, doorPixTex, stoneTex, pixMat, tiledBox, grassPixTex } from './pixel.js';
 import { chooseStarter } from './starter.js';
 import { levelCap } from './regles.js';
+import { badgeAward } from './badges.js';
 import { initGare, gareWD, garePlateau, gareDip, gareBlocked, gareTint, gareClear, fenceSkip, gareZone, garePatches, buildGare, gareSync, gareUpdate, gareNpcs, gareWalkers, gareObjective } from './gare.js';
 import { NORD_Z, initNeige, neigeWD, neigeH, aeroFlat, neigeBlocked, neigeSurface, neigeGround, neigeZone, neigeFenceSkip, neigePatches, buildNeige, neigeSync, neigeUpdate, neigeNpcs, neigeWalkers, neigeObjective } from './neige.js';
 
@@ -2565,6 +2566,7 @@ async function runTrainer(n) {
 async function leaderWon(n) {
   const p = P(), f = F(), b = n.badge; face(n);
   f[b.flag] = true; if (!p.adv.badges.includes(b.id)) p.adv.badges.push(b.id); Sound.jingle && Sound.jingle('lot'); X.confetti && X.confetti();
+  await badgeAward(b.id);   // le badge apparaît en grand
   await say(null, `🏅 ${pname()} reçoit le {b}${b.name}{/b} de ${n.name.replace(/ «.*$/, '')} !`);
   { const cap = levelCap(p); await say(null, cap < 100 ? `📈 Le plafond de niveau passe à {b}Nv. ${cap}{/b} : tes Pokémon peuvent de nouveau progresser !` : '📈 Plus aucun plafond de niveau : tes Pokémon peuvent monter jusqu\'au niveau 100 !'); }
   const lines = b.lines || (b.id === 'galet' ? ['Avec ce badge, l\'Agent Bastien te laissera passer vers la Route 2, au nord-est de la ville.', 'Et prends ça aussi : 3 {b}Super Balls{/b}. Elles attrapent mieux que les Poké Balls. Presque aussi bien que moi au ping-pong.']

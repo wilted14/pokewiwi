@@ -11,6 +11,7 @@ import { REGION, ADV, MAPDATA, BRUME } from './aventure.js';
 import { terrainHeightAt, PORT } from './world.js';
 import { ISLANDS } from './config.js';
 import { MER } from './mer.js';
+import { BADGES as BADGE_LIST } from './badges.js';
 
 // toute la mer : Lumibrise en haut, l'archipel en dessous (coordonnées locales à la région)
 const X0 = -2780 - REGION.x, X1 = 2780 - REGION.x, Z0 = -2780 - REGION.z, Z1 = 3640 - REGION.z;
@@ -163,7 +164,7 @@ async function paintNow(gen) {
 }
 
 /* ---------- surcouche : routes, lieux, étiquettes ---------- */
-const BADGES = [['galet', 'Rocaille', '#b07a3a', '🪨', 'Roche'], ['ressac', 'Torrent', '#2a9bd6', '🌊', 'Eau'], ['foudre', 'Voltage', '#ffd000', '⚡', 'Électrik'], ['cassoulet', 'Cassoulet', '#e8742c', '🍲', 'Feu']].concat(ISLES.filter(i => i.gym && i.gym.n > 4).map(i => [i.id, i.gym.badge, i.gym.col, i.gym.ic, i.gym.type]));
+const BADGES = BADGE_LIST.map(b => [b.id, b.name, b.col, b.ic, b.type, b.img]);
 const poly = pts => pts.map(([x, z]) => `${px(x).toFixed(1)},${pz(z).toFixed(1)}`).join(' ');
 function svgOverlay(p) {
   const f = p.adv.flags || {}, vis = MAPDATA.visited(), badges = p.adv.badges || [];
@@ -304,7 +305,7 @@ export async function openWorldMap(p, ctx) {
   ROOT.querySelector('.wm-home').classList.toggle('hidden', !(ctx.home && ctx.canHome));
   // badges en bas
   const bw = ROOT.querySelector('.wm-badges'); bw.innerHTML = '';
-  BADGES.forEach(([id, n, col, ic, type], i) => { const own = (p.adv.badges || []).includes(id); const b = document.createElement('div'); b.className = 'wm-badge' + (own ? ' own' : ''); b.style.setProperty('--c', col); b.innerHTML = `<i>${own ? ic : i + 1}</i><span>${n}</span><small>${type}</small>`; bw.appendChild(b); });
+  BADGES.forEach(([id, n, col, ic, type, img], i) => { const own = (p.adv.badges || []).includes(id); const b = document.createElement('div'); b.className = 'wm-badge' + (own ? ' own' : '') + (own && img ? ' img' : ''); b.style.setProperty('--c', col); b.innerHTML = `<i>${own ? (img ? `<img src="${img}" alt="">` : ic) : i + 1}</i><span>${n}</span><small>${type}</small>`; bw.appendChild(b); });
   const st = ROOT.querySelector('.wm-stage'), ld = ROOT.querySelector('.wm-loading');
   const my = ++OPEN;
   if (!CACHE) {
