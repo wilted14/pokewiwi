@@ -248,7 +248,28 @@ export const HELD = {
   prine: ['Baie Prine', 'Soigne n\'importe quel problème de statut ou la confusion (1 fois).'],
   orbe_flamme: ['Orbe Flamme', 'Brûle son porteur à la fin du tour (idéal avec Cran).'],
   orbe_toxik: ['Orbe Toxik', 'Empoisonne gravement son porteur à la fin du tour (idéal avec Soin Poison).'],
+  lentilscope: ['Lentilscope', 'Augmente le taux de coups critiques.'],
+  bandeau_muscle: ['Bandeau Muscle', 'Attaques physiques +10 %.'],
+  lunettes_sages: ['Lunettes Sages', 'Attaques spéciales +10 %.'],
+  ceinture_pro: ['Ceinture Pro', 'Attaques super efficaces +20 %.'],
+  evoluroc: ['Évoluroc', 'Défense et Déf. Spé. ×1,5 si le porteur peut encore évoluer.'],
+  grelot_coque: ['Grelot Coque', 'Rend 1/8 des dégâts infligés.'],
+  ballon: ['Ballon', 'Immunisé contre le Sol jusqu’à ce qu’une attaque le touche.'],
+  herbe_mental: ['Herbe Mental', 'Libère de la Provoc, de l’Encore et de l’attirance (1 fois).'],
+  grosses_bottes: ['Grosses Bottes', 'Ignore les pièges posés sur le terrain.'],
+  vulne_assurance: ['Vulné-Assurance', 'Touché par une attaque super efficace : Attaque et Atq. Spé. +2 (1 fois).'],
+  des_pipes: ['Dés Pipés', 'Les attaques à coups multiples frappent 4 ou 5 fois.'],
+  cape_furtive: ['Cape Furtive', 'Protège des effets secondaires des attaques adverses.'],
+  lumargile: ['Lumargile', 'Protection, Mur Lumière et Voile Aurore durent 8 tours.'],
+  roche_chaude: ['Roche Chaude', 'Le soleil qu’il déclenche dure 8 tours.'],
+  roche_humide: ['Roche Humide', 'La pluie qu’il déclenche dure 8 tours.'],
+  roche_lisse: ['Roche Lisse', 'La tempête de sable qu’il déclenche dure 8 tours.'],
+  roche_glace: ['Roche Glace', 'La grêle ou la neige qu’il déclenche dure 8 tours.'],
 };
+/** le Pokémon peut-il encore évoluer ? (Évoluroc) */
+const canEvolve = m => { const sp = species(m.dex); return !!(sp && sp.evo && sp.evo.some(e => DEX[e.to])); };
+/** roche qui prolonge chaque météo */
+const WEATHER_ROCK = { sun: 'roche_chaude', rain: 'roche_humide', sand: 'roche_lisse', hail: 'roche_glace', snow: 'roche_glace' };
 const CHOICE = { bandeau_choix: 1, lunettes_choix: 1, mouchoir_choix: 1 };
 const HAZ_NAME = { spikes: 'Picots', tspikes: 'Pics Toxik', rocks: 'Piège de Roc', web: 'Toile Gluante' };
 
@@ -270,6 +291,7 @@ export class Battle {
       const m = this.act(i); if (!m || m.hp <= 0) continue; const it = this.item(i), v = this.sides[i].vol, nm = this.name(i);
       if (it === 'sitrus' && m.hp <= maxHp(m) / 2) { m.hp = Math.min(maxHp(m), m.hp + Math.floor(maxHp(m) / 4)); this.useItem(i, ev); ev.push({ t: 'heal', side: i, hp: m.hp, text: `${nm} mange sa Baie Sitrus et récupère des PV !` }); }
       else if (it === 'prine' && ((m.status && m.status !== 'KO') || v.cnf > 0)) { m.status = null; m.tox = false; v.cnf = 0; v.sleep = 0; this.useItem(i, ev); ev.push({ t: 'status', side: i, status: null, text: `${nm} mange sa Baie Prine et guérit !` }); }
+      else if (it === 'herbe_mental' && (v.taunt || v.encore || v.attract)) { v.taunt = 0; v.encore = null; v.attract = false; this.useItem(i, ev, `L'Herbe Mental de ${nm} lui rend ses esprits !`); }
       else if (it === 'herbe_blanche' && Object.values(v.st).some(x => x < 0)) { for (const k in v.st) if (v.st[k] < 0) v.st[k] = 0; this.useItem(i, ev, `L'Herbe Blanche de ${nm} restaure ses statistiques !`); }
     }
   }
@@ -283,7 +305,7 @@ export class Battle {
   /** message « talent » : ✦ Intimidation de Caninos ! */
   talMsg(i, ev, text) { ev.push({ t: 'msg', side: i, text: `✦ ${talentName(this.ab(i) || this.act(i).ability)} de ${this.name(i)} ${text || '!'}` }); }
   weather() { const w = this.field.weather; if (!w) return null; for (const i of [0, 1]) if (['cloud-nine', 'air-lock'].includes(this.ab(i))) return null; return w; }
-  grounded(i) { const v = this.sides[i].vol; if (this.field.gravity || v.grounded) return true; return !this.types(i).includes('Vol') && this.ab(i) !== 'levitate' && !v.magnetRise; }
+  grounded(i) { const v = this.sides[i].vol; if (this.field.gravity || v.grounded) return true; if (this.item(i) === 'ballon') return false; return !this.types(i).includes('Vol') && this.ab(i) !== 'levitate' && !v.magnetRise; }
   stat(i, k) {
     const m = this.act(i), a = this.ab(i), v = this.sides[i].vol, w = this.weather();
     let base = (v.ov && v.ov[k] != null) ? v.ov[k] : calcStats(m)[k];
@@ -295,6 +317,7 @@ export class Battle {
     }
     const it = this.item(i);
     if (it && ((k === 'spe' && it === 'mouchoir_choix') || (k === 'atk' && it === 'bandeau_choix') || (k === 'spa' && it === 'lunettes_choix') || (k === 'spd' && it === 'veste_combat'))) x *= 1.5;
+    if ((k === 'def' || k === 'spd') && it === 'evoluroc' && canEvolve(m)) x *= 1.5;
     if (k === 'spd' && w === 'sand' && this.types(i).includes('Roche')) x *= 1.5;
     if (k === 'def' && w === 'snow' && this.types(i).includes('Glace')) x *= 1.5;
     return x;
@@ -400,7 +423,7 @@ export class Battle {
   }
   setWeather(w, ev, by) {
     if (this.field.weather === w) return false;
-    this.field.weather = w; this.field.wT = 5;
+    this.field.weather = w; this.field.wT = by != null && this.item(by) === WEATHER_ROCK[w] ? 8 : 5;
     if (by != null && ['drizzle', 'drought', 'sand-stream', 'snow-warning'].includes(this.ab(by))) this.talMsg(by, ev);
     ev.push({ t: 'msg', text: Object.values(WEATHER).find(x => x[0] === w)[1] }); return true;
   }
@@ -531,7 +554,8 @@ export class Battle {
   hazards(i, ev) {
     const s = this.sides[i], c = s.cond, m = this.act(i); if (m.hp <= 0) return;
     if (c.healWish) { c.healWish = false; m.hp = maxHp(m); if (m.status !== 'KO') m.status = null; ev.push({ t: 'heal', side: i, hp: m.hp, text: `${this.name(i)} est entièrement soigné par le vœu !` }); }
-    if (this.ab(i) === 'magic-guard') return;
+    if (this.item(i) === 'ballon') ev.push({ t: 'msg', side: i, text: `${this.name(i)} flotte grâce à son Ballon !` });
+    if (this.ab(i) === 'magic-guard' || this.item(i) === 'grosses_bottes') return;
     if (c.rocks) { const d = Math.max(1, Math.floor(maxHp(m) * typeEff('Roche', this.types(i)) / 8)); m.hp = Math.max(0, m.hp - d); ev.push({ t: 'dmg', side: i, amount: d, hp: m.hp, text: `Des pierres pointues blessent ${this.name(i)} !` }); }
     if (!this.grounded(i)) return;
     if (c.spikes) { const d = Math.max(1, Math.floor(maxHp(m) * [0, 1 / 8, 1 / 6, 1 / 4][c.spikes])); m.hp = Math.max(0, m.hp - d); ev.push({ t: 'dmg', side: i, amount: d, hp: m.hp, text: `${this.name(i)} est blessé par les Picots !` }); }
@@ -832,8 +856,9 @@ export class Battle {
     if (id === 'uproar' && !(locked && vol.lock && vol.lock.kind === 'uproar')) { vol.lock = { kind: 'uproar', id, idx, n: 3 }; ev.push({ t: 'msg', text: `${this.name(i)} fait un BROUHAHA !` }); }
     let hits = M.hits ? (a === 'skill-link' ? M.hits[1] : M.hits[0] + Math.floor(this.rand() * (M.hits[1] - M.hits[0] + 1))) : 1;
     if (M.hits && M.hits[0] === 2 && M.hits[1] === 5 && !(a === 'skill-link')) { const r = this.rand(); hits = r < 0.35 ? 2 : r < 0.7 ? 3 : r < 0.85 ? 4 : 5; }
+    if (M.hits && M.hits[0] === 2 && M.hits[1] === 5 && a !== 'skill-link' && this.item(i) === 'des_pipes') hits = this.rand() < 0.5 ? 4 : 5;
     if (id === 'beat-up') hits = Math.max(1, s.mons.filter(m => m.hp > 0 && !m.status).length);
-    const serene = a === 'serene-grace' ? 2 : 1, sheer = a === 'sheer-force' && ((M.ail && M.pow) || M.flinch || (M.stats && !M.self && !SELF_DROP.has(id) && M.pow)), dust = fa() === 'shield-dust';
+    const serene = a === 'serene-grace' ? 2 : 1, sheer = a === 'sheer-force' && ((M.ail && M.pow) || M.flinch || (M.stats && !M.self && !SELF_DROP.has(id) && M.pow)), dust = fa() === 'shield-dust' || this.item(j) === 'cape_furtive';
     let total = 0, n = 0, broke = false, subHit = false;
     const subOn = () => fv.sub > 0 && !SOUND.test(id) && a !== 'infiltrator';
     for (let h = 0; h < hits && foe.hp > 0; h++) {
@@ -859,6 +884,8 @@ export class Battle {
       ev.push({ t: 'dmg', side: j, amount: dmg, hp: foe.hp, eff: fx !== undefined ? 1 : r.eff, crit: r.crit, text: r.crit ? 'Coup critique !' : '' });
       if (full && foe.hp === 1 && fa() === 'sturdy') this.talMsg(j, ev, ': il encaisse le coup !');
       if (sash) this.useItem(j, ev, `${this.name(j)} tient bon grâce à sa Ceinture Force !`);
+      if (dmg > 0 && this.item(j) === 'ballon') this.useItem(j, ev, `Le Ballon de ${this.name(j)} éclate !`, 'lost');
+      if (dmg > 0 && fx === undefined && r.eff > 1 && foe.hp > 0 && this.item(j) === 'vulne_assurance') { this.useItem(j, ev, `La Vulné-Assurance de ${this.name(j)} s'active !`); this.boost(j, 'atk', 2, ev, false); this.boost(j, 'spa', 2, ev, false); }
       if (r.crit && fa() === 'anger-point' && foe.hp > 0) { this.sides[j].vol.st.atk = 6; this.talMsg(j, ev, ': son Attaque est au maximum !'); }
       // Rancune / Lien du Destin
       if (foe.hp <= 0 && fv.destiny) { ev.push({ t: 'msg', text: `${this.name(j)} emporte ${this.name(i)} avec lui !` }); me.hp = 0; broke = true; }
@@ -874,6 +901,7 @@ export class Battle {
     }
     if (id === 'struggle') { const d = Math.max(1, Math.floor(maxHp(me) / 4)); me.hp = Math.max(0, me.hp - d); ev.push({ t: 'dmg', side: i, amount: d, hp: me.hp, text: `${this.name(i)} subit le contrecoup !` }); }
     if (['explosion', 'self-destruct', 'misty-explosion', 'final-gambit'].includes(id)) me.hp = 0;
+    if (total && fx === undefined && me.hp > 0 && me.hp < maxHp(me) && this.item(i) === 'grelot_coque') { me.hp = Math.min(maxHp(me), me.hp + Math.max(1, Math.floor(total / 8))); ev.push({ t: 'heal', side: i, hp: me.hp, text: `${this.name(i)} récupère des PV grâce au Grelot Coque !` }); }
     if (total && fx === undefined && me.hp > 0 && this.item(i) === 'orbe_vie' && a !== 'magic-guard') { const d = Math.max(1, Math.floor(maxHp(me) / 10)); me.hp = Math.max(0, me.hp - d); ev.push({ t: 'dmg', side: i, amount: d, hp: me.hp, text: `${this.name(i)} perd des PV à cause de l'Orbe Vie !` }); }
     if (id === 'wake-up-slap' && foe.status === 'SLP' && foe.hp > 0 && !subHit) { foe.status = null; ev.push({ t: 'status', side: j, status: null, text: `${this.name(j)} se réveille !` }); }
     if (id === 'smelling-salts' && foe.status === 'PAR' && foe.hp > 0 && !subHit) { foe.status = null; ev.push({ t: 'status', side: j, status: null, text: `${this.name(j)} n'est plus paralysé !` }); }
@@ -1032,12 +1060,12 @@ export class Battle {
       return true;
     }
     vol.protN = 0;
-    if (WEATHER[id]) { if (!this.setWeather(WEATHER[id][0], ev)) return fail(); return true; }
+    if (WEATHER[id]) { if (!this.setWeather(WEATHER[id][0], ev, i)) return fail(); return true; }
     if (TERRAIN[id]) { if (!this.setTerrain(TERRAIN[id][0], ev)) return fail(); return true; }
     switch (id) {
-      case 'reflect': if (c.reflect) return fail(); c.reflect = 5; ev.push({ t: 'msg', text: 'Protection augmente la résistance aux attaques physiques !' }); return true;
-      case 'light-screen': if (c.lightScreen) return fail(); c.lightScreen = 5; ev.push({ t: 'msg', text: 'Mur Lumière augmente la résistance aux attaques spéciales !' }); return true;
-      case 'aurora-veil': if (c.veil || !['hail', 'snow'].includes(this.weather())) return fail(); c.veil = 5; ev.push({ t: 'msg', text: 'Voile Aurore protège l’équipe !' }); return true;
+      case 'reflect': if (c.reflect) return fail(); c.reflect = this.item(i) === 'lumargile' ? 8 : 5; ev.push({ t: 'msg', text: 'Protection augmente la résistance aux attaques physiques !' }); return true;
+      case 'light-screen': if (c.lightScreen) return fail(); c.lightScreen = this.item(i) === 'lumargile' ? 8 : 5; ev.push({ t: 'msg', text: 'Mur Lumière augmente la résistance aux attaques spéciales !' }); return true;
+      case 'aurora-veil': if (c.veil || !['hail', 'snow'].includes(this.weather())) return fail(); c.veil = this.item(i) === 'lumargile' ? 8 : 5; ev.push({ t: 'msg', text: 'Voile Aurore protège l’équipe !' }); return true;
       case 'safeguard': if (c.safeguard) return fail(); c.safeguard = 5; ev.push({ t: 'msg', text: "Rune Protect protège l'équipe des altérations d'état !" }); return true;
       case 'mist': if (c.mist) return fail(); c.mist = 5; ev.push({ t: 'msg', text: "La Brume protège l'équipe des baisses de stats !" }); return true;
       case 'tailwind': if (c.tailwind) return fail(); c.tailwind = 4; ev.push({ t: 'msg', text: 'Un Vent Arrière souffle derrière ton équipe !'.replace('ton équipe', i === 0 ? 'ton équipe' : "l'équipe adverse") }); return true;
@@ -1129,7 +1157,7 @@ export class Battle {
     const raw = (x, k) => { const vv = this.sides[x].vol; return (vv.ov && vv.ov[k] != null) ? vv.ov[k] : calcStats(this.act(x))[k]; };
     let A = fa === 'unaware' ? raw(atkSide, atkKey) : this.stat(atkSide, atkKey), D = a === 'unaware' || ['sacred-sword', 'darkest-lariat', 'chip-away'].includes(id) ? raw(j, dk) : this.stat(j, dk);
     const noCrit = fa === 'battle-armor' || fa === 'shell-armor';
-    const stage = (M.crit || 0) + (a === 'super-luck' ? 1 : 0) + (v.focus ? 2 : 0) + (['storm-throw', 'frost-breath', 'wicked-blow', 'surging-strikes', 'flower-trick'].includes(id) ? 3 : 0);
+    const stage = (M.crit || 0) + (a === 'super-luck' ? 1 : 0) + (v.focus ? 2 : 0) + (this.item(i) === 'lentilscope' ? 1 : 0) + (['storm-throw', 'frost-breath', 'wicked-blow', 'surging-strikes', 'flower-trick'].includes(id) ? 3 : 0);
     const critP = [1 / 24, 1 / 8, 1 / 2, 1][Math.min(3, stage)], crit = i !== j && !noCrit && this.rand() < critP;
     if (crit) { A = Math.max(A, raw(atkSide, atkKey)); D = Math.min(D, raw(j, dk)); }
     if (phys) {
@@ -1185,6 +1213,7 @@ export class Battle {
     if ((fa === 'multiscale' || fa === 'shadow-shield') && foe.hp >= maxHp(foe)) mod *= 0.5;
     if (a === 'tinted-lens' && eff < 1) mod *= 2;
     if (i !== j && this.item(i) === 'orbe_vie') mod *= 1.3;
+    if (i !== j) { const hi = this.item(i); if (hi === 'ceinture_pro' && eff > 1) mod *= 1.2; else if (hi === 'bandeau_muscle' && phys) mod *= 1.1; else if (hi === 'lunettes_sages' && !phys) mod *= 1.1; }
     if (id === 'knock-off' && i !== j && this.item(j)) mod *= 1.5;
     d *= stab * eff * (crit ? (a === 'sniper' ? 2.25 : 1.5) : 1) * (0.85 + this.rand() * 0.15) * burn * mod;
     return { dmg: Math.max(1, Math.floor(d)), eff, crit };

@@ -258,12 +258,16 @@ function pickItem(m, role, tier, moves, used) {
   if (ids.some(id => id === 'shell-smash' || id === 'close-combat' || id === 'superpower')) cand.push('herbe_blanche');
   if (role.wall) cand.push(types.includes('Poison') ? 'boue_noire' : 'restes', 'casque_brut', 'veste_combat');
   if (role.frail) cand.push('ceinture_force');
+  if (role.wall && (species(m.dex) || {}).evo && species(m.dex).evo.some(e => species(e.to))) cand.unshift('evoluroc');   // Évoluroc sur un Pokémon pas encore évolué
+  if (ids.some(id => MOVES[id] && MOVES[id].hits && MOVES[id].hits[1] === 5)) cand.unshift('des_pipes');
+  if (ids.some(id => ['reflect', 'light-screen', 'aurora-veil'].includes(id))) cand.unshift('lumargile');
   const allAtk = ids.every(id => MOVES[id] && MOVES[id].cat !== 'sta');
   if (role.phys) cand.push(role.fast ? 'orbe_vie' : allAtk ? 'bandeau_choix' : 'orbe_vie');
   else cand.push(role.fast ? 'orbe_vie' : allAtk ? 'lunettes_choix' : 'orbe_vie');
   if (allAtk && !role.fast && role.b.spe >= 60) cand.push('mouchoir_choix');
   if (allAtk) cand.push('veste_combat');
-  cand.push('sitrus', 'restes', 'prine');
+  if (types.includes('Électrik') || types.includes('Acier') || types.includes('Feu')) cand.push('ballon');
+  cand.push('ceinture_pro', 'grelot_coque', 'vulne_assurance', 'sitrus', 'restes', 'prine');
   if (tier < 2) return cand.find(x => !used.has(x) && ['sitrus', 'restes', 'prine', 'ceinture_force', 'orbe_vie'].includes(x)) || 'sitrus';
   return cand.find(x => !used.has(x) && HELD[x]) || 'sitrus';
 }

@@ -170,7 +170,7 @@ export async function makeChar(def) {
       mixer.update(dt);
       if (this.base === 'sit' && this.fakeSit) applyFakeSit(this.fakeSit, true);
       for (const [b, k] of chibi) b.scale.setScalar(k);
-      for (const it of accItems) { const b = it.on === 'head' ? bones.head : bones.chest || bones.head; if (!b) continue; b.getWorldPosition(_v); group.worldToLocal(_v); it.obj.position.copy(_v).add(it.off); }
+      for (const it of accItems) { const b = it.on === 'head' ? bones.head : bones.chest || bones.head; if (!b) continue; b.getWorldPosition(_v); group.worldToLocal(_v); it.obj.position.copy(_v).add(it.off); if (it.obj.userData.anim) it.obj.userData.anim(performance.now() / 1000); }
       if (this.onceT > 0) { this.onceT -= dt; if (this.onceT <= 0) this._fade(this.base === 'sit' && this.fakeSit ? 'idle' : this.base, 0.3); }
       if (this.emoteSprite && this.emoteSprite.visible) {
         this.emoteT -= dt; const s = this.emoteT > 0 ? Math.min(1.1, this.emoteSprite.scale.x + dt * 8) : this.emoteSprite.scale.x - dt * 6;
@@ -248,6 +248,27 @@ function buildAccessory(kind, sc) {
     shell.rotation.y = Math.PI; shell.scale.setScalar(0.42); const sg = new THREE.Group(); sg.add(shell);
     const strap = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.06, 0.04), M('#4a2a14')); strap.position.z = 0.1; sg.add(strap);
     item(sg, 'chest', 0, -0.12, -0.4);
+  } else if (kind === 'spectre') {
+    // Mcrk9 (Champion Spectre) : capuche sombre ourlée de violet, longue écharpe effilochée qui flotte,
+    // et un petit feu follet violet qui tourne au-dessus de son épaule
+    const dark = M('#1c1228', { roughness: 0.85, side: THREE.DoubleSide }), trim = M('#8a4aff', { emissive: '#6a2ad8', emissiveIntensity: 0.8, roughness: 0.5 });
+    const hood = new THREE.Group();
+    const top = new THREE.Mesh(new THREE.SphereGeometry(0.42, 20, 8, 0, Math.PI * 2, 0, Math.PI * 0.3), dark); hood.add(top);
+    const sides = new THREE.Mesh(new THREE.SphereGeometry(0.42, 20, 8, Math.PI / 2 + 0.85, Math.PI * 2 - 1.7, Math.PI * 0.3, Math.PI * 0.34), dark); hood.add(sides);
+    const lip = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.035, 6, 20, Math.PI * 0.95), trim); lip.rotation.set(-0.35, 0, Math.PI * 0.025); lip.position.set(0, 0.06, 0.18); lip.scale.set(1, 0.95, 1); hood.add(lip);
+    const drape = new THREE.Mesh(new THREE.ConeGeometry(0.4, 0.55, 16, 1, true, Math.PI * 0.7, Math.PI * 1.6), dark); drape.position.set(0, -0.3, -0.08); hood.add(drape);
+    hood.scale.set(1, 1.05, 1.08); item(hood, 'head', 0, 0.2, -0.03);
+    const scarf = new THREE.Group(); const ring = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.08, 8, 22), M('#4a2a6a', { roughness: 0.8 })); ring.rotation.x = Math.PI / 2; scarf.add(ring);
+    const tails = [];
+    for (const sx of [-1, 1]) { const tl = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.9, 1, 6), M('#4a2a6a', { roughness: 0.8, side: THREE.DoubleSide })); tl.geometry.translate(0, -0.45, 0); tl.position.set(sx * 0.08, 0, -0.26); tl.rotation.x = 0.5; scarf.add(tl); tails.push({ tl, sx, base: Float32Array.from(tl.geometry.attributes.position.array) }); }
+    scarf.userData.anim = t => { for (const q of tails) { const p = q.tl.geometry.attributes.position, b = q.base; for (let i = 0; i < p.count; i++) { const y = b[i * 3 + 1]; p.setZ(i, Math.sin(t * 3 + y * 5 + q.sx) * 0.07 * -y); } p.needsUpdate = true; q.tl.rotation.x = 0.55 + Math.sin(t * 1.7 + q.sx) * 0.12; } };
+    item(scarf, 'chest', 0, 0.36, 0.02);
+    const wisp = new THREE.Group(), inner = new THREE.Group(); wisp.add(inner);
+    const flame = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.26, 10), M('#e0c8ff', { emissive: '#9a5aff', emissiveIntensity: 2.6 })); flame.position.y = 0.08; inner.add(flame);
+    const orb = new THREE.Mesh(new THREE.SphereGeometry(0.09, 12, 10), M('#f0e0ff', { emissive: '#b07aff', emissiveIntensity: 2.4 })); inner.add(orb);
+    for (const sx of [-1, 1]) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.018, 6, 5), M('#1a0a2a')); e.position.set(sx * 0.035, 0.01, 0.08); inner.add(e); }
+    wisp.userData.anim = t => { inner.position.set(Math.cos(t * 1.1) * 0.12, Math.sin(t * 2.3) * 0.08, Math.sin(t * 1.1) * 0.12); flame.scale.set(1, 1 + Math.sin(t * 9) * 0.2, 1); inner.rotation.y = -t * 1.1; };
+    item(wisp, 'chest', 0.52, 0.62, -0.05);
   } else if (kind === 'elec') {
     // lunettes de protection jaunes + batterie dorsale avec antenne (Champion Électrik)
     const gg = new THREE.Group(); for (const sx of [-1, 1]) { const l = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.035, 8, 16), M('#1a1a22')); l.position.set(sx * 0.11, 0, 0); gg.add(l); const gl = new THREE.Mesh(new THREE.CircleGeometry(0.08, 16), M('#ffe14a', { emissive: '#ffd000', emissiveIntensity: 0.6 })); gl.position.set(sx * 0.11, 0, 0.01); gg.add(gl); }

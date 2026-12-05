@@ -24,7 +24,7 @@ const MAXQ = 3;                // 3 fossiles en même temps dans les machines
 /** Brandish, dans chaque ville : [ville, x, z (coordonnées locales de la région), orientation (face au portail de la ville)] */
 const SPOTS = [
   ['Bourg-Pépère', 37.2, 178.2, -2.36], ['Galetville', -72, -195, -1.57], ['Port-Brume', 125, -646, -1.57], ['Mont-Éclair', -252, -343.2, 2.98],
-  ['Castelmijot', -325, 8, -1.57], ['Lacsérène', 197.6, 59.9, -2.04], ['Cimegivre', 37, 1840, -1.57],
+  ['Castelmijot', -325, 8, -1.57], ['Lacsérène', 197.6, 59.9, -2.04], ['Cimegivre', 37, 1840, -1.57], ["Sables-d'Or", 561, 1798, -1.57],
 ];
 const idOf = town => 'fossile_' + town.normalize('NFD').replace(/[^a-zA-Z]/g, '').toLowerCase();
 

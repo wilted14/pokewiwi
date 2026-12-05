@@ -323,7 +323,7 @@ const AMB_SETS = {
   port: [['mer', 0.7]], monteclair: [['vent', 0.45], ['machine', 0.08]], castelmijot: [['foule', 0.2], ['oiseaux2', 0.3]],
   gare: [['foule', 0.16], ['machine', 0.14]], friche: [['usine', 0.6], ['vent', 0.2]], entrepot: [['usine', 0.5], ['machine', 0.18]],
   lac: [['riviere', 0.4], ['oiseaux2', 0.35]], prairie: [['oiseaux', 0.65], ['vent', 0.22]], sanctuaire: [['cigales', 0.4], ['riviere', 0.3]],
-  aeroport: [['machine', 0.16], ['vent', 0.3], ['foule', 0.1]], blizzard: [['vent', 1.25]], cimegivre: [['vent', 0.55], ['foule', 0.12]], vol: [['machine', 0.26], ['vent', 0.4]],
+  aeroport: [['machine', 0.16], ['vent', 0.3], ['foule', 0.1]], blizzard: [['vent', 1.25]], desert: [['vent', 0.6]], sablor: [['foule', 0.18], ['vent', 0.25]], cimegivre: [['vent', 0.55], ['foule', 0.12]], vol: [['machine', 0.26], ['vent', 0.4]],
   grotte: [['grotte', 0.85]], mer: [['mer', 0.55]], nuit: [['cigales', 0.13], ['vent', 0.22]], ile: [['mer', 0.35], ['oiseaux2', 0.3]],
 };
 const AMB_SPOTS = { port: ['mouette', 5, 13, 0.55], mer: ['mouette', 9, 20, 0.4], ile: ['mouette', 10, 22, 0.35], monteclair: ['tonnerre', 18, 38, 0.4] };

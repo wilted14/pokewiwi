@@ -206,8 +206,11 @@ function openSlots() {
   });
   openModal('slotModal');
 }
-function saveGame() {
+function saveGame(manual) {
   if (ADV.active) {
+    // pas de sauvegarde automatique en aventure : seul le bouton « Sauvegarder » du menu enregistre la partie
+    // (et la position exacte du joueur, où il réapparaîtra au prochain chargement)
+    if (manual !== true) return;
     const p = cur(); if (!p || !p.adv) return;
     writeAdv(({ v: ADV_SAVE_V, slot, date: Date.now(), hour: G.hour, day: dayNum, player: serializePlayer(p), adv: p.adv, look: p.look, tpos: [p.tpos.x, p.tpos.y, p.tpos.z], tyaw: p.tyaw, rz: RZ, sea: (p.mode === 'boat' || isArchi(p.island)) ? { mode: p.mode, x: p.pos.x, z: p.pos.z, h: p.heading, isl: isArchi(p.island) ? p.island.id : null, anchor: p.anchor } : null, room: p.island && p.island.interior ? p.island.id : null }));
     return;
@@ -1624,7 +1627,7 @@ function updateCamera(dt) {
 /** Musique selon l'endroit : menu, port, mer, île (tropicale ou non), nuit, combat */
 let musicTimer = 0, lastEncMusic = false;
 /** ambiance sonore du lieu (oiseaux, vent, vagues, foule, usine…) ; rien en combat, dans les menus et dans la plupart des intérieurs */
-const AMB_ZONE = { 'Aérodrome de Lacsérène': 'aeroport', 'Aérodrome du Grand Nord': 'blizzard', 'Route 6': 'blizzard', 'Cimegivre': 'cimegivre', 'Bourg-Pépère': 'bourg', 'Route 1': 'route1', 'Galetville': 'galetville', 'Route 2': 'route2', 'Port-Brume': 'port', 'Route 3': 'route3', 'Mont-Éclair': 'monteclair', 'Route 4': 'route4', 'Castelmijot': 'castelmijot', 'Gare de Castelmijot': 'gare', 'Friche de Rouillac': 'friche', 'Lacsérène': 'lac', 'Prairie de Lacsérène': 'prairie', 'Sanctuaire de Lacsérène': 'sanctuaire' };
+const AMB_ZONE = { 'Route 7': 'desert', "Sables-d'Or": 'sablor', 'Aérodrome de Lacsérène': 'aeroport', 'Aérodrome du Grand Nord': 'blizzard', 'Route 6': 'blizzard', 'Cimegivre': 'cimegivre', 'Bourg-Pépère': 'bourg', 'Route 1': 'route1', 'Galetville': 'galetville', 'Route 2': 'route2', 'Port-Brume': 'port', 'Route 3': 'route3', 'Mont-Éclair': 'monteclair', 'Route 4': 'route4', 'Castelmijot': 'castelmijot', 'Gare de Castelmijot': 'gare', 'Friche de Rouillac': 'friche', 'Lacsérène': 'lac', 'Prairie de Lacsérène': 'prairie', 'Sanctuaire de Lacsérène': 'sanctuaire' };
 function ambKey(p) {
   if (state !== 'play' || !p || enc) return null;
   if (p.mode === 'boat') return 'mer';
@@ -1642,7 +1645,7 @@ function musicKey(p) {
   if (ADV.active && p.mode === 'boat') return G.night > 0.6 ? 'piano' : 'mer';
   if (ADV.active && isArchi(p.island)) return p.island.port ? 'port' : p.island.biome === 'tropical' ? 'tropical' : G.night > 0.6 ? 'nuit' : 'ile';
   if (ADV.active && ADV.music) return ADV.music;   // voyage en train
-  if (ADV.active) { if (p.island && p.island.interior) return p.island.music || 'menu'; const z = ADV.zone; if (G.night > 0.6 && z === 'Route 1') return 'nuit'; const N = G.night > 0.6; return { 'Aérodrome de Lacsérène': 'gare', 'Aérodrome du Grand Nord': 'montagne', 'Route 6': (N ? 'nuit' : 'montagne'), 'Cimegivre': 'piano', 'Bourg-Pépère': 'bourg', 'Route 1': 'aventure1', 'Galetville': 'galetville', 'Arène de Galetville': 'tropical', 'Route 2': (N ? 'nuit' : 'aventure2'), 'Port-Brume': 'port', 'Route 3': (N ? 'nuit' : 'route3'), 'Mont-Éclair': 'montagne', 'Route 4': (N ? 'nuit' : 'route4'), 'Castelmijot': 'castelmijot', 'Gare de Castelmijot': 'gare', 'Friche de Rouillac': 'friche', 'Lacsérène': 'piano', 'Prairie de Lacsérène': (N ? 'nuit' : 'prairie'), 'Sanctuaire de Lacsérène': 'sanctuaire' }[z] || 'ile'; }
+  if (ADV.active) { if (p.island && p.island.interior) return p.island.music || 'menu'; const z = ADV.zone; if (G.night > 0.6 && z === 'Route 1') return 'nuit'; const N = G.night > 0.6; return { 'Route 7': (N ? 'nuit' : 'aventure2'), "Sables-d'Or": 'tropical', 'Aérodrome de Lacsérène': 'gare', 'Aérodrome du Grand Nord': 'montagne', 'Route 6': (N ? 'nuit' : 'montagne'), 'Cimegivre': 'piano', 'Bourg-Pépère': 'bourg', 'Route 1': 'aventure1', 'Galetville': 'galetville', 'Arène de Galetville': 'tropical', 'Route 2': (N ? 'nuit' : 'aventure2'), 'Port-Brume': 'port', 'Route 3': (N ? 'nuit' : 'route3'), 'Mont-Éclair': 'montagne', 'Route 4': (N ? 'nuit' : 'route4'), 'Castelmijot': 'castelmijot', 'Gare de Castelmijot': 'gare', 'Friche de Rouillac': 'friche', 'Lacsérène': 'piano', 'Prairie de Lacsérène': (N ? 'nuit' : 'prairie'), 'Sanctuaire de Lacsérène': 'sanctuaire' }[z] || 'ile'; }
   const nearPort = p.mode === 'foot' ? p.island === PORT : Math.hypot(p.pos.x - PORT.x, p.pos.z - PORT.z) < 280;
   if (nearPort) return 'port';
   if (G.night > 0.6) return p.mode === 'boat' ? 'piano' : 'nuit';
@@ -1822,7 +1825,7 @@ async function beginAdventure() {
   placeStart(p); acChar.group.position.copy(p.tpos); acChar.group.rotation.y = p.tyaw;
   acChar = null; players.length = 0; players.push(p); curIdx = 0;
   await spawnNPCs(); enterPlay();
-  await introScene(); saveGame();
+  await introScene(); saveGame(true);   // première sauvegarde : la partie existe dans son emplacement
 }
 const CHAR_SEXE = { woman1: 'F', woman3: 'F', adventurer2: 'F' };
 async function loadAdventure(s) {
@@ -1972,9 +1975,9 @@ function openAdvMenu() {
     ['🗺️', 'Carte de la région', 'C', () => { closeModal('advMenu'); showWorldMap(); }],
     ['🪪', 'Carte de dresseur', '', () => { closeModal('advMenu'); openTrainerCard(); }],
     ['⚙️', 'Options', '', () => { closeModal('advMenu'); openOptions(); }],
-    ['💾', 'Sauvegarder', '', () => { saveGame(); Sound.sfx('confirm', 0.6); toast('💾 Partie sauvegardée !'); closeModal('advMenu'); }],
+    ['💾', 'Sauvegarder', '', () => { saveGame(true); Sound.sfx('confirm', 0.6); toast('💾 Partie sauvegardée !'); closeModal('advMenu'); }],
     ['▶', 'Reprendre', 'Échap', () => closeModal('advMenu')],
-    ['🏠', 'Écran titre', '', () => { saveGame(); location.reload(); }],
+    ['🏠', 'Écran titre', '', () => { if (confirm('Retourner à l’écran titre ? Tout ce qui n’a pas été sauvegardé sera perdu.')) location.reload(); }],
   ];
   for (const [ic, label, key, fn] of items) { const b = el('button', 'am-btn'); b.append(el('span', 'am-ic', ic), el('b', '', label)); if (key) b.appendChild(el('kbd', '', key)); b.addEventListener('click', () => { Sound.blip(); fn(); }); g.appendChild(b); }
   $('advMenu').querySelector('.am-title').textContent = `Menu — ${p.cfg.pseudo}`;

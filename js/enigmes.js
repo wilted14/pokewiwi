@@ -6,6 +6,7 @@
    - Feu (Castelmijot)    : la recette du cassoulet → le passe-plat s'ouvre
    - Combat (Lacsérène)   : frapper les mannequins dans l'ordre des ceintures → les portes du dojo coulissent
    - Dragon/Glace (Cimegivre) : glisser sur le lac gelé jusqu'aux 4 écailles du Dragon → la porte de glace vole en éclats
+   - Spectre (Sables-d'Or) : tourner les miroirs de bronze pour conduire le rayon de soleil → la porte du Soleil s'enfonce
    Chaque énigme bloque le hall d'entrée (z > 20) ; une fois résolue, c'est sauvegardé.
    ===================================================================== */
 import { THREE, G, TAU, canvasTex, glowTex } from './core.js';
@@ -530,10 +531,92 @@ function glacePuzzle(room) {
   return P;
 }
 
+/* ===================== 7) ARÈNE SPECTRE (Sables-d'Or) : les miroirs du soleil ===================== */
+function miroirPuzzle(room) {
+  const g = room.group, P = { room, flag: 'puz_arene7', badge: 'badge7', done: false, title: 'Énigme : les miroirs du soleil', hint: 'Tourne les miroirs de bronze (E) pour conduire le rayon de soleil jusqu\'au disque d\'or de la porte', win: '☀️ Le rayon frappe le disque d\'or : la porte du Soleil s\'enfonce dans le sable !' };
+  const halo = (col, s, op) => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: col, transparent: true, opacity: op, depthWrite: false, blending: THREE.AdditiveBlending })); sp.scale.setScalar(s); sp.userData.noToon = true; return sp; };
+  const stone = M('#d2ad74', { roughness: 0.9 }), stone2 = M('#bf965c', { roughness: 0.9 }), gold = M('#e0a830', { metalness: 0.75, roughness: 0.28 });
+  const cx = c => -18 + c * 6, cz = r => 24 + r * 5, BY = 1.7, WZ = 20;
+  // le mur de grès en travers du temple, la porte du Soleil (scellée) au milieu
+  for (const [x0, x1] of [[-26, -3], [3, 26]]) {
+    mesh(g, new THREE.BoxGeometry(x1 - x0, 5.2, 1.8), stone, (x0 + x1) / 2, 2.6, WZ);
+    for (let x = x0 + 2; x < x1 - 1; x += 4) mesh(g, new THREE.BoxGeometry(2.6, 0.5, 0.1), stone2, x, 3.6, WZ + 0.92);
+    mesh(g, new THREE.BoxGeometry(x1 - x0, 0.5, 2.2), stone2, (x0 + x1) / 2, 5.4, WZ);
+    addBox(room, x0, x1, WZ - 1, WZ + 1);
+  }
+  const slab = mesh(g, new THREE.BoxGeometry(6.2, 5.2, 1.4), stone2, 0, 2.6, WZ);
+  const disc = mesh(slab, new THREE.CylinderGeometry(1.3, 1.3, 0.2, 32).rotateX(Math.PI / 2), M('#c9a04a', { metalness: 0.8, roughness: 0.25, emissive: '#ffb030', emissiveIntensity: 0.1 }), 0, BY - 2.6, 0.8);
+  for (let k = 0; k < 12; k++) { const a = k / 12 * TAU, r = mesh(slab, new THREE.ConeGeometry(0.22, 0.9, 4), gold, Math.cos(a) * 1.9, BY - 2.6 + Math.sin(a) * 1.9, 0.75); r.rotation.z = a - Math.PI / 2; }
+  const dh = halo('#ffd060', 4, 0); dh.position.set(0, BY, WZ + 1.2); g.add(dh);
+  const gate = addBox(room, -3.1, 3.1, WZ - 1, WZ + 1);
+  // l'ouverture du mur ouest : le soleil entre par là
+  const src = new THREE.Group(); src.position.set(-25.4, 0, cz(1)); g.add(src);
+  mesh(src, new THREE.BoxGeometry(0.8, 3.6, 3.6), stone2, 0, BY, 0); const sun = mesh(src, new THREE.CircleGeometry(1.1, 24).rotateY(Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#fff2c0' }), 0.42, BY, 0); sun.userData.noToon = true; const sh = halo('#ffd890', 5, 0.85); sh.position.set(0.6, BY, 0); src.add(sh);
+  // les miroirs de bronze sur leurs colonnettes ('/' ou '\') : c, r, état de départ, solution (null = leurre)
+  const DEF = [[1, 1, '/', '\\'], [1, 2, '\\', '\\'], [4, 2, '\\', '/'], [4, 0, '/', '\\'], [3, 0, '\\', '\\'], [5, 1, '/', null]];
+  const mirM = new THREE.MeshStandardMaterial({ color: '#ffe6a8', metalness: 0.55, roughness: 0.18, emissive: '#c8962a', emissiveIntensity: 0.55, side: THREE.DoubleSide });
+  const mirrors = DEF.map(([c, r, s0, sol], i) => {
+    const x = cx(c), z = cz(r), base = new THREE.Group(); base.position.set(x, 0, z); g.add(base);
+    mesh(base, new THREE.CylinderGeometry(0.75, 0.9, 1.0, 10), stone, 0, 0.5, 0); mesh(base, new THREE.CylinderGeometry(0.22, 0.22, 0.9, 8), gold, 0, 1.1, 0);
+    const pivot = new THREE.Group(); pivot.position.y = BY; base.add(pivot);
+    mesh(pivot, new THREE.PlaneGeometry(1.9, 1.4), mirM, 0, 0, 0); mesh(pivot, new THREE.BoxGeometry(2.1, 0.14, 0.1), gold, 0, 0.75, 0); mesh(pivot, new THREE.BoxGeometry(2.1, 0.14, 0.1), gold, 0, -0.75, 0);
+    const m = { c, r, s: s0, sol, pivot, x, z, rot: 0 }; m.rot = m.s === '/' ? Math.PI / 4 : -Math.PI / 4; pivot.rotation.y = m.rot;
+    room.boxes.push({ x0: room.x + x - 0.95, x1: room.x + x + 0.95, z0: room.z + z - 0.95, z1: room.z + z + 0.95 });
+    spot(room, x, z + 1.5, 'Tourner le miroir de bronze', async () => {
+      if (P.done) return C.say(null, 'Le rayon atteint déjà la porte. Mieux vaut ne plus toucher aux miroirs.');
+      m.s = m.s === '/' ? '\\' : '/'; C.sfx('step', 0.4); C.sfx('confirm', 0.25); trace();
+    });
+    return m;
+  });
+  plaque(room, g, -20, 35.5, ['« Celui qui guide la lumière trouve le chemin. Celui qui la fuit se perd dans les mirages. »', 'Le soleil entre par l\'ouverture du {b}mur ouest{/b}. Tourne les {b}miroirs de bronze{/b} (touche E) pour faire rebondir le rayon jusqu\'au {b}disque d\'or{/b} de la porte du Soleil.', 'Attention : l\'un des miroirs est un {b}leurre{/b}. Suis le rayon des yeux, miroir après miroir.'], '#b07a30');
+  // le rayon : des segments lumineux recalculés à chaque rotation de miroir
+  const beamM = new THREE.MeshBasicMaterial({ color: '#ffb020', transparent: true, opacity: 0.8, depthWrite: false });
+  const coreM = new THREE.MeshBasicMaterial({ color: '#fffbe8' });
+  const segs = [], hits = [];
+  for (let i = 0; i < 10; i++) { const o = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 1, 10).rotateZ(Math.PI / 2), beamM); o.userData.noToon = true; o.userData.noFloor = true; o.visible = false; g.add(o); const k = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 1, 8).rotateZ(Math.PI / 2), coreM); k.userData.noToon = true; k.userData.noFloor = true; o.add(k); segs.push(o); const h = halo('#ffd060', 1.8, 0.8); h.visible = false; g.add(h); hits.push(h); }
+  const at = (c, r) => mirrors.find(m => m.c === c && m.r === r);
+  let lit = false;
+  function trace() {
+    let c = -1, r = 1, dx = 1, dz = 0, px = -25, pz = cz(1), n = 0, win = false;
+    const seg = (x0, z0, x1, z1) => { const o = segs[n]; if (!o) return; const L = Math.hypot(x1 - x0, z1 - z0); o.visible = L > 0.01; o.position.set((x0 + x1) / 2, BY, (z0 + z1) / 2); o.rotation.set(0, Math.atan2(-(z1 - z0), x1 - x0), 0); o.scale.set(Math.max(L, 0.01), 1, 1); n++; };
+    for (let step = 0; step < 40; step++) {
+      c += dx; r += dz;
+      if (c < 0 || c > 6 || r < 0 || r > 2) {
+        let ex = px, ez = pz;
+        if (dx > 0) ex = 25.8; else if (dx < 0) ex = -25.8; else if (dz < 0) { ez = WZ + 0.95; win = c === 3; } else ez = 37.6;
+        seg(px, pz, ex, ez); break;
+      }
+      const m = at(c, r); if (!m) continue;
+      seg(px, pz, m.x, m.z); px = m.x; pz = m.z;
+      const h = hits[n - 1]; if (h) { h.visible = true; h.position.set(m.x, BY, m.z); }
+      if (m.s === '/') { const t = dx; dx = -dz; dz = -t; } else { const t = dx; dx = dz; dz = t; }
+    }
+    for (let i = n; i < segs.length; i++) { segs[i].visible = false; }
+    for (let i = Math.max(0, n - 1); i < hits.length; i++) hits[i].visible = false;
+    lit = win;
+    if (win && !P.done) solved(P);
+  }
+  P.update = (dt) => {
+    if (P.anim !== undefined && P.anim < 1) { P.anim = Math.min(1, P.anim + dt * 0.45); slab.position.y = 2.6 - P.anim * 5.6; }
+    for (const m of mirrors) { const target = m.s === '/' ? Math.PI / 4 : -Math.PI / 4; m.rot += (target - m.rot) * Math.min(1, dt * 10); m.pivot.rotation.y = m.rot; }
+    const t = G.time; beamM.opacity = 0.72 + 0.12 * Math.sin(t * 9); sh.material.opacity = 0.75 + 0.15 * Math.sin(t * 2.3);
+    disc.material.emissiveIntensity = lit ? 1.6 + 0.4 * Math.sin(t * 5) : 0.1; dh.material.opacity = lit ? 0.75 + 0.2 * Math.sin(t * 5) : 0;
+    for (const h of hits) if (h.visible) h.scale.setScalar(1.6 + 0.3 * Math.sin(t * 7));
+  };
+  P.open = quiet => {
+    removeBox(room, gate);
+    if (quiet) { for (const m of mirrors) if (m.sol) m.s = m.sol; trace(); P.anim = 1; slab.position.y = -3; return; }
+    P.anim = 0; Sound.thump && Sound.thump(0.5, 70, 30, 0.6); C.sfx('door', 0.6);
+  };
+  P.focus = () => { const m = mirrors.find(q => q.sol && q.s !== q.sol); return m ? room.toWorld(m.x, m.z + 1.5) : room.toWorld(0, WZ); };
+  trace();
+  return P;
+}
+
 /** construit les énigmes (après les intérieurs) */
 export function buildPuzzles(ctx, ROOMS) {
   C = ctx; PUZZLES.length = 0;
-  for (const [id, fn] of [['arene', rockPuzzle], ['arene2', waterPuzzle], ['arene3', elecPuzzle], ['arene4', kitchenPuzzle], ['arene5', dojoPuzzle], ['arene6', glacePuzzle]]) {
+  for (const [id, fn] of [['arene', rockPuzzle], ['arene2', waterPuzzle], ['arene3', elecPuzzle], ['arene4', kitchenPuzzle], ['arene5', dojoPuzzle], ['arene6', glacePuzzle], ['arene7', miroirPuzzle]]) {
     const room = ROOMS[id]; if (!room) continue;
     const P = fn(room); room.puzzle = P; P.gateZ = P.gateZ ?? 20; PUZZLES.push(P);
   }

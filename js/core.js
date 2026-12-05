@@ -446,6 +446,7 @@ addEventListener('resize', onResize);
 
 /* ---------- Cycle jour / nuit ---------- */
 export const sunDir = new THREE.Vector3(), lightDir = new THREE.Vector3(0, 1, 0);
+const HEAT = { top: new THREE.Color('#e9b46a'), hor: new THREE.Color('#ffe0a6') };
 const COLD = { top: new THREE.Color('#a9bfd4'), hor: new THREE.Color('#eef3f7') }, _cold = new THREE.Color();
 const FOG = { day: new THREE.Color('#9ec3e6'), dusk: new THREE.Color('#e8a37a'), night: new THREE.Color('#0a1328') };
 const WC = { day: new THREE.Color('#06507e'), dusk: new THREE.Color('#2a4766'), night: new THREE.Color('#041628') };
@@ -465,6 +466,9 @@ export function updateSky(dt, focus) {
   // Grand Nord : ciel blanc-bleu, lumière froide (G.coldK de 0 à 1)
   const ck = G.coldK || 0;
   if (ck > 0) { const lv = 0.16 + 0.84 * day; SU.top.value.lerp(_cold.copy(COLD.top).multiplyScalar(lv), ck * 0.75); SU.hor.value.lerp(_cold.copy(COLD.hor).multiplyScalar(lv), ck * 0.85); }
+  // Sables d'Or : ciel doré, horizon brûlant, soleil de plomb (G.heatK de 0 à 1)
+  const hk = G.heatK || 0;
+  if (hk > 0) { const lv = 0.2 + 0.8 * day; SU.top.value.lerp(_cold.copy(HEAT.top).multiplyScalar(lv), hk * 0.45); SU.hor.value.lerp(_cold.copy(HEAT.hor).multiplyScalar(lv), hk * 0.7); }
   _c.copy(SU.hor.value).multiplyScalar(0.92);
   scene.fog.color.copy(_c);
   if (el > -0.02) { lightDir.copy(sunDir); sun.color.setRGB(1, 0.93 - dusk * 0.28, 0.85 - dusk * 0.45); sun.intensity = 3.2 * smooth(-0.02, 0.2, el); }
@@ -473,6 +477,7 @@ export function updateSky(dt, focus) {
   ambient.intensity = 0.18 + 0.55 * day + 0.2 * G.night; ambient.color.copy(_c).lerp(new THREE.Color(1, 1, 1), 0.55);
   if (G.cave) { sun.intensity *= 0.12; hemi.intensity *= 0.32; ambient.intensity *= 0.3; scene.fog.color.set('#0d0a08'); scene.fog.density = 0.0085; } else { scene.fog.density = G.fogD || 0.00016; if (G.fogX) scene.fog.density = Math.max(scene.fog.density, G.fogX); }
   if (ck > 0 && !G.cave) { sun.intensity *= 1 - 0.4 * ck; hemi.intensity *= 1 + 0.25 * ck; }
+  if (hk > 0 && !G.cave && el > -0.02) { sun.intensity *= 1 + 0.18 * hk; sun.color.lerp(_cold.setRGB(1, 0.86, 0.62), 0.45 * hk); }
   if (G.dimK && !G.cave) { sun.intensity *= 1 - 0.6 * G.dimK; hemi.intensity *= 1 - 0.25 * G.dimK; ambient.intensity *= 1 - 0.2 * G.dimK; }
   water.material.uniforms.sunDirection.value.copy(lightDir);
   water.material.uniforms.sunColor.value.copy(sun.color).multiplyScalar(el > 0 ? smooth(0, 0.15, el) : 0.04 * smooth(0.05, 0.3, -el));

@@ -97,6 +97,24 @@ export const ITEMS = {
   herbe_pouvoir: { name: 'Herbe Pouvoir', emoji: '☘️', price: 1200, held: true, desc: 'Tenue : lance tout de suite une attaque en deux tours (1 fois).' },
   orbe_flamme: { name: 'Orbe Flamme', emoji: '🔴', price: 1500, held: true, desc: 'Tenu : brûle son porteur à la fin du tour (idéal avec Cran).' },
   orbe_toxik: { name: 'Orbe Toxik', emoji: '🟣', price: 1500, held: true, desc: 'Tenu : empoisonne gravement son porteur à la fin du tour (idéal avec Soin Poison).' },
+  /* objets tenus « méta » (stratégie avancée) */
+  lentilscope: { name: 'Lentilscope', emoji: '🔍', price: 1500, held: true, desc: 'Tenu : augmente le taux de coups critiques de son porteur.' },
+  bandeau_muscle: { name: 'Bandeau Muscle', emoji: '💪', price: 1200, held: true, desc: 'Tenu : la puissance des attaques physiques augmente de 10 %.' },
+  lunettes_sages: { name: 'Lunettes Sages', emoji: '👓', price: 1200, held: true, desc: 'Tenues : la puissance des attaques spéciales augmente de 10 %.' },
+  ceinture_pro: { name: 'Ceinture Pro', emoji: '🎗️', price: 2000, held: true, desc: 'Tenue : les attaques super efficaces font 20 % de dégâts en plus.' },
+  evoluroc: { name: 'Évoluroc', emoji: '💠', price: 2500, held: true, desc: 'Tenu : Défense et Défense Spé. ×1,5, seulement si le Pokémon peut encore évoluer.' },
+  grelot_coque: { name: 'Grelot Coque', emoji: '🔔', price: 2000, held: true, desc: 'Tenu : le porteur récupère 1/8 des dégâts qu’il inflige.' },
+  ballon: { name: 'Ballon', emoji: '🎈', price: 1500, held: true, desc: 'Tenu : le porteur flotte et ne craint plus les attaques Sol… jusqu’à ce qu’une attaque fasse éclater le Ballon.' },
+  herbe_mental: { name: 'Herbe Mental', emoji: '🍀', price: 1200, held: true, desc: 'Tenue : libère le porteur de la Provoc, de l’Encore ou de l’attirance (1 fois).' },
+  grosses_bottes: { name: 'Grosses Bottes', emoji: '🥾', price: 2500, held: true, desc: 'Tenues : le porteur ne subit plus les Picots, Pics Toxik, Piège de Roc ni Toile Gluante.' },
+  vulne_assurance: { name: 'Vulné-Assurance', emoji: '📜', price: 2500, held: true, desc: 'Tenue : si une attaque super efficace touche le porteur, son Attaque et son Attaque Spé. montent de 2 niveaux (1 fois).' },
+  des_pipes: { name: 'Dés Pipés', emoji: '🎲', price: 2000, held: true, desc: 'Tenus : les attaques qui frappent de 2 à 5 fois frappent toujours 4 ou 5 fois.' },
+  cape_furtive: { name: 'Cape Furtive', emoji: '🧥', price: 2200, held: true, desc: 'Tenue : protège le porteur des effets secondaires des attaques (brûlure, peur, baisse de stats…).' },
+  lumargile: { name: 'Lumargile', emoji: '🟫', price: 2000, held: true, desc: 'Tenue : Protection, Mur Lumière et Voile Aurore lancés par le porteur durent 8 tours au lieu de 5.' },
+  roche_chaude: { name: 'Roche Chaude', emoji: '☀️', price: 1500, held: true, desc: 'Tenue : le soleil déclenché par le porteur dure 8 tours au lieu de 5.' },
+  roche_humide: { name: 'Roche Humide', emoji: '🌧️', price: 1500, held: true, desc: 'Tenue : la pluie déclenchée par le porteur dure 8 tours au lieu de 5.' },
+  roche_lisse: { name: 'Roche Lisse', emoji: '🏜️', price: 1500, held: true, desc: 'Tenue : la tempête de sable déclenchée par le porteur dure 8 tours au lieu de 5.' },
+  roche_glace: { name: 'Roche Glace', emoji: '🧊', price: 1500, held: true, desc: 'Tenue : la grêle ou la neige déclenchée par le porteur dure 8 tours au lieu de 5.' },
   /* CT de pièges (réutilisables) */
   ct_rocks: { name: 'CT Piège de Roc', emoji: '💿', price: 4000, ct: 'stealth-rock', desc: "Apprend Piège de Roc : des pierres blessent chaque Pokémon adverse qui entre au combat. Réutilisable." },
   ct_spikes: { name: 'CT Picots', emoji: '💿', price: 3500, ct: 'spikes', desc: 'Apprend Picots : blessent les Pokémon adverses au sol qui entrent au combat (jusqu’à 3 couches). Réutilisable.' },
@@ -111,6 +129,8 @@ export const STRAT_SHOP = [
   { id: 'ct_rocks', price: 8000, badges: 2 }, { id: 'ct_spikes', price: 7000, badges: 2 }, { id: 'ct_tspikes', price: 7000, badges: 2 },
   { id: 'orbe_vie', price: 6000, badges: 3 }, { id: 'bandeau_choix', price: 6000, badges: 3 }, { id: 'lunettes_choix', price: 6000, badges: 3 }, { id: 'mouchoir_choix', price: 6000, badges: 3 },
   { id: 'veste_combat', price: 5000, badges: 3 }, { id: 'orbe_flamme', price: 3000, badges: 3 }, { id: 'orbe_toxik', price: 3000, badges: 3 }, { id: 'ct_web', price: 8000, badges: 3 },
+  // objets « méta »
+  { id: 'lentilscope', price: 3000, badges: 1 }, { id: 'bandeau_muscle', price: 2500, badges: 1 }, { id: 'lunettes_sages', price: 2500, badges: 1 }, { id: 'ceinture_pro', price: 4000, badges: 2 }, { id: 'evoluroc', price: 5000, badges: 2 }, { id: 'grelot_coque', price: 4000, badges: 2 }, { id: 'ballon', price: 3000, badges: 2 }, { id: 'herbe_mental', price: 2400, badges: 2 }, { id: 'grosses_bottes', price: 5000, badges: 3 }, { id: 'vulne_assurance', price: 5000, badges: 3 }, { id: 'des_pipes', price: 4000, badges: 3 }, { id: 'cape_furtive', price: 4500, badges: 3 }, { id: 'lumargile', price: 4000, badges: 3 }, { id: 'roche_chaude', price: 3000, badges: 3 }, { id: 'roche_humide', price: 3000, badges: 3 }, { id: 'roche_lisse', price: 3000, badges: 3 }, { id: 'roche_glace', price: 3000, badges: 3 },
 ];
 /* Objets que l'on trouve selon le type d'île : [objet, poids] */
 export const LOOT = {

@@ -19,6 +19,7 @@ import { fancySign } from './enseignes.js';
 import { EXTRA_LANDS } from './world.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { planFlight } from './vol-events.js';
+import { sableK, sableH, sableWD, sableTint, sableBlocked, sableSurface, sableGround, sableZone } from './sable.js';
 
 let A = null;   // outils d'aventure.js
 export function initNeige(api) { A = api; }
@@ -69,13 +70,17 @@ const ROWS = [{ z: 1646, x0: -190, x1: 22 }, { z: 1690, x0: -128, x1: 74 }];
 
 const ROUTE_H = lz => 5 + 17 * smooth(1340, 1500, lz) + 2 * smooth(1500, 1600, lz) + 6 * smooth(1600, 1730, lz) + 4 * smooth(1724, 1764, lz);
 /** distance au domaine praticable du Grand Nord */
-function nordWD(lx, lz) { return Math.min(rectD(lx, lz, SA), lineD(lx, lz, R6) - 7, rectD(lx, lz, G1), rectD(lx, lz, COL), rectD(lx, lz, CITY), lineD(lx, lz, LEG_PATH) - 3.4, Math.max(0, Math.hypot(lx - LEG.x, lz - LEG.z) - LEG.r)); }
+function nordWD(lx, lz) { return Math.min(rectD(lx, lz, SA), lineD(lx, lz, R6) - 7, rectD(lx, lz, G1), rectD(lx, lz, COL), rectD(lx, lz, CITY), lineD(lx, lz, LEG_PATH) - 3.4, Math.max(0, Math.hypot(lx - LEG.x, lz - LEG.z) - LEG.r), sableWD(lx, lz)); }
 /** domaine praticable ajouté à la région (≤ 0 : on peut marcher) */
 export function neigeWD(lx, lz) { return lz > NORD_Z ? nordWD(lx, lz) : lx < 120 || lz > -150 ? 1e9 : rectD(lx, lz, AP); }
 /** l'aérodrome de Lacsérène est tout plat */
 export function aeroFlat(lx, lz, h) { if (lx < 120 || lz > -168 || lz < -360) return h; const d = rectD(lx, lz, AP); return d < 16 ? lerp(AP_Y, h, smooth(1, 16, d)) : h; }
 /** relief du Grand Nord : la route qui monte, des montagnes tout autour, le ravin, la côte */
 export function neigeH(lx, lz) {
+  const sk = sableK(lx, lz); if (sk >= 1) return sableH(lx, lz);   // à l'est de Cimegivre : le dégel, puis les Sables d'Or
+  const h0 = neigeH0(lx, lz); return sk > 0 ? lerp(h0, sableH(lx, lz), sk) : h0;
+}
+function neigeH0(lx, lz) {
   const dw = nordWD(lx, lz), d = Math.min(dw, rectD(lx, lz, APPROACH));
   let h = ROUTE_H(lz) + fbm(lx * 0.05 + 11, lz * 0.05, 2) * (d > 0 ? 0.9 : 0.22);
   if (d > 0) h += smooth(0, 30, d) * (12 + 26 * (0.5 + 0.5 * fbm(lx * 0.012 + 7, lz * 0.012, 3))) + Math.max(0, d - 35) * 0.5;
@@ -88,6 +93,7 @@ export function neigeH(lx, lz) {
 /** obstacles « durs » : le ravin (on passe par le pont) */
 export function neigeBlocked(lx, lz) {
   if (lz < NORD_Z) return false;
+  if (sableBlocked(lx, lz)) return true;
   if (Math.abs(lz - RAV.z) < RAV.hw + 4 && Math.abs(lx - BRIDGE.x) > BRIDGE.hw) return true;
   return false;
 }
@@ -96,6 +102,7 @@ const GU = { t: 4, g: 0, k: 0, dir: [1, 0.12], v: [0, 0] };
 const SF = { ice: false, deep: 0, wind: null };
 export function neigeSurface(lx, lz) {
   if (lz < NORD_Z || !A) return null;
+  const ss = sableSurface(lx, lz); if (ss) return ss;
   let ice = false, deep = 0;
   for (const [x, z, r] of ICE) if ((lx - x) ** 2 + (lz - z) ** 2 < r * r) { ice = true; break; }
   if (!ice) for (const [x, z, r] of DRIFT) if ((lx - x) ** 2 + (lz - z) ** 2 < r * r * 0.8) { deep = 0.5; break; }
@@ -106,6 +113,7 @@ export function neigeSurface(lx, lz) {
 const windZone = (lx, lz) => rectD(lx, lz, COL) <= 0 || (Math.abs(lz - RAV.z) < RAV.hw + 6 && Math.abs(lx - BRIDGE.x) < 6);
 const onBridgeN = (lx, lz) => lz > BRIDGE.z0 && lz < BRIDGE.z1 && Math.abs(lx - BRIDGE.x) < BRIDGE.hw + 0.3;
 export function neigeGround(lx, lz) {
+  const sg = sableGround(lx, lz); if (sg) return sg;
   if (onBridgeN(lx, lz)) return 'bois';
   for (const [x, z, r] of ICE) if ((lx - x) ** 2 + (lz - z) ** 2 < r * r) return 'carreaux';
   if (rectD(lx, lz, CITY) <= 0 && STREETS.some(s => lineD(lx, lz, s) < 3.4)) return 'pave';
@@ -114,6 +122,7 @@ export function neigeGround(lx, lz) {
 /** nom de la zone (bannière, musique, ambiance) */
 export function neigeZone(lx, lz) {
   if (lz < NORD_Z) return lx > 140 && lz < -185 && rectD(lx, lz, AP) <= 0 ? 'Aérodrome de Lacsérène' : null;
+  const sz = sableZone(lx, lz); if (sz) return sz;
   if (lz < 1338 && rectD(lx, lz, SA) <= 0) return 'Aérodrome du Grand Nord';
   if (lz < 1742) return 'Route 6';
   return 'Cimegivre';
@@ -328,13 +337,14 @@ function buildTerrainN(g) {
     if (rectD(lx, lz, SHADOW) < 6) c.lerp(cShade, 0.4 * (1 - smooth(0, 6, rectD(lx, lz, SHADOW))));
     if (d < 0.5) for (const q of pts) { const k = 1 - Math.hypot(lx - q.lx, lz - q.lz) / (q.r + 1.5); if (k > 0) c.lerp(cGrass, smooth(0, 0.3, k) * 0.65); }
     if (h < 1.4) c.lerp(cWet, smooth(1.4, 0.2, h)); if (h < -0.5) c.lerp(cDeep, smooth(-0.5, -8, h));
+    sableTint(lx, lz, h, c);
     col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
   }
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); geo.computeVertexNormals();
   const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 })); m.receiveShadow = true; g.add(m);
   // la mer gelée : des plaques de banquise tout autour
   { const geoF = new THREE.CylinderGeometry(1, 1, 0.5, 6), R = mulberry32(17), list = [];
-    for (let i = 0; i < 260; i++) { const a = R() * TAU, e = 1.0 + R() * 0.7, lx = -60 + Math.cos(a) * 330 * e, lz = 1530 + Math.sin(a) * 520 * e; if (lz < 1050 && Math.abs(lx + 88) < 50) continue; const r = 4 + R() * 14; list.push(new THREE.Matrix4().compose(V3(lx, 0.12, lz), new THREE.Quaternion().setFromAxisAngle(V3(0, 1, 0), R() * TAU), V3(r, 1, r * (0.6 + R() * 0.5)))); }
+    for (let i = 0; i < 260; i++) { const a = R() * TAU, e = 1.0 + R() * 0.7, lx = -60 + Math.cos(a) * 330 * e, lz = 1530 + Math.sin(a) * 520 * e; if (lz < 1050 && Math.abs(lx + 88) < 50) continue; if (lx > 60 && lz > 1560) continue; const r = 4 + R() * 14; list.push(new THREE.Matrix4().compose(V3(lx, 0.12, lz), new THREE.Quaternion().setFromAxisAngle(V3(0, 1, 0), R() * TAU), V3(r, 1, r * (0.6 + R() * 0.5)))); }
     const im = new THREE.InstancedMesh(geoF, M('#eef5f9', { roughness: 0.5 }), list.length); list.forEach((q, i) => im.setMatrixAt(i, q)); im.receiveShadow = true; g.add(im); }
 }
 /** sapins enneigés et rochers (instances) */
@@ -346,6 +356,7 @@ function buildForestN(g) {
     const x = lx + (R() - 0.5) * 6, z = lz + (R() - 0.5) * 6, d = nordWD(x, z), h = neigeH(x, z);
     if (d < 3 || h < 2 || h > 78 || rectD(x, z, APPROACH) < 12 || rectD(x, z, SA) < 10) continue;
     if (Math.abs(z - RAV.z) < RAV.hw + 6) continue;
+    if (sableK(x, z) > 0.02) continue;   // pas de sapins dans le désert
     if (lineD(x, z, LEG_PATH) < 11 || Math.hypot(x - LEG.x, z - LEG.z) < LEG.r + 9) continue;   // sentier et sanctuaire dégagés
     const dens = d < 14 ? 0.55 : d < 40 ? 0.25 : 0.06; if (R() > dens) continue;
     tree(x, z, 0.9 + R() * 0.8, d < 6);
@@ -353,7 +364,7 @@ function buildForestN(g) {
   // quelques sapins dans la ville, le long des rues
   for (const [x, z] of [[-150, 1760], [-160, 1800], [56, 1760], [62, 1800], [-158, 1912], [58, 1914], [-90, 1918], [-10, 1918], [-76, 1760], [-24, 1760]]) tree(x, z, 0.9 + R() * 0.3, true);
   for (let i = 0; i < 340; i++) {
-    const x = NB[0] + R() * (NB[1] - NB[0]), z = NB[2] + R() * (NB[3] - NB[2]), d = nordWD(x, z); if (d < 1.5 || d > 30 || rectD(x, z, SA) < 8 || rectD(x, z, APPROACH) < 8) continue;
+    const x = NB[0] + R() * (NB[1] - NB[0]), z = NB[2] + R() * (NB[3] - NB[2]), d = nordWD(x, z); if (sableK(x, z) > 0.02 || d < 1.5 || d > 30 || rectD(x, z, SA) < 8 || rectD(x, z, APPROACH) < 8) continue;
     const s = 0.8 + R() * 2.2, y = neigeH(x, z); q.setFromEuler(new THREE.Euler(R(), R() * TAU, R())); rocks.push(new THREE.Matrix4().compose(V3(x, y + s * 0.2, z), q, V3(s, s * 0.7, s)));
     rcaps.push(new THREE.Matrix4().compose(V3(x, y + s * 0.62, z), new THREE.Quaternion().setFromAxisAngle(up, R() * TAU), V3(s * 0.95, s * 0.45, s * 0.95))); if (d < 4) colL(x, z, s * 0.9);
   }
@@ -685,7 +696,7 @@ export function neigeUpdate(dt, p) {
   const camLz = camera.position.z - A.RZ, camLx = camera.position.x - A.RX;
   if (NS.north) NS.north.visible = NS.cine ? NS.cine.north : camLz > 560 && camLx > -900 && camLx < 800;
   // le froid : ciel blanc-bleu, brume de neige, pénombre dans la zone d'ombre
-  const inN = outside && lz > NORD_Z && !NS.cine;
+  const inN = outside && lz > NORD_Z && !NS.cine && sableK(lx, lz) < 0.35;   // le désert n'a ni froid ni neige
   const city = inN && lz > 1742, shade = inN && rectD(lx, lz, SHADOW) <= 0;
   const k = 1 - Math.exp(-dt * 1.4);
   const tCold = NS.cine ? NS.cine.cold : inN ? 1 : 0, tFog = NS.cine ? NS.cine.fog : inN ? (shade ? 0.0085 : city ? 0.003 : 0.0052) : 0;

@@ -33,6 +33,7 @@ import { levelCap } from './regles.js';
 import { badgeAward } from './badges.js';
 import { initGare, gareWD, garePlateau, gareDip, gareBlocked, gareTint, gareClear, fenceSkip, gareZone, garePatches, buildGare, gareSync, gareUpdate, gareNpcs, gareWalkers, gareObjective } from './gare.js';
 import { NORD_Z, initNeige, neigeWD, neigeH, aeroFlat, neigeBlocked, neigeSurface, neigeGround, neigeZone, neigeFenceSkip, neigePatches, buildNeige, neigeSync, neigeUpdate, neigeNpcs, neigeWalkers, neigeObjective } from './neige.js';
+import { initSable, sablePatches, buildSable, sableSync, sableUpdate, sableNpcs, sableWalkers, sableObjective } from './sable.js';
 import { initFossiles, fossileNpcs, buildFossiles, fossilesUpdate } from './fossiles.js';
 
 let X = null;
@@ -356,20 +357,25 @@ function tallGrass(group, R) {
     const pos = []; for (const g of parts) { const gi = g.index ? g.toNonIndexed() : g; const p = gi.attributes.position.array; for (let i = 0; i < p.length; i++) pos.push(p[i]); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); return g; })();
   snowMat.defines = mat.defines; snowMat.onBeforeCompile = mat.onBeforeCompile; snowMat.customProgramCacheKey = () => 'tallgrass-snow'; snowMat.userData.foliage = true;
+  // hautes herbes ensablées des Sables d'Or : brins secs et dorés, avec du sable posé dessus
+  const sandMat = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.95, color: '#e8d48a', emissive: '#6a5020', emissiveIntensity: 0.25 });
+  sandMat.defines = mat.defines; sandMat.onBeforeCompile = mat.onBeforeCompile; sandMat.customProgramCacheKey = () => 'tallgrass-sand'; sandMat.userData.foliage = true;
+  const sandCapMat = new THREE.MeshStandardMaterial({ color: '#ecd096', roughness: 1, emissive: '#7a5a28', emissiveIntensity: 0.2, flatShading: true });
+  sandCapMat.defines = mat.defines; sandCapMat.onBeforeCompile = mat.onBeforeCompile; sandCapMat.customProgramCacheKey = () => 'tallgrass-sandcap'; sandCapMat.userData.foliage = true;
   for (const pt of REGION.patches) {
     const lists = geos.map(() => []), caps = [];
-    const n = Math.round(pt.r * pt.r * (pt.snow ? 3 : 2.6));
+    const n = Math.round(pt.r * pt.r * (pt.snow || pt.sand ? 3 : 2.6));
     for (let i = 0; i < n; i++) {
       const a = R() * TAU, d = Math.sqrt(R()) * (pt.r + 0.8), lx = pt.lx + Math.cos(a) * d, lz = pt.lz + Math.sin(a) * d;
-      if ((pt.snow ? wdist(lx, lz) > 0.5 || neigeBlocked(lx, lz) : wdist(lx, lz) > -0.8) || (Math.abs(lz - RIVER_Z) < 6 && lz < -380)) continue;   // au Grand Nord, la distance vaut 0 (et pas moins) à l'intérieur
+      if ((pt.snow || pt.sand ? wdist(lx, lz) > 0.5 || neigeBlocked(lx, lz) || neigeSurface(lx, lz) : wdist(lx, lz) > -0.8) || (Math.abs(lz - RIVER_Z) < 6 && lz < -380)) continue;   // au Grand Nord, la distance vaut 0 (et pas moins) à l'intérieur
       const edge = 1 - smooth(pt.r - 1.5, pt.r + 0.8, d), sc = (0.75 + R() * 0.4) * (0.55 + 0.45 * edge);
       const m = compose(RX + lx, heightLocal(lx, lz) - 0.15, RZ + lz, 0, R() * TAU, 0, sc * 1.15, sc * (1 + R() * 0.25), sc * 1.15);
-      lists[i % 3].push(m); if (pt.snow && R() < 0.62) caps.push(m);
+      lists[i % 3].push(m); if ((pt.snow || pt.sand) && R() < 0.62) caps.push(m);
     }
-    if (caps.length) { const im = new THREE.InstancedMesh(capGeo, capMat, caps.length); caps.forEach((m, i) => im.setMatrixAt(i, m)); im.castShadow = false; im.receiveShadow = true; im.userData.kind = 'grass'; im.computeBoundingSphere(); group.add(im); }
+    if (caps.length) { const im = new THREE.InstancedMesh(capGeo, pt.sand ? sandCapMat : capMat, caps.length); caps.forEach((m, i) => im.setMatrixAt(i, m)); im.castShadow = false; im.receiveShadow = true; im.userData.kind = 'grass'; im.computeBoundingSphere(); group.add(im); }
     geos.forEach((g, k) => {
       if (!lists[k].length) return;
-      const im = new THREE.InstancedMesh(g, pt.snow ? snowMat : mat, lists[k].length); lists[k].forEach((m, i) => im.setMatrixAt(i, m));
+      const im = new THREE.InstancedMesh(g, pt.snow ? snowMat : pt.sand ? sandMat : mat, lists[k].length); lists[k].forEach((m, i) => im.setMatrixAt(i, m));
       im.castShadow = false; im.receiveShadow = true; im.userData.kind = 'grass'; im.computeBoundingSphere(); group.add(im);
       VILLAGE.swaps.push(s => { im.geometry = s !== 'ancien' ? neoGeos[k] : g; });   // nouveau style : brins aux tons plus doux
     });
@@ -1303,6 +1309,7 @@ const TOWNS = [
   { id: 'Castelmijot', land: [-338, 14], portal: [-338, 8], blurb: 'Le village gourmand · Arène Feu' },
   { id: 'Lacsérène', land: [196, 50], portal: [186, 54], blurb: 'Jardins, eau claire et dojo · Arène Combat' },
   { id: 'Cimegivre', land: [24, 1832], portal: [24, 1840], blurb: 'La cité des glaces et des dragons · Arène Dragon / Glace' },
+  { id: "Sables-d'Or", land: [548, 1792], portal: [548, 1798], blurb: "L'oasis du désert et sa base spatiale · Arène Spectre" },
 ];
 export function villesVisitees() {
   const f = F() || {}, s = new Set(f.villes || []); s.add('Bourg-Pépère');
@@ -1957,13 +1964,16 @@ function walkW(npc, x, z, speed = 6) {
 const groundOf = (npc, x, z) => npc.room && ROOMS[npc.room] ? ROOMS[npc.room].y + (npc.yOff || 0) : REGION.heightFn(x, z);
 function giveItem(id, n = 1) { const p = P(); p.items[id] = (p.items[id] || 0) + n; Sound.item && Sound.item(); }
 function heal(where) { const p = P(); healAll(p); p.adv.heal = where; Sound.heal(); X.updateHUD(true); }
-const HEALS = { centre: ['centre', 'au Centre Pokémon de Galetville'], centre2: ['centre2', 'au Centre Pokémon de Port-Brume'], centre3: ['centre3', 'au Centre Pokémon du Mont-Éclair'], centre4: ['centre4', 'au Centre Pokémon de Castelmijot'], centre5: ['centre5', 'au Centre Pokémon de Lacsérène'], centre6: ['centre6', 'au Centre Pokémon de Cimegivre'], maison: ['maison_joueur', 'chez toi, à Bourg-Pépère'] };
+const HEALS = { centre: ['centre', 'au Centre Pokémon de Galetville'], centre2: ['centre2', 'au Centre Pokémon de Port-Brume'], centre3: ['centre3', 'au Centre Pokémon du Mont-Éclair'], centre4: ['centre4', 'au Centre Pokémon de Castelmijot'], centre5: ['centre5', 'au Centre Pokémon de Lacsérène'], centre6: ['centre6', 'au Centre Pokémon de Cimegivre'], centre7: ['centre7', "au Centre Pokémon de Sables-d'Or"], maison: ['maison_joueur', 'chez toi, à Bourg-Pépère'] };
 /* la ligne Express (gare.js) : on lui prête les outils d'aventure.js, puis on ajoute ses personnages */
 initGare({ RX, RZ, REGION, ADV, L, heightLocal, addFloor, solid, addDoor, pokeCenter, shop, styledHouse, kprop, signpost, mon, talk, chat, say, ask, closeDialog, fade, setRoom, P, F, face, walkW, talkJoelle, talkCapa, talkRevendeur, X: () => X });
 NPC_DEFS.push(...gareNpcs(C)); WALKERS.push(...gareWalkers());
 /* le Grand Nord (neige.js) */
 initNeige({ RX, RZ, REGION, ADV, L, heightLocal, addFloor, solid, addDoor, pokeCenter, shop, kprop, signpost, mon, talk, chat, say, ask, closeDialog, fade, setRoom, P, F, face, walkW, talkJoelle, talkCapa, talkRevendeur, X: () => X, C });
 NPC_DEFS.push(...neigeNpcs(C)); WALKERS.push(...neigeWalkers());
+/* les Sables d'Or (sable.js) : Route 7, Sables-d'Or et l'Arène de Mcrk9 */
+initSable({ RX, RZ, REGION, ADV, L, heightLocal, addFloor, solid, addDoor, pokeCenter, shop, kprop, signpost, mon, talk, chat, say, ask, closeDialog, fade, setRoom, P, F, face, walkW, talkJoelle, talkCapa, talkRevendeur, X: () => X, C });
+NPC_DEFS.push(...sableNpcs(C)); WALKERS.push(...sableWalkers());
 initFossiles({ RX, RZ, REGION, ADV, heightLocal, talk, say, ask, closeDialog, P, F, X: () => X });
 NPC_DEFS.push(...fossileNpcs());   // le Maître des fossiles, dans chaque ville
 const healOf = () => HEALS[P().adv.heal] || HEALS.maison;
@@ -2142,7 +2152,7 @@ function syncWorld() {
   const f = F() || {};
   if (!f.pflichtA && P() && P().adv && P().adv.defeated.includes('bodo')) f.pflichtA = true;
   syncPuzzles(f);
-  gareSync(f); neigeSync(f);
+  gareSync(f); neigeSync(f); sableSync(f);
   if (ADV.barrier) ADV.barrier.visible = !f.pflichtA;
   if (ADV.machine) { ADV.machine.visible = !f.pflichtC; const i = REGION.colliders.indexOf(ADV.machineCol); if (f.pflichtC && i >= 0) REGION.colliders.splice(i, 1); }
   for (const [id, flag] of [['helga', 'helgaPartie'], ['klaus', 'klausParti'], ['dieter', 'klausParti']]) if (ADV.byId && ADV.byId[id] && f[flag]) ADV.byId[id].char.group.visible = false;
@@ -2240,7 +2250,7 @@ export async function buildRegion(ctx) {
     const note = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 1.2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#f4f1ea' })); note.position.set(-2, 0.05, 1.5); note.rotation.y = 0.4; dr.add(note);
     g1.colliders = g1.colliders || []; } }
   await T('arenes', 'Le terrain…');
-  definePatches(); garePatches(); neigePatches();
+  definePatches(); garePatches(); neigePatches(); sablePatches();
   buildTerrain(group);
   await T('terrain', 'Les villes…');
   // Bourg-Pépère
@@ -2260,6 +2270,7 @@ export async function buildRegion(ctx) {
   buildMijot(group);
   buildGare(group);   // gare de Castelmijot, Friche de Rouillac, Lacsérène et la 5e Arène
   buildNeige(group);
+  buildSable(group);   // la Route 7, les Sables d'Or, la base spatiale et le Temple des Mirages
   buildFossiles(group);   // les stands du Maître des fossiles   // l'aérodrome, le Grand Nord, la Route 6, Cimegivre et l'Arène de Drake
   caveMouth(group, -192, -638, Math.PI / 2, 'grotte1'); caveMouth(group, -232, -395, -Math.PI / 2, 'grotte2');
   await T('batiments', 'Les maisons et la rivière…');
@@ -2408,7 +2419,7 @@ export function updateAdventure(dt, p) {
   if (!ADV.active || !p) return;
   for (const s of ADV.spin || []) s.rotation.y += dt * 0.8;
   for (const f of ADV.flames) f.scale.set(1 + Math.sin(G.time * 9 + f.position.z) * 0.12, 1 + Math.sin(G.time * 13 + f.position.x) * 0.18, 1);
-  animateRooms(G.time); updateLife(dt, p); updateObjective(dt, p); updatePuzzles(dt, p); updateChampions(dt, p); updateMint(dt, p); updateIntroStage(dt); updateMons(dt, camera.position, p.island === REGION); gareUpdate(dt, p); neigeUpdate(dt, p); fossilesUpdate(dt, p);
+  animateRooms(G.time); updateLife(dt, p); updateObjective(dt, p); updatePuzzles(dt, p); updateChampions(dt, p); updateMint(dt, p); updateIntroStage(dt); updateMons(dt, camera.position, p.island === REGION); gareUpdate(dt, p); neigeUpdate(dt, p); sableUpdate(dt, p); fossilesUpdate(dt, p);
   for (const r of ADV.rotors || []) r.rotation.z += dt * 1.3;
   for (const o of ADV.portals || []) { if (o.top) { o.top.rotation.y += dt * 1.2; o.top.position.y = 17.6 + Math.sin(G.time * 1.6 + o.k) * 0.4; o.halo.position.y = o.top.position.y; o.halo.material.opacity = 0.7 + Math.sin(G.time * 3 + o.k) * 0.2; continue; } o.rune.rotation.y += dt * 0.6; o.col.material.opacity = 0.1 + Math.sin(G.time * 2 + o.ph) * 0.05; o.crystals.forEach((c, i) => { const a = G.time * 0.9 + i * TAU / 3; c.position.set(Math.cos(a) * 2.2, 1.6 + Math.sin(G.time * 2 + i) * 0.35, Math.sin(a) * 2.2); c.rotation.y += dt * 2; }); }
   if (ADV.teleOrb) ADV.teleOrb.scale.setScalar(1 + Math.sin(G.time * 4) * 0.15);
@@ -2778,7 +2789,7 @@ function objectiveNow(p) {
     if (lz < -40) return { t: 'Route 4 : rejoins Castelmijot', s: 'Gare aux très gros Pokémon dans les hautes herbes !', at: L(-356, -40) };
     return { t: 'Bats Merguez, Champion de Castelmijot', s: 'Son Arène-boucherie est au milieu du village', at: inRoom('arene4', 'merguez'), room: 'arene4', badge: true };
   }
-  { const go = gareObjective(p, f, room, { npc, door, inRoom }) || neigeObjective(p, f, room, { npc, door, inRoom }); if (go) return go; }
+  { const go = gareObjective(p, f, room, { npc, door, inRoom }) || neigeObjective(p, f, room, { npc, door, inRoom }) || sableObjective(p, f, room, { npc, door, inRoom }); if (go) return go; }
   if (!f.bateau) return { t: 'Trouve un bateau pour prendre la mer', s: 'Yves, le vieux loup de mer, est au bout du ponton de Port-Brume', at: npc('loup') };
   const n = X.archi ? X.archi() : null;
   if (n && n.next) return { t: `Explore l'archipel : ${n.seen} / ${n.total} îles`, s: `Prochaine île : ${n.next.name} · parle à Yves ou appuie sur T en mer`, at: new THREE.Vector3(n.next.x, 0, n.next.z) };

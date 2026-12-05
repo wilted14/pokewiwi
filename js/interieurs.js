@@ -429,6 +429,75 @@ const gymExtra = (T = ROCK) => (g, room) => {
       breaths.forEach((b, i) => { const k = 0.5 + 0.5 * Math.sin(t * 2.1 + i * 2); b.material.opacity = 0.35 + 0.45 * k; b.scale.setScalar(2 + k * 1.4); });
     });
   }
+  if (T.deco === 'temple') {
+    // le Temple des Mirages de Mcrk9 : sol de sable, colonnes de grès, rayons de soleil qui tombent des ouvertures,
+    // un grand soleil d'or derrière l'estrade, des flammes spectrales violettes et des feux follets. (Les miroirs : enigmes.js)
+    room.lampColor = '#ffe8cc'; room.lampI = 140;
+    const sandM = M('#e6c88a', { roughness: 1 }), sstone = M('#d2ad74', { roughness: 0.92 }), sstone2 = M('#bf965c', { roughness: 0.92 }), goldM = M('#e0a830', { metalness: 0.75, roughness: 0.28 });
+    const ghostM = new THREE.MeshStandardMaterial({ color: '#d8b8ff', emissive: '#8a4aff', emissiveIntensity: 2.4, transparent: true, opacity: 0.85 });
+    const halo = (col, s, op) => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: col, transparent: true, opacity: op, depthWrite: false, blending: THREE.AdditiveBlending })); sp.scale.setScalar(s); sp.userData.noToon = true; return sp; };
+    // le terrain : du sable ratissé, un soleil gravé au centre
+    const fz = T.fieldZ ?? -4, fd = T.fieldD || 44;
+    const sandT = canvasTex(512, 768, (c, W, H) => {
+      c.fillStyle = '#e3c487'; c.fillRect(0, 0, W, H);
+      c.strokeStyle = 'rgba(150,110,60,.28)'; c.lineWidth = 3; for (let y = 10; y < H; y += 14) { c.beginPath(); for (let x = 0; x <= W; x += 16) c.lineTo(x, y + Math.sin(x * 0.03 + y * 0.01) * 4); c.stroke(); }
+      c.fillStyle = 'rgba(255,240,200,.35)'; for (let i = 0; i < 900; i++) c.fillRect(R() * W, R() * H, 2, 2);
+      c.strokeStyle = '#8a5a2a'; c.lineWidth = 9; c.strokeRect(18, 18, W - 36, H - 36); c.beginPath(); c.moveTo(18, H / 2); c.lineTo(W - 18, H / 2); c.stroke();
+      c.strokeStyle = '#b07a30'; c.lineWidth = 7; c.beginPath(); c.arc(W / 2, H / 2, 70, 0, TAU); c.stroke();
+      for (let k = 0; k < 12; k++) { const a = k / 12 * TAU; c.beginPath(); c.moveTo(W / 2 + Math.cos(a) * 82, H / 2 + Math.sin(a) * 82); c.lineTo(W / 2 + Math.cos(a) * (k % 2 ? 104 : 124), H / 2 + Math.sin(a) * (k % 2 ? 104 : 124)); c.stroke(); }
+      c.fillStyle = '#7a4aa8'; c.beginPath(); c.arc(W / 2, H / 2, 26, 0, TAU); c.fill();
+    });
+    const sf = new THREE.Mesh(new THREE.PlaneGeometry(22, fd).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: sandT, roughness: 1 })); sf.position.set(0, 0.07, fz); sf.receiveShadow = true; g.add(sf);
+    // du sable amoncelé au pied des murs
+    for (const sx of [-1, 1]) for (let i = 0; i < 9; i++) { const z = -d / 2 + 5 + i * (d - 10) / 8, s = new THREE.Mesh(new THREE.SphereGeometry(2.4 + R() * 1.2, 12, 8, 0, TAU, 0, Math.PI / 2), sandM); s.scale.set(1, 0.32, 1.6); s.position.set(sx * (w / 2 - 0.6), 0, z); g.add(s); }
+    // colonnes de grès le long des murs (fûts cannelés, chapiteaux en lotus, frise de hiéroglyphes)
+    const glyphT = canvasTex(256, 64, (c, W, H) => { c.fillStyle = '#c99e62'; c.fillRect(0, 0, W, H); c.strokeStyle = '#6a4220'; c.lineWidth = 3; for (let i = 0; i < 8; i++) { const x = 16 + i * 30; c.beginPath(); if (i % 4 === 0) { c.arc(x, 32, 9, 0, TAU); } else if (i % 4 === 1) { c.moveTo(x - 8, 46); c.lineTo(x, 16); c.lineTo(x + 8, 46); } else if (i % 4 === 2) { c.ellipse(x, 32, 10, 6, 0, 0, TAU); c.moveTo(x - 2, 32); c.arc(x, 32, 2, 0, TAU); } else { c.moveTo(x, 14); c.lineTo(x, 50); c.moveTo(x - 8, 24); c.lineTo(x + 8, 24); } c.stroke(); } });
+    for (const sx of [-1, 1]) for (const z of [-30, -20, -10, 0, 10]) {
+      const x = sx * (w / 2 - 3.2), col = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.4, 12, 14), sstone); col.position.set(x, 6, z); col.castShadow = true; g.add(col);
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(1.42, 1.42, 1.4, 14, 1, true), new THREE.MeshStandardMaterial({ map: glyphT, roughness: 0.9 })); band.position.set(x, 3.2, z); g.add(band);
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 1.25, 1.6, 14), sstone2); cap.position.set(x, 12.6, z); g.add(cap); box(g, 3.4, 0.6, 3.4, sstone2, x, 0.3, z);
+      room.colliders.push({ x: room.x + x, z: room.z + z, r: 1.6 });
+    }
+    // les rayons de soleil qui tombent en biais des ouvertures du plafond (et la poussière qui y danse)
+    const rayT = canvasTex(64, 256, (c, W, H) => { const gr = c.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, 'rgba(255,236,190,.0)'); gr.addColorStop(0.15, 'rgba(255,236,190,.75)'); gr.addColorStop(1, 'rgba(255,220,150,.05)'); c.fillStyle = gr; c.fillRect(0, 0, W, H); const g2 = c.createLinearGradient(0, 0, W, 0); g2.addColorStop(0, 'rgba(0,0,0,1)'); g2.addColorStop(0.5, 'rgba(0,0,0,0)'); g2.addColorStop(1, 'rgba(0,0,0,1)'); c.globalCompositeOperation = 'destination-out'; c.fillStyle = g2; c.fillRect(0, 0, W, H); }, false);
+    const rays = [];
+    for (const [x, z] of [[-8, -24], [7, -14], [-6, -2], [9, 8], [-10, 14]]) {
+      const ray = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 3.2, 15, 16, 1, true), new THREE.MeshBasicMaterial({ map: rayT, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+      ray.position.set(x - 2, 7, z); ray.rotation.z = 0.28; ray.userData.noToon = true; g.add(ray);
+      const spot = new THREE.Mesh(new THREE.CircleGeometry(3.2, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#fff0c8', transparent: true, opacity: 0.25, blending: THREE.AdditiveBlending, depthWrite: false })); spot.position.set(x - 4.1, 0.09, z); spot.scale.x = 1.3; spot.userData.noToon = true; g.add(spot);
+      const hole = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 2.6).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#fff6d8' })); hole.position.set(x + 0.1, 13.9, z); hole.userData.noToon = true; g.add(hole);
+      rays.push({ ray, spot, k: x * 0.7 + z * 0.3 });
+    }
+    const n = 320, pos = new Float32Array(n * 3); for (let i = 0; i < n; i++) { pos[i * 3] = (R() - 0.5) * w * 0.8; pos[i * 3 + 1] = R() * 12 + 0.5; pos[i * 3 + 2] = (R() - 0.5) * d * 0.8; }
+    const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const dust = new THREE.Points(pg, new THREE.PointsMaterial({ color: '#ffe6b0', size: 0.13, transparent: true, opacity: 0.7, depthWrite: false })); dust.userData.noToon = true; dust.frustumCulled = false; g.add(dust);
+    // derrière l'estrade : un grand soleil d'or, deux gardiens à tête de chacal et deux vasques de flammes spectrales
+    const suns = [], eyes = [];
+    for (const sx of [-1, 1]) { const sun = new THREE.Group(); sun.position.set(sx * 15.6, 9.2, -d / 2 + 0.9); sun.scale.setScalar(0.62); g.add(sun); suns.push(sun);
+    const disk = new THREE.Mesh(new THREE.CircleGeometry(3.4, 40), goldM); sun.add(disk);
+    for (let k = 0; k < 16; k++) { const a = k / 16 * TAU, r = new THREE.Mesh(new THREE.ConeGeometry(0.45, k % 2 ? 1.8 : 2.8, 4), goldM); r.position.set(Math.cos(a) * (k % 2 ? 4.2 : 4.7), Math.sin(a) * (k % 2 ? 4.2 : 4.7), 0); r.rotation.z = a - Math.PI / 2; sun.add(r); }
+    const eye = new THREE.Mesh(new THREE.CircleGeometry(1.2, 30), ghostM); eye.position.z = 0.05; sun.add(eye); const eh = halo('#a070ff', 9, 0.6); eh.position.z = 0.3; sun.add(eh); eyes.push({ eye, eh }); }
+    const jackal = M('#2a1a3a', { roughness: 0.6 });
+    for (const sx of [-1, 1]) {
+      const st = new THREE.Group(); st.position.set(sx * 11.5, 0, -d / 2 + 5.5); g.add(st);
+      box(st, 3, 1.4, 4, sstone2, 0, 0.7, 0); box(st, 1.8, 2.4, 3.2, jackal, 0, 2.6, 0.2); box(st, 1.3, 3, 1.3, jackal, 0, 4.9, -0.9); box(st, 1.1, 1.1, 1.7, jackal, 0, 6.8, -0.5); box(st, 0.55, 0.5, 1.1, jackal, 0, 6.6, 0.7);
+      for (const e of [-1, 1]) { const ear = new THREE.Mesh(new THREE.ConeGeometry(0.24, 1.2, 4), jackal); ear.position.set(e * 0.35, 7.9, -0.8); st.add(ear); const ey = new THREE.Mesh(new THREE.SphereGeometry(0.09, 6, 5), goldM); ey.position.set(e * 0.33, 7.0, 0.36); st.add(ey); }
+      room.boxes.push({ x0: room.x + sx * 11.5 - 1.6, x1: room.x + sx * 11.5 + 1.6, z0: room.z - d / 2 + 3.4, z1: room.z - d / 2 + 7.6 });
+    }
+    const flames = [];
+    for (const sx of [-1, 1]) { const x = sx * 6.5, z = -d / 2 + 8.5; const bowl = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 0.6, 1.2, 14), goldM); bowl.position.set(x, 1.6, z); g.add(bowl); box(g, 0.6, 1.0, 0.6, sstone2, x, 0.5, z);
+      const fl = new THREE.Mesh(new THREE.ConeGeometry(0.85, 2.4, 10), ghostM); fl.position.set(x, 3.3, z); g.add(fl); const fh = halo('#a070ff', 5, 0.7); fh.position.set(x, 3.3, z); g.add(fh); flames.push({ fl, fh, k: sx });
+      room.colliders.push({ x: room.x + x, z: room.z + z, r: 1.2 }); }
+    // feux follets qui tournent lentement au-dessus du terrain
+    const wisps = []; for (let i = 0; i < 8; i++) { const h = halo(i % 3 ? '#b88aff' : '#7affd8', 1.6, 0.7); g.add(h); wisps.push({ h, a: i / 8 * TAU, r: 7 + (i % 3) * 2.5, y: 4 + (i % 4) }); }
+    room.fx.push(t => {
+      const a = pg.attributes.position; for (let i = 0; i < n; i++) { let y = a.getY(i) + Math.sin(t * 0.7 + i) * 0.004 - 0.004; if (y < 0.3) y = 12.5; a.setY(i, y); a.setX(i, a.getX(i) + 0.006); if (a.getX(i) > w * 0.4) a.setX(i, -w * 0.4); } a.needsUpdate = true;
+      for (const q of rays) { const k = 0.32 + 0.1 * Math.sin(t * 0.6 + q.k); q.ray.material.opacity = k; q.spot.material.opacity = k * 0.6; }
+      suns.forEach((sn, i) => { sn.rotation.z = t * 0.15 * (i ? -1 : 1); }); for (const q of eyes) { q.eh.material.opacity = 0.45 + 0.2 * Math.sin(t * 1.4); q.eye.scale.setScalar(1 + 0.06 * Math.sin(t * 2)); }
+      for (const q of flames) { q.fl.scale.set(1 + Math.sin(t * 7 + q.k) * 0.1, 1 + Math.sin(t * 9.3 + q.k) * 0.2, 1); q.fl.rotation.y = t * 0.9; q.fh.material.opacity = 0.55 + Math.sin(t * 6 + q.k) * 0.15; }
+      for (const q of wisps) { const an = q.a + t * 0.25; q.h.position.set(Math.cos(an) * q.r, q.y + Math.sin(t * 1.3 + q.a) * 0.7, fz + Math.sin(an) * q.r * 1.3); q.h.material.opacity = 0.45 + 0.3 * Math.sin(t * 3 + q.a); }
+    });
+  }
 };
 DEFS.arene = { name: 'Arène de Galetville', w: 52, d: 76, floor: ['pierre'], wall: '#7d7264', low: '#5a5046', wallH: 14, windows: 0, door: 8, music: 'tropical', extra: gymExtra(ROCK) };
 DEFS.centre2 = { ...DEFS.centre, name: 'Centre Pokémon de Port-Brume' };
@@ -464,6 +533,13 @@ DEFS.arene6 = { name: 'Arène de Cimegivre', w: 52, d: 76, floor: ['carreaux', '
 DEFS.centre6 = { ...DEFS.centre, name: 'Centre Pokémon de Cimegivre', ox: 7560 };
 DEFS.boutique6 = { ...DEFS.boutique, name: 'Boutique de Cimegivre', ox: 7700 };
 DEFS.arene6.art = { banners: ['draco', 'lochlass', 'carchacrok', 'rayquaza'] };
+// les Sables d'Or : le Temple des Mirages (Arène Spectre de Mcrk9), le Centre et la Boutique de Sables-d'Or
+const TEMPLE = { field: '#e3c487', fire: ['#e8d0ff', '#8a4aff'], crystal: ['#e0c8ff', '#a070ff'], banner: ['MCRK9', 'Champion · type Spectre'], bg: ['#2a1a3a', '#120a1e'], fg: '#e0c8ff', emblem: ['#e8d0ff', '#a070ff'], stone: '#c49a62', stand: ['#a87e4a', '#b88e58'], deco: 'temple', fieldZ: -10, fieldD: 30, standZ: -9, pillarZ: [-31, -25], noFlags: true };
+DEFS.arene7 = { name: 'Arène de Sables-d\'Or', w: 52, d: 76, floor: ['carreaux', '#e6d4ae', '#d9c299'], wall: '#b8925a', low: '#6a4a2a', wallH: 14, windows: 0, door: 8, music: 'grotte', extra: gymExtra(TEMPLE), ox: 7860 };
+DEFS.centre7 = { ...DEFS.centre, name: 'Centre Pokémon de Sables-d\'Or', ox: 8020 };
+DEFS.boutique7 = { ...DEFS.boutique, name: 'Boutique de Sables-d\'Or', ox: 8160 };
+DEFS.arene7.art = { banners: ['arcanin', 'darkrai', 'lunala', 'mimiki'] };
+DEFS.centre7.art = { frames: [CARTE('arcanin'), CARTE('mimiki')], gap: 20, y: 4.2, side: [CARTE('zarbi'), CARTE('toutenkafer')] };
 
 /* =====================================================================
    CONSTRUCTION & PASSAGE INTÉRIEUR / EXTÉRIEUR
