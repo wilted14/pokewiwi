@@ -17,6 +17,7 @@ import { updateStyle, buildClouds, GradeShader } from './style.js';
 import { BRUME, brumeLanding, RZ, RZ_OLD } from './aventure.js';
 import { ADV, REGION, groundKind, buildRegion, spawnNPCs, updateAdventure, advPrompt, advInteract, startPosition, introScene, healPlaceName, healSpot, placeStart, placeHeal, restoreRoom } from './aventure.js';
 import { makeChar } from './persos.js';
+import { floorAt } from './sol.js';
 import { maxHp as calcMaxHp, TYPE_INFO, STATUS_NAME, expProgress } from './combat.js';
 import { DLG, dialogKey } from './dialogue.js';
 import { openWorldMap, preloadMap } from './carte.js';
@@ -1368,7 +1369,7 @@ function footPhysics(p, dt) {
     for (let s = 0; s < steps; s++) { if (!tryMove(dx, dz)) { if (!tryMove(dx, 0)) { p.iceV.x *= 0.2; tryMove(0, dz); } else p.iceV.z *= 0.2; } solve(); }
     if (moving) p.tyaw = lerpAngle(p.tyaw, Math.atan2(mx, mz), 1 - Math.exp(-dt * 12));
   } else solve();
-  const ground = islandHeight(isl, p.tpos.x, p.tpos.z);
+  const ground = floorAt(p.tpos.x, p.tpos.z, islandHeight(isl, p.tpos.x, p.tpos.z), p.tpos.y);   // le relief, ou la dalle / le tapis / la marche posés dessus
   if (p.tGround && keys.Space && !enc) { p.tvy = 11; p.tGround = false; Sound.jump(); squash(tr.group, 1.14, 0.26); }
   p.tvy -= 30 * dt; p.tpos.y += p.tvy * dt;
   if (p.tpos.y <= ground) { if (!p.tGround && p.tvy < -8) { const gk = groundKind(p.tpos.x, p.tpos.z, isl), fall = Math.min(1, (-p.tvy - 8) / 16); Sound.step(gk, 1.6); p.tpos.y = ground; squash(tr.group, 0.86 - fall * 0.14, 0.24 + fall * 0.08); if (ground > 0.05) dust(p.tpos, 6 + Math.round(fall * 6), 0.8 + fall * 0.6, DUST_COL[gk] || DUST_COL.herbe); if (fall > 0.4) shake(0.18 + fall * 0.2); } p.tpos.y = ground; p.tvy = 0; p.tGround = true; }
