@@ -5,7 +5,7 @@
    « boîte noire » : depuis l'intérieur on ne voit que la pièce.
    Meubles : KayKit Furniture Bits (licence CC0).
    ===================================================================== */
-import { THREE, scene, camera, canvasTex, TAU } from './core.js';
+import { THREE, scene, camera, canvasTex, glowTex, TAU } from './core.js';
 import { floorPix } from './pixel.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { EXTRA_LANDS } from './world.js';
@@ -266,7 +266,7 @@ const gymExtra = (T = ROCK) => (g, room) => {
   }
   // piliers, braseros enflammés et cristaux
   const fireM = new THREE.MeshStandardMaterial({ color: T.fire[0], emissive: T.fire[1], emissiveIntensity: 2.5 }), stone = M(T.stone);
-  for (const s of [-1, 1]) for (const z of [-30, -21, 18, 27]) {
+  for (const s of [-1, 1]) for (const z of T.pillarZ || [-30, -21, 18, 27]) {
     const x = s * (w / 2 - 9);
     box(g, 2.2, 9, 2.2, stone, x, 4.5, z); box(g, 3, 0.8, 3, M('#4a4036'), x, 9.2, z);
     const fl = new THREE.Mesh(new THREE.ConeGeometry(0.9, 2.4, 10), fireM); fl.position.set(x, 10.6, z); g.add(fl); room.fires = room.fires || []; room.fires.push(fl);
@@ -276,7 +276,7 @@ const gymExtra = (T = ROCK) => (g, room) => {
   if (T.deco !== 'dojo') for (let i = 0; i < 14; i++) { const sz = 0.8 + R() * 1.2, c = new THREE.Mesh(new THREE.OctahedronGeometry(sz, 0), crystalM); c.scale.y = 2.2; c.position.set((R() < 0.5 ? -1 : 1) * (w / 2 - 2 - R() * 3), 1.5, -d / 2 + 4 + R() * (d - 10)); c.rotation.set(R() * 0.4, R() * 3, R() * 0.4); g.add(c); room.colliders.push({ x: room.x + c.position.x, z: room.z + c.position.z, r: sz * 0.85 }); }   // cristaux : solides
   // terrain de combat
   const field = canvasTex(512, 1024, (c, W, H) => { c.fillStyle = T.field; c.fillRect(0, 0, W, H); c.strokeStyle = 'rgba(255,255,255,.9)'; c.lineWidth = 12; c.strokeRect(16, 16, W - 32, H - 32); c.beginPath(); c.moveTo(16, H / 2); c.lineTo(W - 16, H / 2); c.stroke(); c.beginPath(); c.arc(W / 2, H / 2, 90, 0, TAU); c.stroke(); c.fillStyle = 'rgba(255,255,255,.9)'; c.beginPath(); c.arc(W / 2, H / 2, 26, 0, TAU); c.fill(); });
-  const f = new THREE.Mesh(new THREE.PlaneGeometry(22, 44).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: field, roughness: 0.9 })); f.position.set(0, 0.05, -4); f.receiveShadow = true; g.add(f);
+  const f = new THREE.Mesh(new THREE.PlaneGeometry(22, T.fieldD || 44).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: field, roughness: 0.9 })); f.position.set(0, 0.05, T.fieldZ ?? -4); f.receiveShadow = true; g.add(f);
   // estrade, bannière et grande Poké Ball du champion
   box(g, 16, 1.4, 6, stone, 0, 0.7, -d / 2 + 4.5);
   const bn = signTexture(T.banner, T.bg[0], T.fg, 1024, 512);
@@ -285,14 +285,14 @@ const gymExtra = (T = ROCK) => (g, room) => {
   const em = new THREE.Mesh(new THREE.OctahedronGeometry(1.6, 0), new THREE.MeshStandardMaterial({ color: T.emblem[0], metalness: 0.6, roughness: 0.25, emissive: T.emblem[1], emissiveIntensity: 0.5 })); em.scale.y = 1.4; em.position.set(0, 4.6, -d / 2 + 4.5); g.add(em); room.spin = em;
   // fanions colorés tendus au-dessus du terrain
   const flagC = ['#e3350d', '#ffd84a', '#2a75bb', '#3ecf8e', '#ff8fc8'];
-  for (let k = 0; k < 4; k++) { const z = -24 + k * 13; for (let i = 0; i < 14; i++) { const x = -19 + i * 2.9, sag = Math.sin(i / 13 * Math.PI) * 1.6; const f = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.3, 3), M(flagC[(i + k) % 5])); f.rotation.x = Math.PI; f.position.set(x, 12.2 - sag, z); g.add(f); } } b.userData.noToon = true; g.add(b);
+  for (let k = 0; k < (T.noFlags ? 0 : 4); k++) { const z = -24 + k * 13; for (let i = 0; i < 14; i++) { const x = -19 + i * 2.9, sag = Math.sin(i / 13 * Math.PI) * 1.6; const f = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.3, 3), M(flagC[(i + k) % 5])); f.rotation.x = Math.PI; f.position.set(x, 12.2 - sag, z); g.add(f); } } b.userData.noToon = true; g.add(b);
   // gradins pour les spectateurs
-  for (const s of [-1, 1]) for (let r = 0; r < 3; r++) box(g, 3, 1 + r * 0.9, 26, M(r % 2 ? T.stand[0] : T.stand[1]), s * (14.5 + r * 2.6), 0.5 + r * 0.45, -2);
-  room.boxes.push({ x0: room.x - 22, x1: room.x - 13, z0: room.z - 15, z1: room.z + 11 }, { x0: room.x + 13, x1: room.x + 22, z0: room.z - 15, z1: room.z + 11 });
+  for (const s of [-1, 1]) for (let r = 0; r < 3; r++) box(g, 3, 1 + r * 0.9, 26, M(r % 2 ? T.stand[0] : T.stand[1]), s * (14.5 + r * 2.6), 0.5 + r * 0.45, T.standZ ?? -2);
+  { const sz = T.standZ ?? -2; room.boxes.push({ x0: room.x - 22, x1: room.x - 13, z0: room.z + sz - 13, z1: room.z + sz + 13 }, { x0: room.x + 13, x1: room.x + 22, z0: room.z + sz - 13, z1: room.z + sz + 13 }); }
   room.stands = [[-14.5, 1.0], [14.5, 1.0], [-17.1, 1.9], [17.1, 1.9]];
   room.crowdN = 6;
   room.fx = room.fx || [];
-  const fieldZ = -4;
+  const fieldZ = T.fieldZ ?? -4;
   if (T.deco === 'rocks') {
     // marches de pierre brute (variations de hauteur), cristaux discrets au bord du terrain, poussière en suspension
     const st = M('#7d7266'), st2 = M('#8a8072');
@@ -329,37 +329,105 @@ const gymExtra = (T = ROCK) => (g, room) => {
     }
   }
   if (T.deco === 'ice') {
-    // patinoire devant le terrain : on glisse ! des blocs de glace obligent à zigzaguer jusqu'au Champion
-    const iceTex = canvasTex(256, 256, (c, W, H) => { const gr = c.createLinearGradient(0, 0, W, H); gr.addColorStop(0, '#d9f3ff'); gr.addColorStop(1, '#a9dcf2'); c.fillStyle = gr; c.fillRect(0, 0, W, H); c.strokeStyle = 'rgba(255,255,255,.75)'; c.lineWidth = 1.5; for (let i = 0; i < 40; i++) { let x = Math.random() * W, y = Math.random() * H; c.beginPath(); c.moveTo(x, y); for (let q = 0; q < 4; q++) { x += (Math.random() - 0.5) * 60; y += (Math.random() - 0.5) * 60; c.lineTo(x, y); } c.stroke(); } c.fillStyle = 'rgba(255,255,255,.35)'; for (let i = 0; i < 12; i++) { c.save(); c.translate(Math.random() * W, Math.random() * H); c.rotate(-0.7); c.fillRect(-30, -2, 60, 4); c.restore(); } });
-    iceTex.wrapS = iceTex.wrapT = THREE.RepeatWrapping; iceTex.repeat.set(3, 3);
-    const rink = new THREE.Mesh(new THREE.PlaneGeometry(26, 26).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: iceTex, roughness: 0.08, metalness: 0.25, transparent: true, opacity: 0.92 })); rink.position.set(0, 0.08, 14); rink.receiveShadow = true; g.add(rink);
-    const ICE_SF = { ice: true }; room.surface = (x, z) => { const lx = x - room.x, lz = z - room.z; return Math.abs(lx) < 13 && lz > 1 && lz < 27 ? ICE_SF : null; };
-    const blockM = new THREE.MeshStandardMaterial({ color: '#79c4ec', roughness: 0.12, metalness: 0.1, transparent: true, opacity: 0.88, emissive: '#1d6a9a', emissiveIntensity: 0.35 });
-    for (const [x, z, s] of [[-7, 23, 2.6], [-2.5, 23, 2.6], [6, 19, 2.6], [10.2, 19, 2.6], [-9.5, 13, 2.6], [-1, 13.5, 2.6], [3.5, 13.5, 2.6], [8, 7, 2.6], [-5, 6.5, 2.6], [-9.5, 6.5, 2.6]]) {
-      const b = box(g, s, 2.2 + Math.random() * 0.8, s, blockM, x, 1.2, z); b.rotation.y = (Math.random() - 0.5) * 0.25;
-      room.boxes.push({ x0: room.x + x - s / 2, x1: room.x + x + s / 2, z0: room.z + z - s / 2, z1: room.z + z + s / 2 });
+    // le palais de glace de Drake : aurore boréale sous la voûte, lustres de cristal, terrain de glace polie,
+    // cristaux qui flottent, deux grands dragons de glace qui gardent l'estrade. (Le lac gelé et la porte du Dragon : enigmes.js)
+    room.lampColor = '#cfe8ff'; room.lampI = 170;
+    const iceM = new THREE.MeshStandardMaterial({ color: '#d4f1ff', roughness: 0.06, metalness: 0.2, transparent: true, opacity: 0.86, emissive: '#3a9fd8', emissiveIntensity: 0.4 });
+    const deepM = new THREE.MeshStandardMaterial({ color: '#8fc8e8', roughness: 0.12, metalness: 0.3, emissive: '#1d6a9a', emissiveIntensity: 0.35 });
+    const halo = (col, s, op) => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: col, transparent: true, opacity: op, depthWrite: false, blending: THREE.AdditiveBlending })); sp.scale.setScalar(s); sp.userData.noToon = true; return sp; };
+    // le terrain : glace polie, lignes bleues, un grand flocon au centre
+    const fz = T.fieldZ ?? -4, fd = T.fieldD || 44;
+    const rinkT = canvasTex(512, 768, (c, W, H) => {
+      const gr = c.createLinearGradient(0, 0, W, H); gr.addColorStop(0, '#a9daf2'); gr.addColorStop(0.5, '#7fc0e4'); gr.addColorStop(1, '#9fd2ee'); c.fillStyle = gr; c.fillRect(0, 0, W, H);
+      c.strokeStyle = 'rgba(255,255,255,.55)'; c.lineWidth = 1.4; for (let i = 0; i < 55; i++) { let x = R() * W, y = R() * H; c.beginPath(); c.moveTo(x, y); for (let q = 0; q < 5; q++) { x += (R() - 0.5) * 70; y += (R() - 0.5) * 70; c.lineTo(x, y); } c.stroke(); }
+      c.fillStyle = 'rgba(255,255,255,.25)'; for (let i = 0; i < 18; i++) { c.save(); c.translate(R() * W, R() * H); c.rotate(-0.6); c.fillRect(-40, -3, 80, 6); c.restore(); }
+      c.shadowColor = '#6ad0ff'; c.shadowBlur = 18; c.strokeStyle = '#ffffff'; c.lineWidth = 10; c.strokeRect(18, 18, W - 36, H - 36);
+      c.beginPath(); c.moveTo(18, H / 2); c.lineTo(W - 18, H / 2); c.stroke(); c.beginPath(); c.arc(W / 2, H / 2, 92, 0, TAU); c.stroke();
+      c.strokeStyle = '#4ab8ff'; c.lineWidth = 7; c.lineCap = 'round';
+      for (let k = 0; k < 6; k++) { const a = k / 6 * TAU, ca = Math.cos(a), sa = Math.sin(a); c.beginPath(); c.moveTo(W / 2, H / 2); c.lineTo(W / 2 + ca * 70, H / 2 + sa * 70); c.stroke();
+        for (const t of [0.45, 0.7]) { const px = W / 2 + ca * 70 * t, py = H / 2 + sa * 70 * t; for (const s of [-1, 1]) { const b = a + s * 0.75; c.beginPath(); c.moveTo(px, py); c.lineTo(px + Math.cos(b) * 20, py + Math.sin(b) * 20); c.stroke(); } } }
+      c.shadowBlur = 0;
+    });
+    const rinkF = new THREE.Mesh(new THREE.PlaneGeometry(22, fd).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: rinkT, roughness: 0.1, metalness: 0.25 })); rinkF.position.set(0, 0.07, fz); rinkF.receiveShadow = true; g.add(rinkF);
+    // colonnes de glace aux quatre coins du terrain
+    for (const sx of [-1, 1]) for (const z of [fz - fd / 2 + 1, fz + fd / 2 - 1]) {
+      const c = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.95, 12.5, 6), iceM); c.position.set(sx * 12, 6.25, z); g.add(c);
+      const cap = new THREE.Mesh(new THREE.OctahedronGeometry(1.1, 0), deepM); cap.scale.y = 1.6; cap.position.set(sx * 12, 1.1, z); g.add(cap);
+      room.colliders.push({ x: room.x + sx * 12, z: room.z + z, r: 1.0 });
     }
-    // colonnes de glace, statues de dragons stylisées près de l'estrade, givre au bas des murs
-    const pillarM = new THREE.MeshStandardMaterial({ color: '#dff6ff', roughness: 0.1, transparent: true, opacity: 0.8, emissive: '#3aa0d8', emissiveIntensity: 0.35 });
-    for (const sx of [-1, 1]) for (const z of [-12, 4, 20]) { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.3, 12, 6), pillarM); c.position.set(sx * 13.2, 6, z); g.add(c); room.colliders.push({ x: room.x + sx * 13.2, z: room.z + z, r: 1.3 }); }
-    const drM = new THREE.MeshStandardMaterial({ color: '#7fa6c8', roughness: 0.35, metalness: 0.4 }), eyeM = new THREE.MeshStandardMaterial({ color: '#6ad0ff', emissive: '#6ad0ff', emissiveIntensity: 2 });
-    for (const sx of [-1, 1]) { const s = new THREE.Group(); s.position.set(sx * 10.5, 1.4, -d / 2 + 6); s.rotation.y = -sx * 0.5; g.add(s);
-      box(s, 3, 1.4, 3, M('#5f7f96'), 0, -0.7, 0);
-      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.9, 5, 8), drM); neck.position.set(0, 2.4, 0); neck.rotation.x = 0.25; s.add(neck);
-      const head = new THREE.Mesh(new THREE.ConeGeometry(0.75, 2.6, 6).rotateX(Math.PI / 2), drM); head.position.set(0, 5.1, 1.1); s.add(head);
-      for (const e of [-1, 1]) { const eye = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), eyeM); eye.position.set(e * 0.42, 5.35, 0.9); s.add(eye); const horn = new THREE.Mesh(new THREE.ConeGeometry(0.16, 1.4, 5), drM); horn.position.set(e * 0.4, 5.9, 0.2); horn.rotation.x = -0.7; s.add(horn); }
-      for (const e of [-1, 1]) { const wing = new THREE.Mesh(new THREE.ConeGeometry(1.6, 3.6, 3), drM); wing.position.set(e * 1.4, 3.2, -0.4); wing.rotation.set(0, 0, e * 1.1); wing.scale.z = 0.2; s.add(wing); }
-      room.boxes.push({ x0: room.x + sx * 10.5 - 1.6, x1: room.x + sx * 10.5 + 1.6, z0: room.z - d / 2 + 4.4, z1: room.z - d / 2 + 7.6 }); }
+    // l'aurore boréale : trois voiles de lumière qui ondulent sous la voûte
+    const auroraT = canvasTex(512, 128, (c, W, H) => {
+      for (let x = 0; x < W; x++) {
+        const u = x / W, hue = 150 + 120 * (0.5 + 0.5 * Math.sin(u * TAU * 2.3)), k = 0.45 + 0.55 * Math.abs(Math.sin(u * 37) * Math.sin(u * 11 + 1));
+        const gr = c.createLinearGradient(0, H, 0, 0); gr.addColorStop(0, `hsla(${hue},100%,70%,${0.95 * k})`); gr.addColorStop(0.35, `hsla(${hue + 20},100%,65%,${0.45 * k})`); gr.addColorStop(1, `hsla(${hue + 40},100%,60%,0)`);
+        c.fillStyle = gr; c.fillRect(x, 0, 1, H);
+      }
+    }, false);
+    auroraT.wrapS = THREE.RepeatWrapping;
+    const curtains = [];
+    for (const [ox, oy, ph] of [[-8, 9.6, 0], [0.5, 10.4, 2.1], [8.5, 9.9, 4.2]]) {
+      const geo = new THREE.PlaneGeometry(d - 8, 3.8, 90, 1).rotateY(Math.PI / 2), base = Float32Array.from(geo.attributes.position.array);
+      const mat = new THREE.MeshBasicMaterial({ map: auroraT.clone(), transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+      mat.map.needsUpdate = true; mat.map.wrapS = THREE.RepeatWrapping; mat.map.repeat.set(1.6, 1);
+      const m = new THREE.Mesh(geo, mat); m.position.set(ox, oy, 0); m.userData.noToon = true; m.frustumCulled = false; g.add(m); curtains.push({ geo, base, mat, ph });
+    }
+    // lustres de cristal au-dessus du terrain
+    const chand = [];
+    for (const z of [fz - 10, fz + 4]) {
+      const ch = new THREE.Group(); ch.position.set(0, 11.6, z); g.add(ch);
+      const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.9, 0), new THREE.MeshStandardMaterial({ color: '#e8fbff', emissive: '#6ad0ff', emissiveIntensity: 1.6, roughness: 0.1 })); core.scale.y = 1.5; ch.add(core);
+      for (let i = 0; i < 10; i++) { const a = i / 10 * TAU, r = i % 2 ? 1.6 : 2.4, ic = new THREE.Mesh(new THREE.ConeGeometry(0.22, 1.4 + (i % 3) * 0.6, 5), iceM); ic.rotation.x = Math.PI; ic.position.set(Math.cos(a) * r, -0.7 - (i % 3) * 0.3, Math.sin(a) * r); ch.add(ic); }
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(2.4, 0.08, 6, 40).rotateX(Math.PI / 2), deepM); ch.add(ring);
+      const hl = halo('#8fe0ff', 7, 0.55); ch.add(hl);
+      chand.push({ ch, hl });
+    }
+    // cristaux qui flottent au-dessus du bord du terrain
+    const floaters = [], flM = [new THREE.MeshStandardMaterial({ color: '#e8fbff', emissive: '#4ab8ff', emissiveIntensity: 1.3, roughness: 0.1 }), new THREE.MeshStandardMaterial({ color: '#efe6ff', emissive: '#9f8cff', emissiveIntensity: 1.3, roughness: 0.1 })];
+    for (let i = 0; i < 10; i++) {
+      const sx = i % 2 ? 1 : -1, z = fz - fd / 2 + 3 + (i >> 1) * (fd - 6) / 4, cr = new THREE.Mesh(new THREE.OctahedronGeometry(0.45, 0), flM[(i >> 1) % 2]); cr.scale.y = 1.9;
+      const gp = new THREE.Group(); gp.position.set(sx * 11.8, 5.5, z); gp.add(cr, halo((i >> 1) % 2 ? '#b9a8ff' : '#8fe0ff', 3.2, 0.5)); g.add(gp); floaters.push({ gp, cr, k: i * 1.3 });
+    }
+    // deux grands dragons de glace dressés de chaque côté de l'estrade, la gueule pleine de givre
+    const drM = new THREE.MeshStandardMaterial({ color: '#cdeeff', roughness: 0.05, metalness: 0.25, transparent: true, opacity: 0.9, emissive: '#2f8fd0', emissiveIntensity: 0.45 });
+    const eyeM = new THREE.MeshStandardMaterial({ color: '#e8fbff', emissive: '#6ad0ff', emissiveIntensity: 3 });
+    const wingShape = new THREE.Shape(); wingShape.moveTo(0, 0); wingShape.lineTo(1.2, 3.4); wingShape.lineTo(3.4, 4.6); wingShape.quadraticCurveTo(3.6, 3.2, 4.6, 2.6); wingShape.quadraticCurveTo(3.6, 2.0, 4.1, 0.8); wingShape.quadraticCurveTo(3.0, 0.7, 3.0, -0.4); wingShape.quadraticCurveTo(1.8, 0.2, 0, 0);
+    const breaths = [];
+    for (const sx of [-1, 1]) {
+      const s = new THREE.Group(); s.position.set(sx * 10.6, 0, -d / 2 + 6.2); s.rotation.y = -sx * 0.55; g.add(s);
+      box(s, 3.6, 1.0, 3.6, M('#5f7f96'), 0, 0.5, 0); box(s, 3.9, 0.25, 3.9, M('#e9f6ff', { roughness: 0.9 }), 0, 1.1, 0);
+      // le corps : une spirale de glace qui monte jusqu'au cou
+      for (let i = 0; i < 16; i++) { const t = i / 15, a = t * TAU * 1.1, r = 1.1 * (1 - t * 0.7), sp = new THREE.Mesh(new THREE.SphereGeometry(0.95 - t * 0.45, 12, 9), drM); sp.position.set(Math.cos(a) * r, 1.7 + t * 4.6, Math.sin(a) * r * 0.8); s.add(sp);
+        if (i % 2 === 0) { const sp2 = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.7, 4), deepM); sp2.position.set(Math.cos(a) * r * 0.6, 1.7 + t * 4.6 + 0.8 - t * 0.3, Math.sin(a) * r * 0.5 - 0.4); sp2.rotation.x = -0.6; s.add(sp2); } }
+      // la tête : museau, mâchoire, cornes, yeux
+      const hd = new THREE.Group(); hd.position.set(0, 7.0, 0.6); hd.rotation.x = 0.25; s.add(hd);
+      const skull = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.95, 1.5), drM); hd.add(skull);
+      const snout = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.9, 6).rotateX(Math.PI / 2), drM); snout.position.set(0, -0.05, 1.5); snout.scale.y = 0.7; hd.add(snout);
+      const jaw = new THREE.Mesh(new THREE.ConeGeometry(0.42, 1.6, 6).rotateX(Math.PI / 2), drM); jaw.position.set(0, -0.55, 1.2); jaw.rotation.x = 0.35; jaw.scale.y = 0.5; hd.add(jaw);
+      for (const e of [-1, 1]) {
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 6), eyeM); eye.position.set(e * 0.5, 0.2, 0.6); hd.add(eye);
+        const horn = new THREE.Mesh(new THREE.ConeGeometry(0.18, 1.9, 5), deepM); horn.position.set(e * 0.45, 0.75, -0.6); horn.rotation.set(-1.0, 0, -e * 0.25); hd.add(horn);
+        const fin = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.9, 4), drM); fin.position.set(e * 0.68, 0.05, -0.3); fin.rotation.set(-1.3, 0, -e * 0.9); hd.add(fin);
+        const wg = new THREE.Mesh(new THREE.ShapeGeometry(wingShape), new THREE.MeshStandardMaterial({ color: '#bfe6ff', roughness: 0.1, metalness: 0.2, transparent: true, opacity: 0.7, emissive: '#2a7fc0', emissiveIntensity: 0.5, side: THREE.DoubleSide, depthWrite: false }));
+        wg.userData.noToon = true; wg.position.set(e * 0.6, 5.2, -0.6); wg.rotation.set(0.2, e > 0 ? -0.5 : Math.PI + 0.5, e * 0.25); s.add(wg);
+      }
+      const br = halo('#bff4ff', 2.6, 0.7); br.position.set(0, -0.3, 2.6); hd.add(br); breaths.push(br);
+      const orb = new THREE.Mesh(new THREE.IcosahedronGeometry(0.55, 1), eyeM); orb.position.set(0, 1.55, 1.6); s.add(orb); const oh = halo('#8fe0ff', 2.8, 0.6); oh.position.copy(orb.position); s.add(oh);
+      room.boxes.push({ x0: room.x + sx * 10.6 - 1.9, x1: room.x + sx * 10.6 + 1.9, z0: room.z - d / 2 + 4.3, z1: room.z - d / 2 + 8.1 });
+    }
+    // givre au bas des murs, stalactites, neige qui tombe doucement
     const frost = new THREE.MeshStandardMaterial({ color: '#f4fbff', roughness: 0.9 });
     for (const sx of [-1, 1]) { const m = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.7, d - 4), frost); m.position.set(sx * (w / 2 - 0.7), 0.35, 0); g.add(m); }
-    // des stalactites au plafond, de la neige qui tombe doucement dans l'arène
-    const icicleM = new THREE.MeshStandardMaterial({ color: '#e8f8ff', roughness: 0.1, transparent: true, opacity: 0.85 });
-    for (let i = 0; i < 60; i++) { const ic = new THREE.Mesh(new THREE.ConeGeometry(0.25 + Math.random() * 0.3, 1 + Math.random() * 2.4, 5), icicleM); ic.rotation.x = Math.PI; ic.position.set((Math.random() - 0.5) * (w - 4), 13 - Math.random() * 0.5, (Math.random() - 0.5) * (d - 6)); g.add(ic); }
-    const n = 700, pos = new Float32Array(n * 3); for (let i = 0; i < n; i++) { pos[i * 3] = (Math.random() - 0.5) * w; pos[i * 3 + 1] = Math.random() * 13; pos[i * 3 + 2] = (Math.random() - 0.5) * d; }
+    for (let i = 0; i < 70; i++) { const ic = new THREE.Mesh(new THREE.ConeGeometry(0.25 + R() * 0.3, 1 + R() * 2.4, 5), iceM); ic.rotation.x = Math.PI; ic.position.set((R() - 0.5) * (w - 4), 13 - R() * 0.5, (R() - 0.5) * (d - 6)); g.add(ic); }
+    const n = 700, pos = new Float32Array(n * 3); for (let i = 0; i < n; i++) { pos[i * 3] = (R() - 0.5) * w; pos[i * 3 + 1] = R() * 13; pos[i * 3 + 2] = (R() - 0.5) * d; }
     const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     const flakes = new THREE.Points(pg, new THREE.PointsMaterial({ color: '#ffffff', size: 0.16, transparent: true, opacity: 0.85, depthWrite: false })); flakes.userData.noToon = true; flakes.frustumCulled = false; g.add(flakes);
-    room.fx.push((t) => { const a = pg.attributes.position; for (let i = 0; i < n; i++) { let y = a.getY(i) - 0.03; if (y < 0) y = 13; a.setY(i, y); a.setX(i, a.getX(i) + Math.sin(t + i) * 0.006); } a.needsUpdate = true; });
-    room.lampColor = '#d8f0ff';
+    room.fx.push(t => {
+      const a = pg.attributes.position; for (let i = 0; i < n; i++) { let y = a.getY(i) - 0.03; if (y < 0) y = 13; a.setY(i, y); a.setX(i, a.getX(i) + Math.sin(t + i) * 0.006); } a.needsUpdate = true;
+      for (const C of curtains) { const p = C.geo.attributes.position, b = C.base; for (let i = 0; i < p.count; i++) { const z = b[i * 3 + 2], y = b[i * 3 + 1]; p.setX(i, b[i * 3] + Math.sin(z * 0.11 + t * 0.45 + C.ph) * 2.2 + Math.sin(z * 0.31 - t * 0.8 + C.ph) * 0.5 * (y + 2)); } p.needsUpdate = true; C.mat.map.offset.x = t * 0.012 + C.ph; C.mat.opacity = 0.38 + 0.16 * Math.sin(t * 0.6 + C.ph); }
+      for (const q of chand) { q.ch.rotation.y = t * 0.12; q.hl.material.opacity = 0.45 + 0.12 * Math.sin(t * 1.7); }
+      for (const q of floaters) { q.gp.position.y = 5.5 + Math.sin(t * 0.9 + q.k) * 0.45; q.cr.rotation.y = t * 0.8 + q.k; }
+      breaths.forEach((b, i) => { const k = 0.5 + 0.5 * Math.sin(t * 2.1 + i * 2); b.material.opacity = 0.35 + 0.45 * k; b.scale.setScalar(2 + k * 1.4); });
+    });
   }
 };
 DEFS.arene = { name: 'Arène de Galetville', w: 52, d: 76, floor: ['pierre'], wall: '#7d7264', low: '#5a5046', wallH: 14, windows: 0, door: 8, music: 'tropical', extra: gymExtra(ROCK) };
@@ -391,8 +459,8 @@ DEFS.arene3.art = { banners: ['pika', 'jirashi', 'rayquaza', 'dialga', 'arceus',
 // la ligne Express : entrepôt de la Team Flichte (3 niveaux), dojo du Maître Kinku, Centre et Boutique de Lacsérène
 addExpressRooms(DEFS, { box, M, floorTex, sign, plant, counter, gymExtra });
 // le Grand Nord : l'Arène de Drake (Dragon / Glace), le Centre et la Boutique de Cimegivre
-const ICE = { field: '#dff1fa', fire: ['#e8fbff', '#6ad0ff'], crystal: ['#c8f4ff', '#4ab8ff'], banner: ['DRAKE', 'Champion · Dragon / Glace'], bg: ['#1d3f6a', '#0b1a33'], fg: '#bfe9ff', emblem: ['#e8fbff', '#6ad0ff'], stone: '#8fa9bd', stand: ['#5f7f96', '#6f8fa6'], deco: 'ice' };
-DEFS.arene6 = { name: 'Arène de Cimegivre', w: 52, d: 76, floor: ['carreaux', '#cfe6f2', '#b3d2e6'], wall: '#9fc4dc', low: '#4a6f8a', wallH: 14, windows: 0, door: 8, music: 'sanctuaire', extra: gymExtra(ICE), ox: 7400 };
+const ICE = { field: '#dff1fa', fire: ['#e8fbff', '#6ad0ff'], crystal: ['#c8f4ff', '#4ab8ff'], banner: ['DRAKE', 'Champion · Dragon / Glace'], bg: ['#1d3f6a', '#0b1a33'], fg: '#bfe9ff', emblem: ['#e8fbff', '#6ad0ff'], stone: '#8fa9bd', stand: ['#5f7f96', '#6f8fa6'], deco: 'ice', fieldZ: -10, fieldD: 32, standZ: -8, pillarZ: [-31, -25, 18, 27], noFlags: true };
+DEFS.arene6 = { name: 'Arène de Cimegivre', w: 52, d: 76, floor: ['carreaux', '#b4d3e6', '#9fc2da'], wall: '#3d5f86', low: '#223a58', wallH: 14, windows: 0, door: 8, music: 'sanctuaire', extra: gymExtra(ICE), ox: 7400 };
 DEFS.centre6 = { ...DEFS.centre, name: 'Centre Pokémon de Cimegivre', ox: 7560 };
 DEFS.boutique6 = { ...DEFS.boutique, name: 'Boutique de Cimegivre', ox: 7700 };
 DEFS.arene6.art = { banners: ['draco', 'lochlass', 'carchacrok', 'rayquaza'] };
@@ -413,7 +481,7 @@ export function showRooms(room) {
   for (const [id, r] of Object.entries(ROOMS)) if (r && r.group) r.group.visible = r === room;
   if (ROOMS._void) ROOMS._void.visible = !!room;
 }
-export function roomLight(room) { const l = ROOMS._lamp; if (!l) return; if (room) { l.position.set(room.x, room.y + 14, room.z + 2); l.intensity = room.lampColor ? 240 : 180; l.color.set(room.lampColor || '#ffe2b8'); } else l.intensity = 0; }
+export function roomLight(room) { const l = ROOMS._lamp; if (!l) return; if (room) { l.position.set(room.x, room.y + 14, room.z + 2); l.intensity = room.lampI || (room.lampColor ? 240 : 180); l.color.set(room.lampColor || '#ffe2b8'); } else l.intensity = 0; }
 export function animateRooms(t) {
   // mur de façade : visible seulement quand la caméra est dans la pièce (sinon il cacherait l'intérieur)
   for (const r of Object.values(ROOMS)) if (r && r.front && r.group && r.group.visible) r.front.visible = camera.position.z < r.z + r.d / 2 + 0.4;

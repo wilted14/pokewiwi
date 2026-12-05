@@ -270,7 +270,7 @@ function pickItem(m, role, tier, moves, used) {
 /** Pokémon d'un dresseur, prêt au combat (t = entrée de tr.team) */
 export function buildTrainerMon(t, tr, idx, rand = Math.random) {
   const tier = trainerTier(tr), role = roleOf(t.dex);
-  const m = { dex: t.dex, level: t.level, rarity: 'c', ace: !!t.ace, nick: t.nick };
+  const m = { dex: t.dex, level: t.level, rarity: 'c', ace: !!t.ace, nick: t.nick }; if (t.ability) m.ability = t.ability;
   // capacités : celles imposées par le scénario sont respectées
   if (t.moves) m.moves = t.moves.map(id => ({ id, pp: (MOVES[id] || { pp: 10 }).pp }));
   else if (tier >= 1 || t.ace) m.moves = pickMoves(t.dex, t.level, role, tier, rand) || undefined;

@@ -5,9 +5,11 @@
    - Électrik (Mont-Éclair) : interrupteurs « à voisins » → la clôture électrique se coupe
    - Feu (Castelmijot)    : la recette du cassoulet → le passe-plat s'ouvre
    - Combat (Lacsérène)   : frapper les mannequins dans l'ordre des ceintures → les portes du dojo coulissent
+   - Dragon/Glace (Cimegivre) : glisser sur le lac gelé jusqu'aux 4 écailles du Dragon → la porte de glace vole en éclats
    Chaque énigme bloque le hall d'entrée (z > 20) ; une fois résolue, c'est sauvegardé.
    ===================================================================== */
-import { THREE, G, TAU } from './core.js';
+import { THREE, G, TAU, canvasTex, glowTex } from './core.js';
+import { Sound } from './audio.js';
 
 let C = null;                    // contexte fourni par l'aventure (dialogues, toasts, drapeaux, sons…)
 export const PUZZLES = [];
@@ -310,12 +312,230 @@ function dojoPuzzle(room) {
   return P;
 }
 
+/* ===================== 6) ARÈNE DRAGON / GLACE : le lac gelé et les écailles du Dragon =====================
+   Sur le lac, on ne freine pas : on glisse tout droit jusqu'au prochain obstacle (rocher de glace, écaille, bord).
+   Il faut heurter les 4 écailles de dragon : le Dragon des glaces s'éveille et la porte de glace vole en éclats.
+   La grille a été vérifiée (aucune impasse : de n'importe quelle case, on peut toujours revenir sur la rive). */
+const LAC = ['R..........', '.......R.R.', '.R..R..C...', '......C....', '...C..R..R.', 'CRR.R.....R', 'R..R.......', '.......R...'];
+function glacePuzzle(room) {
+  const g = room.group, P = { room, flag: 'puz_arene6', badge: 'badge6', done: false, gateZ: 8, title: 'Énigme : les écailles du Dragon', hint: 'Sur le lac gelé, on glisse jusqu\'au prochain obstacle : fonce droit sur les 4 écailles de dragon pour les réveiller', win: '🐉 GROOOAAAR ! Le Dragon des glaces s\'éveille : la porte de glace vole en éclats !' };
+  const S = 2.75, NC = 11, NR = 8, GC = 5, Z0 = 9, HX = NC * S / 2, Z1 = Z0 + NR * S, LW = NC * S, LD = NR * S, LZ = (Z0 + Z1) / 2;
+  const cx = c => (c - GC) * S, cz = r => Z0 + S / 2 + r * S;
+  const R = (() => { let s = 616; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
+  const halo = (col, s, op) => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: col, transparent: true, opacity: op, depthWrite: false, blending: THREE.AdditiveBlending })); sp.scale.setScalar(s); sp.userData.noToon = true; return sp; };
+  const iceM = new THREE.MeshStandardMaterial({ color: '#d4f1ff', roughness: 0.06, metalness: 0.2, transparent: true, opacity: 0.86, emissive: '#3a9fd8', emissiveIntensity: 0.4 });
+  const snowM = M('#f3f9fd', { roughness: 0.95 });
+
+  // ---- le fond du lac : bleu profond, et la silhouette d'un dragon pris dans la glace ----
+  const deepT = canvasTex(1024, 744, (c, W, H) => {
+    const gr = c.createRadialGradient(W / 2, H / 2, 40, W / 2, H / 2, W * 0.62); gr.addColorStop(0, '#2f86b8'); gr.addColorStop(0.6, '#1d5f8e'); gr.addColorStop(1, '#0d3354'); c.fillStyle = gr; c.fillRect(0, 0, W, H);
+    // le dragon endormi : un long corps ondulé, des ailes repliées, la tête près de la porte
+    const pts = []; for (let i = 0; i <= 120; i++) { const t = i / 120; pts.push([W * (0.86 - t * 0.66) + Math.sin(t * 9) * 70 * (1 - t * 0.4), H * (0.92 - t * 0.8) + Math.cos(t * 7) * 40, 8 + 34 * Math.sin(Math.min(1, t * 1.3) * Math.PI * 0.9)]); }
+    c.fillStyle = 'rgba(8,28,58,.55)'; for (const [x, y, r] of pts) { c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill(); }
+    const [hx, hy] = pts[120]; c.beginPath(); c.moveTo(hx - 34, hy + 10); c.lineTo(hx + 30, hy - 70); c.lineTo(hx + 44, hy + 6); c.closePath(); c.fill();
+    for (const s of [-1, 1]) { c.beginPath(); c.moveTo(hx + s * 14, hy - 6); c.lineTo(hx + s * 40, hy - 46); c.lineTo(hx + s * 22, hy - 2); c.fill(); }
+    for (const t of [0.35, 0.5]) { const [x, y] = pts[Math.round(t * 120)]; for (const s of [-1, 1]) { c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + s * 150, y - 120, x + s * 210, y - 10); c.quadraticCurveTo(x + s * 120, y - 20, x, y + 20); c.fill(); } }
+    const eg = c.createRadialGradient(hx + 12, hy - 20, 1, hx + 12, hy - 20, 16); eg.addColorStop(0, 'rgba(160,240,255,.95)'); eg.addColorStop(1, 'rgba(160,240,255,0)'); c.fillStyle = eg; c.fillRect(hx - 10, hy - 42, 44, 44);
+    c.fillStyle = 'rgba(220,245,255,.35)'; for (let i = 0; i < 140; i++) { c.beginPath(); c.arc(R() * W, R() * H, 1 + R() * 3, 0, TAU); c.fill(); }   // bulles prises dans la glace
+  });
+  const deep = mesh(g, new THREE.PlaneGeometry(LW, LD).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: deepT, roughness: 0.4, emissive: '#0b3a5e', emissiveIntensity: 0.35 }), 0, 0.03, LZ); deep.castShadow = false;
+  // ---- la glace : transparente, brillante, des fissures et un quadrillage discret (on voit où l'on s'arrêtera) ----
+  const iceT = canvasTex(1024, 744, (c, W, H) => {
+    const gr = c.createLinearGradient(0, 0, W, H); gr.addColorStop(0, 'rgba(255,255,255,.35)'); gr.addColorStop(0.5, 'rgba(200,240,255,.12)'); gr.addColorStop(1, 'rgba(255,255,255,.3)'); c.fillStyle = gr; c.fillRect(0, 0, W, H);
+    c.strokeStyle = 'rgba(255,255,255,.22)'; c.lineWidth = 2; for (let i = 1; i < NC; i++) { c.beginPath(); c.moveTo(i * W / NC, 0); c.lineTo(i * W / NC, H); c.stroke(); } for (let j = 1; j < NR; j++) { c.beginPath(); c.moveTo(0, j * H / NR); c.lineTo(W, j * H / NR); c.stroke(); }
+    c.strokeStyle = 'rgba(255,255,255,.7)'; c.lineWidth = 1.5; for (let i = 0; i < 46; i++) { let x = R() * W, y = R() * H; c.beginPath(); c.moveTo(x, y); for (let q = 0; q < 4; q++) { x += (R() - 0.5) * 90; y += (R() - 0.5) * 90; c.lineTo(x, y); } c.stroke(); }
+    c.fillStyle = 'rgba(255,255,255,.3)'; for (let i = 0; i < 26; i++) { c.save(); c.translate(R() * W, R() * H); c.rotate(-0.7); c.fillRect(-50, -3, 100, 6); c.restore(); }
+    c.strokeStyle = 'rgba(255,255,255,.9)'; c.lineWidth = 10; c.strokeRect(0, 0, W, H);
+  });
+  const ice = new THREE.Mesh(new THREE.PlaneGeometry(LW, LD).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: iceT, color: '#e6f7ff', transparent: true, opacity: 0.55, roughness: 0.03, metalness: 0.45 }));
+  ice.position.set(0, 0.1, LZ); ice.userData.noToon = true; g.add(ice);
+  // reflets qui glissent sur la glace
+  const sheenT = canvasTex(256, 64, (c, W, H) => { const gr = c.createLinearGradient(0, 0, W, 0); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.5, 'rgba(255,255,255,.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = gr; c.fillRect(0, 0, W, H); }, false);
+  sheenT.wrapS = sheenT.wrapT = THREE.RepeatWrapping; sheenT.repeat.set(0.8, 0.8); sheenT.center.set(0.5, 0.5); sheenT.rotation = 0.75;   // reflets en biais
+  const sheen = new THREE.Mesh(new THREE.PlaneGeometry(LW, LD).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: sheenT, transparent: true, opacity: 0.12, blending: THREE.AdditiveBlending, depthWrite: false }));
+  sheen.position.set(0, 0.12, LZ); sheen.userData.noToon = true; g.add(sheen);
+  // la rive enneigée (côté entrée)
+  const shore = mesh(g, new THREE.PlaneGeometry(52, 38 - Z1).rotateX(-Math.PI / 2), snowM, 0, 0.04, (Z1 + 38) / 2); shore.castShadow = false;
+  for (let x = -HX; x < HX; x += 1.1) { const s = mesh(g, new THREE.SphereGeometry(0.55 + R() * 0.3, 8, 6), snowM, x + 0.5, 0.02, Z1 + 0.25); s.scale.y = 0.28; s.castShadow = false; s.userData.noFloor = true; }
+
+  // ---- les berges : falaises de neige, blocs de glace, cristaux, sapins givrés, cascades gelées ----
+  const crysM = [new THREE.MeshStandardMaterial({ color: '#e8fbff', emissive: '#4ab8ff', emissiveIntensity: 1.1, roughness: 0.1 }), new THREE.MeshStandardMaterial({ color: '#efe6ff', emissive: '#8f7cff', emissiveIntensity: 1.1, roughness: 0.1 })];
+  const pineM = M('#2f5a5a', { flatShading: true }), rimeM = M('#eaf6ff', { flatShading: true, roughness: 0.8 });
+  for (const sx of [-1, 1]) {
+    const bw = 26 - HX, bx0 = sx * (HX + bw / 2);
+    mesh(g, new THREE.BoxGeometry(bw, 1.6, LD + 0.1), snowM, bx0, 0.8, LZ);
+    addBox(room, sx < 0 ? -26 : HX, sx < 0 ? -HX : 26, Z0, Z1);
+    for (let z = Z0 + 0.8; z < Z1; z += 1.5) { const b = mesh(g, new THREE.DodecahedronGeometry(0.8 + R() * 0.5, 0), iceM, sx * (HX + 0.35), 0.5 + R() * 0.5, z); b.rotation.set(R() * 3, R() * 3, 0); }
+    for (let k = 0; k < 7; k++) { const z = Z0 + 2 + k * 3.1, x = sx * (HX + 3 + R() * 6.5);
+      if (k % 2) { const t = new THREE.Group(); t.position.set(x, 1.6, z); g.add(t); for (let l = 0; l < 3; l++) { mesh(t, new THREE.ConeGeometry(1.4 - l * 0.35, 1.7, 7), l === 2 ? rimeM : pineM, 0, 0.9 + l * 0.95, 0); mesh(t, new THREE.ConeGeometry(1.42 - l * 0.35, 0.5, 7), rimeM, 0, 1.55 + l * 0.95, 0); } t.scale.setScalar(0.9 + R() * 0.5); }
+      else { const cl = new THREE.Group(); cl.position.set(x, 1.6, z); g.add(cl); const m = crysM[k % 4 === 0 ? 1 : 0]; for (let q = 0; q < 5; q++) { const c = mesh(cl, new THREE.OctahedronGeometry(0.35 + R() * 0.4, 0), m, (R() - 0.5) * 1.4, 0.6, (R() - 0.5) * 1.4); c.scale.y = 2.4; c.rotation.set((R() - 0.5) * 0.7, R() * 3, (R() - 0.5) * 0.7); } const h = halo(k % 4 === 0 ? '#b9a8ff' : '#8fe0ff', 4, 0.45); h.position.y = 1.2; cl.add(h); } }
+    // une cascade gelée sur le mur
+    const fallT = canvasTex(128, 256, (c, W, H) => { const gr = c.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, '#e8fbff'); gr.addColorStop(1, '#8fd0f0'); c.fillStyle = gr; c.fillRect(0, 0, W, H); for (let i = 0; i < 60; i++) { c.fillStyle = `rgba(255,255,255,${0.2 + R() * 0.5})`; c.fillRect(R() * W, R() * H * 0.3, 2 + R() * 6, H * (0.4 + R() * 0.6)); } });
+    const fall = mesh(g, new THREE.PlaneGeometry(9, 10.5), new THREE.MeshStandardMaterial({ map: fallT, roughness: 0.08, metalness: 0.2, emissive: '#4ab0e8', emissiveIntensity: 0.35, transparent: true, opacity: 0.92 }), sx * 25.85, 6.85, LZ - 1); fall.rotation.y = -sx * Math.PI / 2; fall.castShadow = false;
+    for (let k = 0; k < 9; k++) { const ic = mesh(g, new THREE.ConeGeometry(0.4, 1.4 + R() * 2.2, 5), iceM, sx * 25.4, 1.6 + 0.6, LZ - 5 + k * 1.05); ic.rotation.x = Math.PI; ic.position.y = 2.6 + R() * 0.5; }
+    const fh = halo('#9fe6ff', 9, 0.25); fh.position.set(sx * 25, 7, LZ - 1); g.add(fh);
+  }
+
+  // ---- le mur de glace et la Porte du Dragon ----
+  const wallM = [new THREE.MeshStandardMaterial({ color: '#8fc2e4', roughness: 0.08, metalness: 0.3, transparent: true, opacity: 0.9, emissive: '#1d5f9e', emissiveIntensity: 0.3 }), new THREE.MeshStandardMaterial({ color: '#acd6f0', roughness: 0.1, metalness: 0.3, transparent: true, opacity: 0.9, emissive: '#2a7fc0', emissiveIntensity: 0.25 })];
+  const GW = S / 2, WZ = Z0 - 1;
+  for (const sx of [-1, 1]) {
+    for (let row = 0; row < 3; row++) for (let x = GW + 1.3 + (row % 2) * 1.3; x < 26; x += 2.6) {
+      const bw = Math.min(2.5, 26 - x + 1.25), b = mesh(g, new THREE.BoxGeometry(bw, 1.9, 1.9), wallM[(row + Math.round(x)) % 2], sx * x, 0.95 + row * 1.95, WZ + (R() - 0.5) * 0.12); b.rotation.y = (R() - 0.5) * 0.05;
+      if (row === 2 && Math.round(x / 2.6) % 2 === 0) mesh(g, new THREE.BoxGeometry(Math.min(1.6, bw), 1.0, 1.6), wallM[1], sx * x, 6.4, WZ);   // créneaux
+    }
+    addBox(room, sx < 0 ? -26 : GW, sx < 0 ? -GW : 26, WZ - 1, WZ + 1);
+  }
+  // l'arche : deux piliers, une voûte, deux têtes de dragon qui se font face
+  const archM = new THREE.MeshStandardMaterial({ color: '#7fa6c8', roughness: 0.3, metalness: 0.5 });
+  for (const sx of [-1, 1]) { mesh(g, new THREE.BoxGeometry(1.1, 7.4, 2.3), archM, sx * (GW + 0.55), 3.7, WZ); mesh(g, new THREE.BoxGeometry(1.5, 0.5, 2.6), archM, sx * (GW + 0.55), 7.6, WZ); }
+  const arch = mesh(g, new THREE.TorusGeometry(GW + 0.55, 0.5, 8, 24, Math.PI), archM, 0, 7.4, WZ); arch.scale.z = 2.2;
+  const eyeMs = [], breathS = [];
+  for (const sx of [-1, 1]) {
+    const hd = new THREE.Group(); hd.position.set(sx * (GW + 0.55), 8.7, WZ + 0.4); hd.rotation.y = sx * 0.6; g.add(hd);
+    mesh(hd, new THREE.BoxGeometry(1.1, 0.9, 1.4), archM, 0, 0, 0);
+    const sn = mesh(hd, new THREE.ConeGeometry(0.5, 1.7, 6).rotateX(Math.PI / 2), archM, 0, -0.05, 1.4); sn.scale.y = 0.7;
+    const jw = mesh(hd, new THREE.ConeGeometry(0.4, 1.4, 6).rotateX(Math.PI / 2), archM, 0, -0.5, 1.1); jw.rotation.x = 0.4; jw.scale.y = 0.5;
+    const em = new THREE.MeshStandardMaterial({ color: '#2a3a4a', emissive: '#6ad0ff', emissiveIntensity: 0 }); eyeMs.push(em);
+    for (const e of [-1, 1]) { mesh(hd, new THREE.SphereGeometry(0.13, 8, 6), em, e * 0.45, 0.2, 0.55); const hn = mesh(hd, new THREE.ConeGeometry(0.16, 1.8, 5), M('#e8f6ff', { roughness: 0.2 }), e * 0.4, 0.7, -0.6); hn.rotation.set(-1.0, 0, -e * 0.25); }
+    const br = halo('#bff4ff', 2, 0); br.position.set(0, -0.3, 2.4); hd.add(br); breathS.push(br);
+  }
+  // les 4 alvéoles des écailles, sur la voûte
+  const SC = ['#6ad0ff', '#9f8cff', '#7dffe0', '#e8fbff'];
+  const sockets = SC.map((col, i) => { const a = Math.PI * (0.2 + i * 0.2); const m = new THREE.MeshStandardMaterial({ color: '#5a6f86', emissive: col, emissiveIntensity: 0, roughness: 0.2 }); const o = mesh(g, new THREE.OctahedronGeometry(0.32, 0), m, Math.cos(a) * (GW + 0.55), 7.4 + Math.sin(a) * (GW + 0.55), WZ + 1.25); o.scale.y = 1.5; const h = halo(col, 2.2, 0); h.position.copy(o.position); g.add(h); return { m, h }; });
+  // la dalle de glace qui ferme la porte, avec l'emblème du Dragon
+  const embT = canvasTex(256, 512, (c, W, H) => {
+    c.fillStyle = 'rgba(180,230,255,.25)'; c.fillRect(0, 0, W, H);
+    c.strokeStyle = 'rgba(255,255,255,.85)'; c.lineWidth = 6; c.strokeRect(10, 10, W - 20, H - 20);
+    c.shadowColor = '#6ad0ff'; c.shadowBlur = 20; c.strokeStyle = '#e8fbff'; c.lineWidth = 9; c.lineCap = c.lineJoin = 'round';
+    c.beginPath(); c.moveTo(W / 2, 90); c.quadraticCurveTo(W * 0.85, 160, W / 2, 250); c.quadraticCurveTo(W * 0.15, 330, W / 2, 420); c.stroke();   // le corps en S
+    c.beginPath(); c.moveTo(W / 2 - 40, 70); c.lineTo(W / 2, 110); c.lineTo(W / 2 + 40, 70); c.stroke();   // les cornes
+    for (const s of [-1, 1]) { c.beginPath(); c.moveTo(W / 2, 240); c.quadraticCurveTo(W / 2 + s * 120, 170, W / 2 + s * 110, 290); c.stroke(); }   // les ailes
+  });
+  const slab = mesh(g, new THREE.BoxGeometry(S + 0.1, 6.6, 1.4), new THREE.MeshStandardMaterial({ color: '#cfeeff', roughness: 0.05, metalness: 0.3, transparent: true, opacity: 0.85, emissive: '#3a9fd8', emissiveIntensity: 0.45 }), 0, 3.3, WZ);
+  const embP = new THREE.Mesh(new THREE.PlaneGeometry(S - 0.2, 5.8), new THREE.MeshBasicMaterial({ map: embT, transparent: true, depthWrite: false })); embP.position.set(0, 0, 0.72); embP.userData.noToon = true; slab.add(embP);
+  const gate = addBox(room, -GW, GW, WZ - 1, WZ + 1);
+
+  // ---- les obstacles : rochers de glace et écailles de dragon ----
+  const rockM = new THREE.MeshStandardMaterial({ color: '#a9d4ea', roughness: 0.25, metalness: 0.1, flatShading: true, emissive: '#1d5f8e', emissiveIntensity: 0.15 });
+  const beamT = canvasTex(8, 128, (c, W, H) => { const gr = c.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.7, 'rgba(255,255,255,.55)'); gr.addColorStop(1, 'rgba(255,255,255,.9)'); c.fillStyle = gr; c.fillRect(0, 0, W, H); }, false);
+  const scales = [];
+  LAC.forEach((row, r) => [...row].forEach((v, c) => {
+    if (v === '.') return;
+    const x = cx(c), z = cz(r);
+    addBox(room, x - 0.8, x + 0.8, z - 0.8, z + 0.8);
+    if (v === 'R') {
+      const gp = new THREE.Group(); gp.position.set(x, 0, z); gp.rotation.y = R() * TAU; g.add(gp);
+      const b = mesh(gp, new THREE.DodecahedronGeometry(1.0, 0), rockM, 0, 0.62, 0); b.scale.set(1.05, 0.72, 0.95); b.rotation.set(R(), R(), R());
+      const cap = mesh(gp, new THREE.SphereGeometry(0.75, 10, 6, 0, TAU, 0, Math.PI / 2), snowM, 0.1, 1.05, -0.05); cap.scale.y = 0.45;
+      if (R() < 0.5) { const s = mesh(gp, new THREE.DodecahedronGeometry(0.45, 0), rockM, 0.75, 0.3, 0.5); s.rotation.set(R(), R(), 0); }
+      return;
+    }
+    // une écaille du Dragon : un grand cristal hexagonal, éteint tant qu'on ne l'a pas heurté
+    const i = scales.length, col = SC[i];
+    const m = new THREE.MeshStandardMaterial({ color: '#7f97b8', emissive: col, emissiveIntensity: 0.12, roughness: 0.12, metalness: 0.3, transparent: true, opacity: 0.92 });
+    const gp = new THREE.Group(); gp.position.set(x, 0, z); g.add(gp);
+    const main = mesh(gp, new THREE.CylinderGeometry(0.5, 0.68, 2.3, 6), m, 0, 1.15, 0); mesh(main, new THREE.ConeGeometry(0.5, 0.9, 6), m, 0, 1.6, 0);
+    for (const [ox, oz, k, rz] of [[0.6, 0.25, 0.55, -0.45], [-0.5, -0.35, 0.45, 0.5], [0.1, -0.6, 0.38, 0.3]]) { const s = mesh(gp, new THREE.CylinderGeometry(0.3 * k * 1.6, 0.42 * k * 1.6, 1.6 * k * 1.6, 6), m, ox, 0.7 * k * 1.6, oz); s.rotation.set(oz * 0.6, 0, rz); }
+    const h = halo(col, 4.5, 0); h.position.y = 1.6; gp.add(h);
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.8, 12, 16, 1, true), new THREE.MeshBasicMaterial({ map: beamT, color: col, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+    beam.position.y = 6; beam.userData.noToon = true; gp.add(beam);
+    scales.push({ c, r, m, h, beam, gp, lit: false, k: 0, sock: sockets[i] });
+  }));
+  const scaleAt = (c, r) => scales.find(s => s.c === c && s.r === r);
+
+  plaque(room, g, -5.5, 34.6, ['« Sous la glace dort le Dragon de Cimegivre. Réveille ses quatre écailles, et sa porte s\'ouvrira. »', 'Sur le {b}lac gelé{/b}, impossible de freiner : tu glisses tout droit jusqu\'à heurter un {b}rocher{/b}, une {b}écaille{/b} ou le bord du lac.', 'Pour réveiller une écaille, fonce droit dessus ! Chaque écaille allume une alvéole sur la porte du Dragon.', 'Perdu au milieu du lac ? Glisse vers l\'entrée : tu reviendras toujours sur la rive.'], '#4a6f8a');
+
+  // ---- la glissade ----
+  const L = { cell: null, lx: null, lz: null, slide: null, shards: [], wake: 0 };
+  function plan(c, r, dc, dr) {
+    for (;;) {
+      const nc = c + dc, nr = r + dr;
+      if (nr >= NR) return { x: cx(c), z: Z1 + 1.3, out: true };                                 // la rive
+      if (nr < 0) return nc === GC && P.done ? { x: 0, z: WZ - 2.6, out: true } : { x: cx(c), z: cz(r), c, r };   // la porte (ouverte) ou le mur
+      if (nc < 0 || nc >= NC) return { x: cx(c), z: cz(r), c, r };                                // la berge
+      if (LAC[nr][nc] !== '.') return { x: cx(c), z: cz(r), c, r, hit: LAC[nr][nc] === 'C' ? scaleAt(nc, nr) : 'rock' };
+      c = nc; r = nr;
+    }
+  }
+  function startSlide(c, r, dc, dr) {
+    const t = plan(c, r, dc, dr);
+    if (!t.out && t.c === c && t.r === r) { L.cell = { c, r }; if (t.hit && (t.hit !== 'rock' && !t.hit.lit || G.time - (L.bumpT || 0) > 0.6)) { L.bumpT = G.time; bump(t.hit); } return false; }   // collé à l'obstacle : on ne bouge pas
+    L.slide = { ...t, dc, dr }; Sound.p3 && Sound.p3('swish', 0.3, 0.8); return true;
+  }
+  function bump(hit) {
+    if (hit === 'rock') { Sound.thump && Sound.thump(0.25, 140, 50, 0.18); return; }
+    if (hit.lit) { Sound.p3 && Sound.p3('glace', 0.25, 1.3); return; }
+    hit.lit = true; const n = scales.filter(s => s.lit).length;
+    Sound.p3 && Sound.p3('glace', 0.7); Sound.sfx2 && Sound.sfx2('magic', 0.5);
+    if (n >= 4) { solved(P); return; }
+    C.toast(`✨ L'écaille du Dragon s'illumine ! (${n}/4)`, 2400);
+  }
+  // une case libre de la ligne r, la plus proche de x
+  const nearCol = (lx, r) => { let best = null; for (let c = 0; c < NC; c++) if (LAC[r][c] === '.' && (best == null || Math.abs(cx(c) - lx) < Math.abs(cx(best) - lx))) best = c; return best; };
+  P.update = (dt, p) => {
+    const t = G.time, lx = p.tpos.x - room.x, lz = p.tpos.z - room.z;
+    // effets : écailles, porte, reflets, éclats
+    sheenT.offset.x = t * 0.05;
+    for (const s of scales) { s.k += ((s.lit ? 1 : 0) - s.k) * Math.min(1, dt * 3); const pulse = 0.85 + 0.15 * Math.sin(t * 3 + s.c);
+      s.m.emissiveIntensity = 0.12 + s.k * 1.6 * pulse; s.h.material.opacity = s.k * 0.85 * pulse; s.beam.material.opacity = s.k * 0.32 * pulse; s.beam.rotation.y = t * 0.6;
+      s.sock.m.emissiveIntensity = s.k * 2.2; s.sock.h.material.opacity = s.k * 0.8; if (s.lit && s.k > 0.5) s.m.color.set('#dff4ff'); }
+    L.wake += ((P.done ? 1 : 0) - L.wake) * Math.min(1, dt * 1.5);
+    eyeMs.forEach(m => { m.emissiveIntensity = L.wake * 3; }); breathS.forEach((b, i) => { const k = 0.5 + 0.5 * Math.sin(t * 2.4 + i * 2); b.material.opacity = L.wake * (0.3 + 0.4 * k); b.scale.setScalar(1.6 + k * 1.6); });
+    for (let i = L.shards.length - 1; i >= 0; i--) { const q = L.shards[i]; q.t += dt; q.v.y -= 16 * dt; q.m.position.addScaledVector(q.v, dt); if (q.m.position.y < 0.15) { q.m.position.y = 0.15; q.v.multiplyScalar(0.4); q.v.y = Math.abs(q.v.y) * 0.3; } q.m.rotation.x += q.w * dt; q.m.rotation.z += q.w * 0.7 * dt; if (q.t > 1.6) q.m.scale.multiplyScalar(Math.max(0, 1 - dt * 3)); if (q.t > 2.6) { g.remove(q.m); L.shards.splice(i, 1); } }
+    // la glissade en cours
+    if (L.slide) {
+      const sl = L.slide, V = 15, k = 1 - Math.exp(-dt * 22);
+      let nx = lx, nz = lz;
+      if (sl.dc) { nx = lx + Math.sign(sl.x - lx) * Math.min(Math.abs(sl.x - lx), V * dt); nz = lz + (sl.z - lz) * k; }
+      else { nz = lz + Math.sign(sl.z - lz) * Math.min(Math.abs(sl.z - lz), V * dt); nx = lx + (sl.x - lx) * k; }
+      if (Math.abs(nx - sl.x) < 0.01 && Math.abs(nz - sl.z) < 0.01) { nx = sl.x; nz = sl.z; L.slide = null; L.cell = sl.out ? null : { c: sl.c, r: sl.r }; if (sl.hit) bump(sl.hit); }
+      p.tpos.x = room.x + nx; p.tpos.z = room.z + nz; p.tyaw = Math.atan2(sl.dc, sl.dr);
+      if (p.trainer && p.trainer.group) { p.trainer.group.position.x = p.tpos.x; p.trainer.group.position.z = p.tpos.z; p.trainer.group.rotation.y = p.tyaw; }
+      L.lx = nx; L.lz = nz; return;
+    }
+    const on = Math.abs(lx) < HX && lz > Z0 && lz < Z1;
+    if (on) {
+      const r = Math.max(0, Math.min(NR - 1, Math.floor((lz - Z0) / S)));
+      if (!L.cell) {
+        // on vient de poser le pied sur le lac (depuis la rive, ou par la porte du Dragon)
+        const c = nearCol(lx, r); if (c == null) { L.lx = lx; L.lz = lz; return; }
+        const dx = L.lx == null ? 0 : lx - L.lx, dz = L.lz == null ? 0 : lz - L.lz, dl = Math.hypot(dx, dz);
+        L.cell = { c, r };
+        if (dl > 0.001 && dl < 3) { if (Math.abs(dx) > Math.abs(dz)) startSlide(c, r, Math.sign(dx), 0); else startSlide(c, r, 0, Math.sign(dz)); }
+        else { p.tpos.x = room.x + cx(c); p.tpos.z = room.z + cz(r); }
+      } else {
+        const ox = lx - cx(L.cell.c), oz = lz - cz(L.cell.r);
+        if (Math.hypot(ox, oz) > 0.03) {
+          p.tpos.x = room.x + cx(L.cell.c); p.tpos.z = room.z + cz(L.cell.r);
+          if (Math.abs(ox) > Math.abs(oz)) startSlide(L.cell.c, L.cell.r, Math.sign(ox), 0); else startSlide(L.cell.c, L.cell.r, 0, Math.sign(oz));
+        }
+      }
+    } else L.cell = null;
+    L.lx = p.tpos.x - room.x; L.lz = p.tpos.z - room.z;
+  };
+  P.open = quiet => {
+    removeBox(room, gate); scales.forEach(s => { s.lit = true; if (quiet) s.k = 1; });
+    if (quiet) { slab.visible = false; L.wake = 1; return; }
+    // le Dragon s'éveille : rugissement, la dalle de glace vole en éclats
+    Sound.p3 && Sound.p3('roar', 0.8, 0.8); Sound.p3 && Sound.p3('givre', 0.7); Sound.sfx && Sound.sfx('glass', 0.8);
+    setTimeout(() => { Sound.sfx && Sound.sfx('glass', 0.7, 0.1, 0.8); Sound.thump && Sound.thump(0.6, 90, 30, 0.4); }, 350);
+    slab.visible = false;
+    const shM = new THREE.MeshStandardMaterial({ color: '#dff4ff', roughness: 0.05, metalness: 0.3, transparent: true, opacity: 0.9, emissive: '#4ab8ff', emissiveIntensity: 0.6 });
+    for (let i = 0; i < 46; i++) { const m = new THREE.Mesh(new THREE.TetrahedronGeometry(0.18 + R() * 0.38, 0), shM); m.position.set((R() - 0.5) * S, 0.4 + R() * 6, WZ + (R() - 0.5)); m.userData.noFloor = true; g.add(m);
+      L.shards.push({ m, t: 0, w: (R() - 0.5) * 14, v: new THREE.Vector3((R() - 0.5) * 9, 2 + R() * 6, (R() < 0.8 ? 1 : -1) * (3 + R() * 7)) }); }
+    const fl = halo('#bff4ff', 2, 1); fl.position.set(0, 3.5, WZ + 1); g.add(fl); let ft = 0; const f = () => { ft += 0.03; fl.scale.setScalar(2 + ft * 26); fl.material.opacity = Math.max(0, 1 - ft * 1.4); if (ft < 0.75) requestAnimationFrame(f); else g.remove(fl); }; f();
+  };
+  P.focus = () => { const s = scales.find(q => !q.lit); return s ? room.toWorld(cx(s.c), cz(s.r)) : room.toWorld(0, WZ); };
+  return P;
+}
+
 /** construit les énigmes (après les intérieurs) */
 export function buildPuzzles(ctx, ROOMS) {
   C = ctx; PUZZLES.length = 0;
-  for (const [id, fn] of [['arene', rockPuzzle], ['arene2', waterPuzzle], ['arene3', elecPuzzle], ['arene4', kitchenPuzzle], ['arene5', dojoPuzzle]]) {
+  for (const [id, fn] of [['arene', rockPuzzle], ['arene2', waterPuzzle], ['arene3', elecPuzzle], ['arene4', kitchenPuzzle], ['arene5', dojoPuzzle], ['arene6', glacePuzzle]]) {
     const room = ROOMS[id]; if (!room) continue;
-    const P = fn(room); room.puzzle = P; P.gateZ = 20; PUZZLES.push(P);
+    const P = fn(room); room.puzzle = P; P.gateZ = P.gateZ ?? 20; PUZZLES.push(P);
   }
 }
 /** une partie chargée : les énigmes déjà résolues (ou les badges déjà gagnés) restent ouvertes */
