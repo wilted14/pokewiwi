@@ -218,6 +218,35 @@ function buildAccessory(kind, sc) {
     const pa = cape.geometry.attributes.position; for (let i = 0; i < pa.count; i++) pa.setZ(i, -Math.pow((0.65 - pa.getY(i)) / 1.3, 2) * 0.35); pa.needsUpdate = true; cape.geometry.computeVertexNormals();
     cape.position.y = -0.62; const cg = new THREE.Group(); cg.add(cape); item(cg, 'chest', 0, 0.05, -0.22);
     const drop = new THREE.Mesh(new THREE.SphereGeometry(0.1, 12, 10), M('#9ff0ff', { emissive: '#2ab4ff', emissiveIntensity: 0.6, roughness: 0.15 })); drop.scale.y = 1.4; const dg = new THREE.Group(); dg.add(drop); item(dg, 'head', 0.22, 0.32, 0.05);
+  } else if (kind === 'fossile') {
+    // Maître des fossiles : grand chapeau d'explorateur à bandeau de dents, barbe blanche touffue,
+    // lunettes rondes dorées et une ammonite géante (fossile en spirale) portée sur le dos
+    const hat = new THREE.Group(), felt = M('#b8925a', { roughness: 0.8 });
+    const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.31, 0.3, 18), felt); crown.position.y = 0.15; hat.add(crown);
+    const dent = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.5), M('#8a6a3a')); dent.position.y = 0.3; hat.add(dent);
+    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.035, 24), felt); brim.scale.z = 0.9; hat.add(brim);
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.315, 0.315, 0.07, 18), M('#4a2a14')); band.position.y = 0.05; hat.add(band);
+    for (let i = 0; i < 7; i++) { const a = (i / 7) * Math.PI * 2, t = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.12, 6), M('#f4ead2')); t.position.set(Math.sin(a) * 0.32, 0.03, Math.cos(a) * 0.32); t.rotation.x = Math.PI; hat.add(t); }
+    item(hat, 'head', 0, 0.4, 0.02);
+    const beard = new THREE.Group(), white = M('#f2f2ee', { roughness: 0.95 });
+    const b1 = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 10), white); b1.scale.set(1.15, 1.25, 0.75); beard.add(b1);
+    const b2 = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.38, 10), white); b2.rotation.x = Math.PI; b2.position.y = -0.27; beard.add(b2);
+    for (const sx of [-1, 1]) { const mu = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), white); mu.scale.set(1.6, 0.55, 0.7); mu.position.set(sx * 0.12, 0.13, 0.08); mu.rotation.z = sx * 0.3; beard.add(mu); }
+    item(beard, 'head', 0, -0.02, 0.24);
+    const gl = new THREE.Group(), gold = M('#e0a830', { metalness: 0.8, roughness: 0.25 });
+    for (const sx of [-1, 1]) { const r = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.016, 8, 18), gold); r.position.x = sx * 0.1; gl.add(r); const lens = new THREE.Mesh(new THREE.CircleGeometry(0.07, 16), M('#fff2c0', { emissive: '#ffb030', emissiveIntensity: 0.9, transparent: true, opacity: 0.7 })); lens.position.set(sx * 0.1, 0, 0.005); gl.add(lens); }
+    item(gl, 'head', 0, 0.27, 0.29);
+    // l'ammonite géante : une spirale nervurée couleur pierre
+    const pts = []; for (let i = 0; i <= 90; i++) { const a = i / 90 * Math.PI * 5, r = 0.05 + a * 0.042; pts.push(new THREE.Vector3(Math.cos(a) * r, Math.sin(a) * r, 0)); }
+    const curve = new THREE.CatmullRomCurve3(pts), shellG = new THREE.TubeGeometry(curve, 160, 1, 10, false), pa = shellG.attributes.position;
+    // le tube s'épaissit vers l'extérieur de la spirale
+    for (let i = 0; i < pa.count; i++) { const seg = Math.floor(i / 11) / 160, c = curve.getPointAt(Math.min(1, seg)), k = 0.02 + seg * 0.13; pa.setXYZ(i, c.x + (pa.getX(i) - c.x) * k, c.y + (pa.getY(i) - c.y) * k, c.z + (pa.getZ(i) - c.z) * k); }
+    shellG.computeVertexNormals();
+    const shell = new THREE.Group(); shell.add(new THREE.Mesh(shellG, M('#c9b48a', { roughness: 0.7, flatShading: true })));
+    for (let i = 0; i < 14; i++) { const a = 1.2 + i * 0.85, r = 0.05 + a * 0.042, rib = new THREE.Mesh(new THREE.TorusGeometry(0.02 + (a / (Math.PI * 5)) * 0.13, 0.012, 5, 12), M('#9a8460')); rib.position.set(Math.cos(a) * r, Math.sin(a) * r, 0); rib.rotation.set(Math.PI / 2, 0, a); shell.add(rib); }
+    shell.rotation.y = Math.PI / 2; shell.scale.setScalar(1.25); const sg = new THREE.Group(); sg.add(shell);
+    const strap = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.06, 0.04), M('#4a2a14')); strap.position.z = 0.12; sg.add(strap);
+    item(sg, 'chest', 0, -0.05, -0.36);
   } else if (kind === 'elec') {
     // lunettes de protection jaunes + batterie dorsale avec antenne (Champion Électrik)
     const gg = new THREE.Group(); for (const sx of [-1, 1]) { const l = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.035, 8, 16), M('#1a1a22')); l.position.set(sx * 0.11, 0, 0); gg.add(l); const gl = new THREE.Mesh(new THREE.CircleGeometry(0.08, 16), M('#ffe14a', { emissive: '#ffd000', emissiveIntensity: 0.6 })); gl.position.set(sx * 0.11, 0, 0.01); gg.add(gl); }

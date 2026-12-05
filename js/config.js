@@ -77,6 +77,10 @@ export const ITEMS = {
   nautile: { name: 'Fossile Nautile', emoji: '🐚', price: 3500, desc: "Le fossile d'un Pokémon préhistorique marin." },
   dome: { name: 'Fossile Dôme', emoji: '🪨', price: 3500, desc: "Un fossile en forme de carapace." },
   ambre: { name: 'Vieil Ambre', emoji: '🟠', price: 5000, desc: "De l'ambre contenant un ADN très ancien." },
+  racine: { name: 'Fossile Racine', emoji: '🌿', price: 3500, desc: "Le fossile d'une racine préhistorique accrochée à un rocher." },
+  griffe: { name: 'Fossile Griffe', emoji: '🦴', price: 3500, desc: "Le fossile d'une griffe d'un Pokémon marin très ancien." },
+  crane: { name: 'Fossile Crâne', emoji: '💀', price: 4000, desc: "Le fossile d'un crâne extrêmement dur." },
+  armure: { name: 'Fossile Armure', emoji: '🛡️', price: 4000, desc: "Le fossile d'une plaque d'armure préhistorique." },
   /* objets tenus (mode stratégique) : prix = prix de revente */
   prine: { name: 'Baie Prine', emoji: '🍐', price: 150, held: true, desc: "Tenue : soigne n'importe quel problème de statut ou la confusion (1 fois). Peut aussi être donnée hors combat." },
   restes: { name: 'Restes', emoji: '🍖', price: 2000, held: true, desc: 'Tenu : rend 1/16 des PV max à chaque fin de tour.' },
@@ -111,13 +115,13 @@ export const STRAT_SHOP = [
 /* Objets que l'on trouve selon le type d'île : [objet, poids] */
 export const LOOT = {
   glace: [['glace_et', 6], ['p_glace', 3], ['framby', 8], ['perle', 4], ['poussiere', 2], ['morceau', 0.6]],
-  volcan: [['charbon', 7], ['p_feu', 4], ['tesson_r', 7], ['pepite', 2], ['ambre', 0.8], ['grosse_pepite', 0.3]],
-  tropical: [['oran', 8], ['pecha', 8], ['sitrus', 4], ['perle', 4], ['grosse_perle', 1.2], ['coeur', 3], ['eau_myst', 3], ['p_eau', 2]],
+  volcan: [['charbon', 7], ['p_feu', 4], ['tesson_r', 7], ['pepite', 2], ['ambre', 0.8], ['crane', 0.5], ['grosse_pepite', 0.3]],
+  tropical: [['oran', 8], ['pecha', 8], ['sitrus', 4], ['perle', 4], ['grosse_perle', 1.2], ['coeur', 3], ['eau_myst', 3], ['p_eau', 2], ['racine', 0.8]],
   mystique: [['ceriz', 7], ['p_lune', 3], ['poussiere', 4], ['morceau', 1.2], ['p_eclat', 2], ['coeur', 3]],
-  sombre: [['p_nuit', 4], ['os_rare', 2], ['tesson_b', 7], ['morceau', 1], ['ceriz', 6]],
-  rocher: [['tesson_b', 7], ['perle', 4], ['nautile', 1], ['dome', 1], ['pepite', 1.5], ['eau_myst', 3]],
+  sombre: [['p_nuit', 4], ['os_rare', 2], ['tesson_b', 7], ['morceau', 1], ['ceriz', 6], ['crane', 0.8]],
+  rocher: [['tesson_b', 7], ['perle', 4], ['nautile', 1], ['dome', 1], ['griffe', 0.9], ['racine', 0.6], ['pepite', 1.5], ['eau_myst', 3]],
   jungle: [['miel', 7], ['oran', 6], ['sitrus', 4], ['p_plante', 4], ['plume', 4], ['grosse_pepite', 0.4]],
-  fer: [['peau_metal', 6], ['tesson_r', 6], ['pepite', 3], ['os_rare', 1.5], ['grosse_pepite', 0.6]],
+  fer: [['peau_metal', 6], ['tesson_r', 6], ['pepite', 3], ['os_rare', 1.5], ['armure', 0.9], ['grosse_pepite', 0.6]],
   prairie: [['oran', 7], ['miel', 5], ['plume', 5], ['p_foudre', 3], ['pepite', 1.5], ['framby', 6]],
 };
 

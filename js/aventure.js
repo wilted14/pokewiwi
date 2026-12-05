@@ -33,6 +33,7 @@ import { levelCap } from './regles.js';
 import { badgeAward } from './badges.js';
 import { initGare, gareWD, garePlateau, gareDip, gareBlocked, gareTint, gareClear, fenceSkip, gareZone, garePatches, buildGare, gareSync, gareUpdate, gareNpcs, gareWalkers, gareObjective } from './gare.js';
 import { NORD_Z, initNeige, neigeWD, neigeH, aeroFlat, neigeBlocked, neigeSurface, neigeGround, neigeZone, neigeFenceSkip, neigePatches, buildNeige, neigeSync, neigeUpdate, neigeNpcs, neigeWalkers, neigeObjective } from './neige.js';
+import { initFossiles, fossileNpcs, buildFossiles, fossilesUpdate } from './fossiles.js';
 
 let X = null;
 const $ = id => document.getElementById(id);
@@ -1963,6 +1964,8 @@ NPC_DEFS.push(...gareNpcs(C)); WALKERS.push(...gareWalkers());
 /* le Grand Nord (neige.js) */
 initNeige({ RX, RZ, REGION, ADV, L, heightLocal, addFloor, solid, addDoor, pokeCenter, shop, kprop, signpost, mon, talk, chat, say, ask, closeDialog, fade, setRoom, P, F, face, walkW, talkJoelle, talkCapa, talkRevendeur, X: () => X, C });
 NPC_DEFS.push(...neigeNpcs(C)); WALKERS.push(...neigeWalkers());
+initFossiles({ RX, RZ, REGION, ADV, heightLocal, talk, say, ask, closeDialog, P, F, X: () => X });
+NPC_DEFS.push(...fossileNpcs());   // le Maître des fossiles, dans chaque ville
 const healOf = () => HEALS[P().adv.heal] || HEALS.maison;
 export function healSpot() { const id = healOf()[0]; return id === 'maison_joueur' ? ROOMS.maison_joueur.toWorld(-1, 3) : ROOMS[id].toWorld(0, 1); }
 /** Réveil après K.O. : dans le Centre Pokémon, ou à la maison */
@@ -2256,7 +2259,8 @@ export async function buildRegion(ctx) {
   kprop(group, 'stall-red', -300, -398, Math.PI, 4.2, 2.4); kprop(group, 'fountain-round', -322, -398, 0, 4.6, 0); kprop(group, 'fountain-center', -322, -398, 0, 4.6, 0); REGION.colliders.push({ x: RX - 322, z: RZ - 398, r: 4.8 });
   buildMijot(group);
   buildGare(group);   // gare de Castelmijot, Friche de Rouillac, Lacsérène et la 5e Arène
-  buildNeige(group);   // l'aérodrome, le Grand Nord, la Route 6, Cimegivre et l'Arène de Drake
+  buildNeige(group);
+  buildFossiles(group);   // les stands du Maître des fossiles   // l'aérodrome, le Grand Nord, la Route 6, Cimegivre et l'Arène de Drake
   caveMouth(group, -192, -638, Math.PI / 2, 'grotte1'); caveMouth(group, -232, -395, -Math.PI / 2, 'grotte2');
   await T('batiments', 'Les maisons et la rivière…');
   houses(group); townProps(group); river(group); chantier(group); phasenfeld(group, 62, -728); harbour(group); buildLife();
@@ -2404,7 +2408,7 @@ export function updateAdventure(dt, p) {
   if (!ADV.active || !p) return;
   for (const s of ADV.spin || []) s.rotation.y += dt * 0.8;
   for (const f of ADV.flames) f.scale.set(1 + Math.sin(G.time * 9 + f.position.z) * 0.12, 1 + Math.sin(G.time * 13 + f.position.x) * 0.18, 1);
-  animateRooms(G.time); updateLife(dt, p); updateObjective(dt, p); updatePuzzles(dt, p); updateChampions(dt, p); updateMint(dt, p); updateIntroStage(dt); updateMons(dt, camera.position, p.island === REGION); gareUpdate(dt, p); neigeUpdate(dt, p);
+  animateRooms(G.time); updateLife(dt, p); updateObjective(dt, p); updatePuzzles(dt, p); updateChampions(dt, p); updateMint(dt, p); updateIntroStage(dt); updateMons(dt, camera.position, p.island === REGION); gareUpdate(dt, p); neigeUpdate(dt, p); fossilesUpdate(dt, p);
   for (const r of ADV.rotors || []) r.rotation.z += dt * 1.3;
   for (const o of ADV.portals || []) { if (o.top) { o.top.rotation.y += dt * 1.2; o.top.position.y = 17.6 + Math.sin(G.time * 1.6 + o.k) * 0.4; o.halo.position.y = o.top.position.y; o.halo.material.opacity = 0.7 + Math.sin(G.time * 3 + o.k) * 0.2; continue; } o.rune.rotation.y += dt * 0.6; o.col.material.opacity = 0.1 + Math.sin(G.time * 2 + o.ph) * 0.05; o.crystals.forEach((c, i) => { const a = G.time * 0.9 + i * TAU / 3; c.position.set(Math.cos(a) * 2.2, 1.6 + Math.sin(G.time * 2 + i) * 0.35, Math.sin(a) * 2.2); c.rotation.y += dt * 2; }); }
   if (ADV.teleOrb) ADV.teleOrb.scale.setScalar(1 + Math.sin(G.time * 4) * 0.15);
