@@ -11,6 +11,7 @@ Musiques (assets/audio/music) â€” OpenGameArt.org
   mer.mp3       Â« Happy Ukelele Island Surfing Theme Â» â€” Tarush Singhal
   combat.mp3    Â« Battle Theme A Â» â€” cynicmusic
   piano.mp3     Â« JRPG Piano Â» â€” joth
+  legende.ogg   « Epic Boss Battle [Seamlessly Looping] » — Juhani Junkala (SubspaceAudio) — opengameart.org/content/boss-battle-music
 
 Bruitages et jingles (assets/audio/sfx, assets/audio/jingles)
   Â« RPG Sounds Â», Â« Interface Sounds Â», Â« Music Jingles Â» â€” Kenney â€” https://www.kenney.nl
