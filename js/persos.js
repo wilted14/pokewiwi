@@ -244,9 +244,10 @@ function buildAccessory(kind, sc) {
     shellG.computeVertexNormals();
     const shell = new THREE.Group(); shell.add(new THREE.Mesh(shellG, M('#c9b48a', { roughness: 0.7, flatShading: true })));
     for (let i = 0; i < 14; i++) { const a = 1.2 + i * 0.85, r = 0.05 + a * 0.042, rib = new THREE.Mesh(new THREE.TorusGeometry(0.02 + (a / (Math.PI * 5)) * 0.13, 0.012, 5, 12), M('#9a8460')); rib.position.set(Math.cos(a) * r, Math.sin(a) * r, 0); rib.rotation.set(Math.PI / 2, 0, a); shell.add(rib); }
-    shell.rotation.y = Math.PI / 2; shell.scale.setScalar(1.25); const sg = new THREE.Group(); sg.add(shell);
-    const strap = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.06, 0.04), M('#4a2a14')); strap.position.z = 0.12; sg.add(strap);
-    item(sg, 'chest', 0, -0.05, -0.36);
+    // à plat contre le dos et assez petite pour ne jamais dépasser de la tête
+    shell.rotation.y = Math.PI; shell.scale.setScalar(0.42); const sg = new THREE.Group(); sg.add(shell);
+    const strap = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.06, 0.04), M('#4a2a14')); strap.position.z = 0.1; sg.add(strap);
+    item(sg, 'chest', 0, -0.12, -0.4);
   } else if (kind === 'elec') {
     // lunettes de protection jaunes + batterie dorsale avec antenne (Champion Électrik)
     const gg = new THREE.Group(); for (const sx of [-1, 1]) { const l = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.035, 8, 16), M('#1a1a22')); l.position.set(sx * 0.11, 0, 0); gg.add(l); const gl = new THREE.Mesh(new THREE.CircleGeometry(0.08, 16), M('#ffe14a', { emissive: '#ffd000', emissiveIntensity: 0.6 })); gl.position.set(sx * 0.11, 0, 0.01); gg.add(gl); }
