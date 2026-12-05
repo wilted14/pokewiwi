@@ -1192,6 +1192,7 @@ function buildSanctuaire(g) {
     beam.rotation.y += dt * 0.2; rune.rotation.y -= dt * 0.5; rune.material.opacity = 0.5 + Math.sin(t * 2) * 0.2;
     for (const q of S.motes) { q.t = (q.t + dt * 0.08) % 1; q.s.position.set(x + Math.cos(q.a + t * 0.3) * q.rr, y + 1 + q.t * 30, z + Math.sin(q.a + t * 0.3) * q.rr); q.s.material.opacity = Math.sin(q.t * Math.PI) * on; }
     for (let i = 0; i < S.spikes.length; i++) S.spikes[i].material.opacity = 0.35 + Math.sin(t * 1.7 + i) * 0.15;
+    if (S.here && !S.anim && pp) { const ax = pp.tpos.x - A.RX - x, az = pp.tpos.z - A.RZ - z, al = Math.hypot(ax, az) || 1; S.sign.x = A.RX + x + ax / al * 4.2; S.sign.z = A.RZ + z + az / al * 4.2; }
     if (S.here && !S.anim) { const I = LEG_INFO[S.dex], k = I.size; sp.visible = aura.visible = true; sp.position.set(x, S.y + k * 0.5 + I.lift + Math.sin(t * 1.6) * (I.lift ? 0.35 : 0.05), z); sp.scale.set(k, k * (1 + Math.sin(t * 2.2) * 0.02), 1); aura.position.copy(sp.position); aura.scale.setScalar(k * 2.2 + Math.sin(t * 2) * 0.3); }
     else if (!S.anim) { sp.visible = aura.visible = false; }
   });
@@ -1201,11 +1202,12 @@ function legSync(lx, lz) {
   const S = NS.leg, f = A.F(); if (!S || !f) return;
   if (f.r6legPris || !f.nord) { S.here = false; S.sign.x = 1e9; return; }
   if (!S.dex) { S.dex = legPick(f); const I = LEG_INFO[S.dex]; S.sp.material.map = monTexture(S.dex, false); S.sp.material.needsUpdate = true; S.aura.material.color.set(I.col); S.sign.prompt = `Approcher de ${I.name}`; }
-  if (!S.here && Date.now() > S.backAt && Math.hypot(lx - LEG.x, lz - LEG.z) > 70) S.here = true;
-  if (S.here) { S.sign.x = A.RX + LEG.x - 4.6; S.sign.z = A.RZ + LEG.z; } else S.sign.x = 1e9;
+  if (!S.here && Date.now() > S.backAt && (!S.synced || Math.hypot(lx - LEG.x, lz - LEG.z) > 70)) S.here = true;
+  S.synced = true;
+  if (!S.here) S.sign.x = 1e9;   // (sinon le point d'interaction suit le joueur autour de l'autel : voir l'animation)
 }
 /** vidéos d'apparition des légendaires (fichiers du jeu) */
-const LEG_VIDEO = { 245: 'video/legendaire-suicune.mp4' };
+const LEG_VIDEO = { 245: 'video/legendaire-suicune.mp4', 648: 'video/legendaire-meloetta.mp4', 898: 'video/legendaire-sylveroy.mp4' };
 /** petit flou + fondu au noir, puis la vidéo (si src) ; renvoie la fonction qui ré-ouvre l'image */
 async function legCinema(src) {
   const cv = renderer.domElement, ov = document.createElement('div');
@@ -1236,7 +1238,7 @@ async function legCinema(src) {
   return () => { cv.style.filter = ''; ov.style.opacity = '0'; setTimeout(() => { ov.remove(); cv.style.transition = ''; }, 950); };
 }
 async function legFight() {
-  const S = NS.leg, f = A.F(), ADV = A.ADV; if (!S || !S.here || ADV.lock || inBattle()) return;
+  const S = NS.leg, f = A.F(), ADV = A.ADV; if (!S || !S.here || S.anim || inBattle()) return;   // (ADV.lock est déjà mis par la touche E)
   const I = LEG_INFO[S.dex], p = A.P(); legDex();
   ADV.lock = true;
   if (!S.vidSeen && LEG_VIDEO[S.dex]) { S.vidSeen = true; const back = await legCinema(LEG_VIDEO[S.dex]); back(); await wait(700); }
