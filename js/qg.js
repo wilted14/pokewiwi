@@ -13,7 +13,7 @@ import { ROOMS } from './interieurs.js';
 import { Sound } from './audio.js';
 import { sparkle } from './wild.js';
 import { shake } from './feel.js';
-import { teamOf, healAll } from './combat-ui.js';
+import { teamOf, healAll, ppMax } from './combat-ui.js';
 import { levelCap } from './regles.js';
 import { maxHp as maxHpFn, MOVES as MV } from './combat.js';
 import { startDuoBattle, updateDuo, initDuo, isDuo, VGC_LEVEL } from './duo.js';
@@ -1188,7 +1188,7 @@ async function shortRide(down) {
 const leveled = (tr, lv, tier) => ({ ...tr, tier, team: tr.team.map(x => ({ ...x, level: Math.max(5, Math.min(100, levelCap(A.P()) + lv)) })) });
 /** Toji soigne l'équipe quand on vient lui parler au quai (pas de Centre Pokémon sous terre !) */
 async function tojiHeal() {
-  const p = A.P(), team = teamOf(p); if (!team.some(m => m.hp < maxHpOf(m) || m.status || m.moves.some(x => x.pp < ((MV[x.id] || {}).pp || 0)))) return;
+  const p = A.P(), team = teamOf(p); if (!team.some(m => m.hp < maxHpOf(m) || m.status || m.moves.some(x => x.pp < ppMax(x)))) return;
   healAll(p); Sound.heal && Sound.heal(); A.X().toast('💚 Toji a soigné toute ton équipe avec sa trousse de Champion.', 3200); A.X().saveGame();
 }
 const maxHpOf = m => { try { return maxHpFn(m); } catch { return m.hp; } };

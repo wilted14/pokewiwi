@@ -32,22 +32,35 @@ const CAT = { phy: 'Physique', spe: 'Spéciale', sta: 'Statut' };
 const GENDER = { M: ['♂', 'm'], F: ['♀', 'f'], N: ['', ''] };
 
 /* ---------- Soins ---------- */
-export const HEAL = { potion: { hp: 20 }, super_potion: { hp: 60 }, hyper_potion: { hp: 120 }, oran: { hp: 10 }, sitrus: { pct: 25 }, total_soin: { cure: 'all' }, ceriz: { cure: 'PAR' }, pecha: { cure: 'PSN' }, prine: { cure: 'all' }, rappel: { revive: 0.5 } };
-export const HEAL_SHOP = [{ id: 'potion', price: 300, rank: 1 }, { id: 'super_potion', price: 700, rank: 2 }, { id: 'total_soin', price: 600, rank: 2 }, { id: 'hyper_potion', price: 1200, rank: 3 }, { id: 'rappel', price: 1500, rank: 3 }];
+export const HEAL = { potion: { hp: 20 }, super_potion: { hp: 60 }, hyper_potion: { hp: 120 }, oran: { hp: 10 }, sitrus: { pct: 25 }, total_soin: { cure: 'all' }, ceriz: { cure: 'PAR' }, pecha: { cure: 'PSN' }, prine: { cure: 'all' }, rappel: { revive: 0.5 }, potion_max: { full: true }, guerison: { full: true, cure: 'all' }, huile: { pp: 10 }, huile_max: { pp: 999 }, pp_plus: { ppup: 1 } };
+export const HEAL_SHOP = [{ id: 'potion', price: 300, rank: 1 }, { id: 'super_potion', price: 700, rank: 2 }, { id: 'total_soin', price: 600, rank: 2 }, { id: 'hyper_potion', price: 1200, rank: 3 }, { id: 'rappel', price: 1500, rank: 3 }, { id: 'potion_max', price: 2500, rank: 1 }, { id: 'guerison', price: 3000, rank: 1 }, { id: 'huile', price: 1200, rank: 1 }, { id: 'huile_max', price: 2000, rank: 1 }, { id: 'pp_plus', price: 9800, rank: 1 }];
+/** PP max d'une capacité : chaque PP Plus ajoute 20 % des PP de base (3 au maximum) */
+export const ppMax = x => { const b = (MOVES[x.id] || { pp: 10 }).pp; return b + Math.max(1, Math.floor(b / 5)) * Math.min(3, x.ppUp || 0); };
+/** Huile, Huile Max, PP Plus : il faut choisir une capacité */
+export const needsMove = id => !!(HEAL[id] && (HEAL[id].pp || HEAL[id].ppup));
+const canMove = (x, h) => h.ppup ? (x.ppUp || 0) < 3 : x.pp < ppMax(x);
 function canHeal(m, id) {
   const h = HEAL[id]; if (!h) return false;
+  if (h.pp || h.ppup) return m.moves.some(x => canMove(x, h));
   if (h.revive) return m.hp <= 0;
   if (m.hp <= 0) return false;
+  if (h.full) return m.hp < maxHp(m) || (!!h.cure && !!m.status);
   if (h.cure) return h.cure === 'all' ? !!m.status : m.status === h.cure;
   return m.hp < maxHp(m);
 }
-function applyHeal(m, id) {
+function applyHeal(m, id, k = 0) {
   const h = HEAL[id], mh = maxHp(m);
+  if (h.pp || h.ppup) {
+    const x = m.moves[k], nm = (MOVES[x.id] || { name: '?' }).name;
+    if (h.ppup) { const b = ppMax(x); x.ppUp = Math.min(3, (x.ppUp || 0) + 1); x.pp += ppMax(x) - b; return `Les PP max de ${nm} augmentent (${ppMax(x)}) !`; }
+    const b = x.pp; x.pp = Math.min(ppMax(x), x.pp + h.pp); return `${nm} récupère ${x.pp - b} PP !`;
+  }
+  if (h.full) { const b = m.hp, st = m.status; m.hp = mh; if (h.cure) m.status = null; return m.hp > b ? `${m.name} récupère ${m.hp - b} PV !` + (h.cure && st ? ' Il est soigné !' : '') : `${m.name} est soigné !`; }
   if (h.revive) { m.hp = Math.max(1, Math.floor(mh * h.revive)); m.status = null; return `${m.name} est ranimé !`; }
   if (h.cure) { m.status = null; return `${m.name} est soigné !`; }
   const before = m.hp; m.hp = Math.min(mh, m.hp + (h.pct ? Math.floor(mh * h.pct / 100) : h.hp)); return `${m.name} récupère ${m.hp - before} PV !`;
 }
-export function healAll(p) { for (const m of p.mons) { ensureBattleData(m); m.hp = maxHp(m); m.status = null; m.moves.forEach(x => x.pp = (MOVES[x.id] || { pp: 10 }).pp); } }
+export function healAll(p) { for (const m of p.mons) { ensureBattleData(m); m.hp = maxHp(m); m.status = null; m.moves.forEach(x => x.pp = ppMax(x)); } }
 
 /* ---------- Équipe & collection ---------- */
 export function teamOf(p) { return (p.team || []).map(u => p.mons.find(m => m.uid === u)).filter(Boolean); }
@@ -430,9 +443,9 @@ function moveCard(mv, i, me, foe) {
   b.style.setProperty('--c', c); b.dataset.t = slug(M.type);
   const ic = el('span', 'mv-ic', typeIcon(M.type));
   const nm = el('span', 'mv-name', UP(M.name));
-  const ppb = el('span', 'mv-ppbar'); const ppi = el('i'); ppi.style.width = (mv.pp / M.pp * 100) + '%'; ppb.appendChild(ppi);
+  const ppb = el('span', 'mv-ppbar'); const ppi = el('i'); ppi.style.width = (mv.pp / ppMax(mv) * 100) + '%'; ppb.appendChild(ppi);
   const ty = el('span', 'mv-type', M.type); ty.style.background = c;
-  const pp = el('span', 'mv-pp', `${M.type} · PP ${mv.pp}/${M.pp}`);
+  const pp = el('span', 'mv-pp', `${M.type} · PP ${mv.pp}/${ppMax(mv)}`);
   const eff = M.pow && foe ? typeEff(M.type, foe.types) : 1;
   if (M.pow && eff !== 1) b.appendChild(el('span', 'mv-eff ' + (eff > 1 ? 'up' : 'down'), eff === 0 ? '×0' : eff > 1 ? '×' + eff : eff === 0.25 ? '×¼' : '×½'));
   b.append(ic, nm, ppb, ty, pp);
@@ -507,8 +520,15 @@ function teamBtn(m, i, onClick, extra) {
 }
 function renderTargetPick(body) {
   const id = S.sub.item, it = ITEMS[id];
+  if (S.sub.mon) {   // Huile / PP Plus : choix de la capacité
+    const m = S.sub.mon, h = HEAL[id];
+    body.appendChild(el('div', 'b-sec', `${it.emoji} ${it.name} : quelle capacité de ${m.name} ?`));
+    m.moves.forEach((x, k) => { const M = MOVES[x.id] || { name: '?' }, c = el('button', 'b-item heal'); c.append(el('span', 'bi-em', typeIcon(M.type)), el('span', 'bi-name', M.name), el('span', 'bi-n', `PP ${x.pp}/${ppMax(x)}`)); c.disabled = !canMove(x, h); c.addEventListener('click', () => useItem(id, m, k)); body.appendChild(c); });
+    const back = el('button', 'b-item back', '← Retour'); back.addEventListener('click', () => { S.sub = { item: id }; renderMenu(); }); body.appendChild(back);
+    return;
+  }
   body.appendChild(el('div', 'b-sec', `${it.emoji} ${it.name} : sur quel Pokémon ?`));
-  S.team.forEach((m, i) => { const b = teamBtn(m, i, () => useItem(id, m)); if (!canHeal(m, id)) b.disabled = true; body.appendChild(b); });
+  S.team.forEach((m, i) => { const b = teamBtn(m, i, () => { if (needsMove(id)) { S.sub = { item: id, mon: m }; renderMenu(); } else useItem(id, m); }); if (!canHeal(m, id)) b.disabled = true; body.appendChild(b); });
   const back = el('button', 'b-item back', '← Retour'); back.addEventListener('click', () => { S.sub = null; renderMenu(); }); body.appendChild(back);
 }
 function finalChance(ball, owned) {
@@ -808,13 +828,13 @@ async function chooseSwitch(i) {
   }
   await runTurn({ type: 'switch', idx: i });
 }
-async function useItem(id, m) {
+async function useItem(id, m, k = 0) {
   if (!S || S.busy) return;
-  const p = S.p; if (!(p.items[id] > 0) || !canHeal(m, id)) return;
+  const p = S.p; if (!(p.items[id] > 0) || !canHeal(m, id) || (needsMove(id) && !(m.moves[k] && canMove(m.moves[k], HEAL[id])))) return;
   S.busy = true; hideMenu(); S.sub = null;
   p.items[id]--; if (!p.items[id]) delete p.items[id];
   await say(`${p.cfg.pseudo} utilise ${ITEMS[id].name} !`, 250);
-  const txt = applyHeal(m, id); X.Sound.heal();
+  const txt = applyHeal(m, id, k); X.Sound.heal();
   const i = S.team.indexOf(m); if (S.B && S.B.sides[0].active === i) { if (m.hp > 0) sparkle(centerOf(0), 0.8, '#7dffb0', 16, 3); renderPanels(); }
   await say(txt, 500);
   if (S.B) { const ev = S.B.resolve([{ type: 'pass' }, S.B.aiChoice(1)]); await play(ev); }
@@ -1350,8 +1370,18 @@ function renderTeamDetail() {
     act.appendChild(b);
   }
   const heals = Object.keys(HEAL).filter(id => (p.items[id] || 0) > 0 && canHeal(m, id));
-  for (const id of heals) { const b = el('button', 'btn small', `${ITEMS[id].emoji} ${ITEMS[id].name} (${p.items[id]})`); b.addEventListener('click', () => { p.items[id]--; if (!p.items[id]) delete p.items[id]; X.toast(applyHeal(m, id)); X.Sound.heal(); renderTeam(); X.updateHUD(true); X.saveGame(); }); act.appendChild(b); }
-  box.appendChild(act);
+  const pick = el('div', 'actions');   // choix de la capacité (Huile, PP Plus)
+  for (const id of heals) {
+    const b = el('button', 'btn small', `${ITEMS[id].emoji} ${ITEMS[id].name} (${p.items[id]})`); b.title = ITEMS[id].desc;
+    const use = k => { if (!(p.items[id] > 0)) return; p.items[id]--; if (!p.items[id]) delete p.items[id]; X.toast(applyHeal(m, id, k)); X.Sound.heal(); renderTeam(); X.updateHUD(true); X.saveGame(); };
+    b.addEventListener('click', () => {
+      if (!needsMove(id)) return use();
+      pick.innerHTML = ''; pick.appendChild(el('span', 'muted', `${ITEMS[id].emoji} ${ITEMS[id].name} : quelle capacité ?`));
+      m.moves.forEach((x, k) => { const mb = el('button', 'btn small btn-primary', `${(MOVES[x.id] || { name: '?' }).name} · PP ${x.pp}/${ppMax(x)}`); mb.disabled = !canMove(x, HEAL[id]); mb.addEventListener('click', () => use(k)); pick.appendChild(mb); });
+    });
+    act.appendChild(b);
+  }
+  box.appendChild(act); box.appendChild(pick);
 }
 
 /* =====================================================================
