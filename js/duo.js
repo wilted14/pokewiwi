@@ -300,7 +300,7 @@ function askSlot(slot, other) {
     };
     const targetMenu = id => {
       const team = B.sides[slot].mons, nm = (ITEMS[id] || { name: id }).name;
-      cmd.innerHTML = `<div class="dz-q">${esc(nm)} : sur quel Pokémon ?</div><div class="dz-mv">${team.map((x, k) => { const ok = canHeal(x, id) && !(other && other.type === 'item' && other.mon === k) && !(x.hp <= 0 && (B.act(0) === x || B.act(2) === x)); return `<button class="dz-b ${ok ? '' : 'off'}" data-m="${k}" style="--c:${tcol(x.types[0])}">${esc(x.name)}<small>PV ${Math.max(0, x.hp)}/${maxHp(x)}${x.status && x.status !== 'KO' ? ' · ' + (STATUS_NAME[x.status] || x.status) : ''}${x.hp <= 0 ? ' · K.O.' : ''}</small></button>`; }).join('')}</div><div class="dz-row"><button class="dz-b alt" data-a="back">↩ Retour</button></div>`;
+      cmd.innerHTML = `<div class="dz-q">${esc(nm)} : sur quel Pokémon ?</div><div class="dz-mv">${team.map((x, k) => { const ok = canHeal(x, id) && !(other && other.type === 'item' && other.mon === k); return `<button class="dz-b ${ok ? '' : 'off'}" data-m="${k}" style="--c:${tcol(x.types[0])}">${esc(x.name)}<small>PV ${Math.max(0, x.hp)}/${maxHp(x)}${x.status && x.status !== 'KO' ? ' · ' + (STATUS_NAME[x.status] || x.status) : ''}${x.hp <= 0 ? ' · K.O.' : ''}</small></button>`; }).join('')}</div><div class="dz-row"><button class="dz-b alt" data-a="back">↩ Retour</button></div>`;
       cmd.querySelectorAll('[data-m]').forEach(b => b.onclick = () => done({ type: 'item', id, mon: +b.dataset.m }));
       cmd.querySelector('[data-a=back]').onclick = bagMenu;
     };
@@ -428,10 +428,15 @@ export async function startDuoBattle(o) {
         const a = acts[s]; if (!a || a.type !== 'item') continue;
         acts[s] = { type: 'pass' };
         const p = X.cur(), m = B.sides[s].mons[a.mon];
-        if (!m || !(p.items[a.id] > 0) || !canHeal(m, a.id) || (m.hp <= 0 && (B.act(0) === m || B.act(2) === m))) continue;
+        if (!m || !(p.items[a.id] > 0) || !canHeal(m, a.id)) continue;
+        const koSlot = m.hp <= 0 ? [0, 2].find(q => B.act(q) === m) : undefined;   // K.O. resté sur sa place
         p.items[a.id]--; if (!p.items[a.id]) delete p.items[a.id];
         await log(`${B.sides[s].name} utilise ${(ITEMS[a.id] || { name: a.id }).name} !`, 250);
         const txt = applyHeal(m, a.id); X.Sound.heal && X.Sound.heal();
+        if (koSlot != null && m.hp > 0) {   // ranimé : il revient sur le terrain
+          B.reviveActive(koSlot); D.show[koSlot] = { m, hp: 0 }; D.parts.add(m); panel(koSlot);
+          await animIn(koSlot, m); if (!D) return false;
+        }
         const sl = [0, 2].find(q => D.show[q] && D.show[q].m === m);
         if (sl != null) { sparkle(center(sl), 0.8, '#7dffb0', 16, 3); await drainHp(sl, m.hp); }
         await log(txt, 450); if (!D) return false;

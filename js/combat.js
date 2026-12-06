@@ -289,6 +289,8 @@ export class Battle {
     if (this.duo) { this.sides[2].cond = this.sides[0].cond; this.sides[3].cond = this.sides[1].cond; }   // protections et pièges : partagés par les deux dresseurs d'un camp
   }
   act(i) { const s = this.sides[i]; return s.mons[s.active]; }
+  /** Duo : un Pokémon K.O. resté sur sa place (personne pour le remplacer) est ranimé par un Rappel : il revient comme s'il entrait */
+  reviveActive(i) { const s = this.sides[i]; s.vol = freshVol(); s.vol.enterTurn = this.turn + 1; s.participants.add(s.active); }
   /* ----- emplacements (1 contre 1 : 0 et 1 ; Duo : 0 et 2 contre 1 et 3) ----- */
   all() { return this.duo ? [0, 1, 2, 3] : [0, 1]; }
   foes(i) { return this.all().filter(k => (k & 1) !== (i & 1)); }
