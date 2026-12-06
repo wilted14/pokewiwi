@@ -824,7 +824,8 @@ async function throwBall(ball) {
   if (!S || S.busy) return;
   const p = S.p, w = S.w; if (!(p.balls[ball.id] > 0)) return;
   if (S.trainer) { S.busy = true; await say("Hé ! On ne capture pas le Pokémon d'un dresseur, voyons !", 900); return menu(); }
-  if (w.legend && p.legendsToday && p.legendsToday.has(w.isl.id)) return;
+  // (mode Archipel : un seul légendaire par île et par jour ; les légendaires de l'aventure ne sont pas concernés)
+  if (w.legend && w.isl.legend && p.legendsToday && p.legendsToday.has(w.isl.id)) { S.busy = true; await say(`${UP(S.wildMon.name)} est insaisissable aujourd'hui… Reviens demain !`, 900); return menu(); }
   S.busy = true; hideMenu();
   p.balls[ball.id]--; if (!p.balls[ball.id]) delete p.balls[ball.id]; p.lastBall = ball.id;
   const owned = p.mons.some(m => m.dex === S.wildMon.dex), ch = finalChance(ball, owned);
@@ -879,7 +880,7 @@ async function win() {
     if (tr.prize) { p.money += tr.prize; X.Sound.coins && X.Sound.coins(); await say(`Tu remportes ${tr.prize.toLocaleString('fr-FR')} ₽ !`, 800); }
     S.result = true;
   } else {
-    if (w.legend) p.legendsToday.add(w.isl.id); else scheduleRespawn(w.isl, X.cur);
+    if (w.legend) { if (w.isl.legend) p.legendsToday.add(w.isl.id); } else scheduleRespawn(w.isl, X.cur);
     captureDone(w);
   }
   for (const m of leveled) { const e = evolutionFor(m, { hour: G.hour }); if (e && m.evoCancel !== m.level) await evolveFlow(m, e); }

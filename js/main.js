@@ -32,6 +32,7 @@ import { CFG, ECO, ITEMS, LOTS, BALLS, ISLANDS, FIGUREHEADS, ACCESSORIES, HULL_P
 import { badgeCount } from './regles.js';
 import { BADGES as BADGE_LIST, badgeIcon } from './badges.js';
 import { wiwidexProgress, checkWiwidex, hasCharmeWiwi, ligueBattue, celestesOuvertes, WIWI_GOAL, charmeImg, charmeAward } from './wiwidex.js';
+import { genList, GEN_NAMES } from './wiwilieux.js';
 
 window.__moduleLoaded = true;
 const $ = id => document.getElementById(id);
@@ -864,7 +865,7 @@ function onCaptured(rec, ball, w, joined) {
   addLog(`🔴 ${p.cfg.pseudo} a capturé ${rec.name}${w.shiny ? ' ✨ shiny' : ''}${w.alpha ? ' α alpha' : ''}${w.legend ? ' (légendaire !)' : ''} — valeur ${fmt(val)}`, w.shiny || w.legend || w.alpha ? 'gold' : '');
   showCaptureResult(rec, ball, w, joined);
   if (lot) pendingLot = lot;
-  if (w.legend) p.legendsToday.add(w.isl.id); else scheduleRespawn(w.isl, cur);
+  if (w.legend) { if (w.isl.legend) p.legendsToday.add(w.isl.id); } else scheduleRespawn(w.isl, cur);   // (légendaires de l'aventure : pas de limite par jour)
   updateHUD(true); saveGame();
 }
 /** Toute l'équipe est K.O. : retour au Centre Pokémon du port (équipe soignée) */
@@ -2003,10 +2004,11 @@ function wiwiQuestEl(p) {
   const cnt = el('div', 'wq-count', String(total)); cnt.append(el('small', '', ` / ${max}`), el('em', '', 'Pokémon réunis'));
   head.append(ttl, cnt); q.append(head);
   const all = el('div', 'wq-all'); all.style.setProperty('--w', (total / max * 100).toFixed(1) + '%'); q.append(all);
-  q.append(el('p', 'wq-sub', `Attrape ${WIWI_GOAL} Pokémon différents dans chacune des 9 générations !`));
+  q.append(el('p', 'wq-sub', `Attrape ${WIWI_GOAL} Pokémon différents dans chacune des 9 générations ! 🔍 Clique sur une génération pour voir où les trouver.`));
   const gens = el('div', 'wq-gens');
   for (const g of prog) {
-    const ok = g.n >= g.goal, d = el('div', 'wq-gen' + (ok ? ' done' : '')), n = el('b', '', String(Math.min(g.n, g.goal)));
+    const ok = g.n >= g.goal, d = el('button', 'wq-gen' + (ok ? ' done' : '')), n = el('b', '', String(Math.min(g.n, g.goal)));
+    d.title = `Voir les Pokémon de la génération ${g.gen} (${GEN_NAMES[g.gen - 1]})`; d.addEventListener('click', () => { Sound.blip(); openGenDex(g.gen); });
     n.append(el('small', '', '/' + g.goal)); d.style.setProperty('--w', Math.min(100, g.n / g.goal * 100) + '%');
     d.append(el('span', '', 'Gén. ' + g.gen), n, el('i')); gens.append(d);
   }
@@ -2023,6 +2025,54 @@ function wiwiQuestEl(p) {
   q.append(bonus);
   q.append(el('p', 'wq-hint', "💡 Wiwi, l'Archiviste du WiWiDex, t'attend dans le labo du Prof. Fougère."));
   return q;
+}
+
+/* ---------- la fenêtre d'une génération : les Pokémon du jeu, où les trouver, et ceux déjà attrapés ---------- */
+let wqdFilter = 'tous';
+function openGenDex(gen) {
+  const p = cur(), box = $('wqDexCard'); box.innerHTML = '';
+  const list = genList(p, gen), n = list.filter(m => m.caught).length, goal = WIWI_GOAL;
+  const close = el('button', 'close', '✕'); close.addEventListener('click', () => closeModal('wqDexModal'));
+  const head = el('div', 'wqd-head'), prev = el('button', 'wqd-nav', '‹'), next = el('button', 'wqd-nav', '›'), ttl = el('div', 'wqd-ttl');
+  prev.disabled = gen <= 1; next.disabled = gen >= 9; prev.title = 'Génération précédente'; next.title = 'Génération suivante';
+  prev.addEventListener('click', () => { Sound.blip(); openGenDex(gen - 1); });
+  next.addEventListener('click', () => { Sound.blip(); openGenDex(gen + 1); });
+  ttl.append(el('small', '', `✦ WiWiDex · ${GEN_NAMES[gen - 1]} ✦`), el('b', '', `Génération ${gen}`));
+  head.append(prev, ttl, next);
+  const prog = el('div', 'wqd-prog' + (n >= goal ? ' done' : '')); prog.style.setProperty('--w', Math.min(100, n / goal * 100) + '%');
+  const pt = el('div', 'wqd-ptxt'); pt.append(el('b', '', `${Math.min(n, goal)} / ${goal}`), el('span', '', n >= goal ? '✔ Génération complétée !' : `encore ${goal - n} à attraper`));
+  prog.append(pt, el('i'), el('em', '', `${list.length} espèces de ${GEN_NAMES[gen - 1]} dans le jeu · ${n} attrapée${n > 1 ? 's' : ''}`));
+  const tabs = el('div', 'wqd-tabs'), grid = el('div', 'wqd-grid');
+  const render = () => {
+    grid.innerHTML = ''; grid.scrollTop = 0;
+    for (const b of tabs.children) b.classList.toggle('on', b.dataset.f === wqdFilter);
+    const L = list.filter(m => wqdFilter === 'tous' || (wqdFilter === 'pris') === m.caught);
+    if (!L.length) grid.append(el('p', 'wqd-empty', wqdFilter === 'pris' ? 'Aucun Pokémon de cette génération pour l’instant… à toi de jouer !' : '🎉 Tu les as tous attrapés !'));
+    for (const m of L) grid.append(wqdCard(m));
+  };
+  for (const [id, label, c] of [['tous', 'Tous', list.length], ['manque', 'À attraper', list.length - n], ['pris', '✔ Attrapés', n]]) {
+    const b = el('button', 'wqd-tab', label); b.dataset.f = id; b.append(el('small', '', String(c)));
+    b.addEventListener('click', () => { Sound.blip(); wqdFilter = id; render(); }); tabs.append(b);
+  }
+  box.append(close, head, prog, tabs, grid, el('p', 'wqd-hint', '🌿 hautes herbes · 🏝️ île de l’archipel (en bateau) · ⭐ légendaire · 🧬 évolution · 🦴 fossile · 🎁 cadeau'));
+  render();
+  if (!openModals.has('wqDexModal')) { Sound.sfx('book', 0.5); openModal('wqDexModal'); }
+}
+/** une fiche : l'image, le nom, attrapé ou non, et les lieux où le trouver (clic : tous les lieux) */
+function wqdCard(m) {
+  const c = el('div', 'wqd-mon' + (m.caught ? ' got' : '')), pic = el('div', 'wqd-pic'), im = el('img');
+  im.loading = 'lazy'; im.alt = m.name; im.src = monImg(m.dex); im.onerror = () => { im.onerror = null; im.src = monArt(m.dex); };
+  pic.append(im); if (m.caught) pic.append(el('i', 'wqd-ok', '✔'));
+  const body = el('div', 'wqd-body'), top = el('div', 'wqd-name');
+  top.append(el('small', '', '#' + String(m.dex).padStart(3, '0')), el('b', '', m.name), el('span', 'wqd-tag' + (m.caught ? ' got' : m.seen ? ' seen' : ''), m.caught ? 'Attrapé' : m.seen ? 'Déjà vu' : 'À trouver'));
+  const ul = el('ul', 'wqd-how'), how = m.how.length ? m.how : [{ ic: '📕', where: 'Déjà dans ton Pokédex', info: '' }];
+  how.forEach((h, i) => { const li = el('li', i >= 2 ? 'x' : ''); li.append(el('span', '', h.ic), el('b', '', h.where)); if (h.info) li.append(el('em', '', h.info)); ul.append(li); });
+  if (how.length > 2) {
+    const more = el('li', 'more', `+ ${how.length - 2} autre${how.length > 3 ? 's' : ''} façon${how.length > 3 ? 's' : ''} de l'obtenir`); ul.append(more);
+    c.classList.add('can'); c.addEventListener('click', () => { const o = c.classList.toggle('open'); more.textContent = o ? '▲ Réduire' : `+ ${how.length - 2} autre${how.length > 3 ? 's' : ''} façon${how.length > 3 ? 's' : ''} de l'obtenir`; Sound.blip(); });
+  }
+  body.append(top, ul); c.append(pic, body);
+  return c;
 }
 
 /* ---------- photo de profil : chaque badge d'Arène débloque une photo, un Pokémon et un cadre ---------- */
