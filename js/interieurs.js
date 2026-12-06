@@ -37,6 +37,7 @@ function floor(g, w, d, kind, rep = 4) {
 async function buildRoom(id, idx, def) {
   const ox = def.ox ?? (BASE.x + idx * 140), oz = BASE.z, oy = BASE.y, { w, d } = def, wh = def.wallH || 12;   // murs assez hauts : on ne voit plus le vide noir au-dessus
   const g = new THREE.Group(); g.position.set(ox, oy, oz); g.visible = false; scene.add(g); g.updateMatrixWorld(true);
+  if (def.model) { const r = await buildModelRoom(id, def, ox, oz, oy, g); if (r) return r; }   // pièce faite d'un modèle 3D complet (Centres Pokémon)
   floor(g, w, d, def.floor || ['bois']);
   const wallM = M(def.wall || '#f3ead8'), lowM = M(def.low || '#b98a5e');
   // murs du fond et des côtés (avec soubassement), muret devant pour voir dedans
@@ -76,6 +77,49 @@ async function buildRoom(id, idx, def) {
   if (def.extra) def.extra(g, room);
   if (def.art) decorateRoom(g, room, def.art);
   if (!def.wallH) cozy(g, room, def, wh, wallM);
+  EXTRA_LANDS.push(room); ROOMS[id] = room;
+  return room;
+}
+
+/* ---------- pièce entièrement modélisée (glTF) : le Centre Pokémon « RSE » de Wesai (CC-BY 4.0) ----------
+   Le modèle est mis à l'échelle des personnages (profondeur def.model.depth), la porte centrée sur son tapis,
+   le sol à y = 0 ; les meubles nommés deviennent des obstacles. Les murs du modèle n'ont qu'une face (vers
+   l'intérieur) : vus de dehors ils disparaissent, la caméra voit donc toujours dans la pièce. */
+const modelCache = new Map();
+async function buildModelRoom(id, def, ox, oz, oy, g) {
+  const M0 = def.model;
+  if (!modelCache.has(M0.src)) modelCache.set(M0.src, loader.loadAsync(M0.src).then(x => x.scene).catch(e => { console.warn('Pièce 3D', M0.src, e); return null; }));
+  const base = await modelCache.get(M0.src); if (!base) return null;
+  const src = base.clone(true);
+  for (const n of M0.hide || []) { const o = src.getObjectByName(n); if (o) o.visible = false; }
+  src.traverse(m => { if (!m.isMesh) return; m.castShadow = m.receiveShadow = true; const mt = m.material = m.material.clone(); mt.side = THREE.FrontSide; mt.roughness = 0.85; mt.metalness = 0; if (mt.map) { mt.map.magFilter = THREE.NearestFilter; mt.map.needsUpdate = true; } });
+  src.updateMatrixWorld(true);
+  const bbOf = name => { const o = src.getObjectByName(name); return o ? new THREE.Box3().setFromObject(o) : null; };
+  const floorB = bbOf(M0.floor || 'Floor') || new THREE.Box3().setFromObject(src), doorB = bbOf(M0.door || 'Carpet');
+  const k = M0.depth / (floorB.max.z - floorB.min.z);
+  const holder = new THREE.Group(); holder.add(src); holder.scale.setScalar(k);
+  const cx = doorB ? (doorB.min.x + doorB.max.x) / 2 : (floorB.min.x + floorB.max.x) / 2, cz = (floorB.min.z + floorB.max.z) / 2;
+  holder.position.set(-cx * k, -floorB.max.y * k, -cz * k); g.add(holder); g.updateMatrixWorld(true);
+  const x0 = (floorB.min.x - cx) * k, x1 = (floorB.max.x - cx) * k, z0 = (floorB.min.z - cz) * k, z1 = (floorB.max.z - cz) * k, w = x1 - x0, d = z1 - z0;
+  const gap = doorB ? (doorB.max.x - doorB.min.x) * k : 5, m = M0.margin ?? 1.1;
+  const room = {
+    id, name: def.name, interior: true, floor: def.floor || ['carreaux'], music: def.music || 'menu', x: ox, z: oz, y: oy, limX: Math.max(-x0, x1) + 6, limZ: d / 2 + 6, biome: 'interieur', group: g,
+    colliders: [], boxes: [], islets: [], shape: {}, spawns: [], noItems: true, model: true,
+    heightFn: () => oy,
+    walkable: (x, z) => !room.blocked(x, z),
+    blocked: (x, z) => { const lx = x - ox, lz = z - oz; if (lx < x0 + m || lx > x1 - m) return true; if (lz < z0 + m) return true; if (lz > z1 - 0.4 && Math.abs(lx) > gap / 2 - 0.4) return true; if (lz > z1 + 0.8) return true; return room.boxes.some(b => x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1); },
+    exit: { x: ox, z: oz + z1 - 0.2 }, entry: { x: ox, z: oz + z1 - 3.5 }, w, d, front: new THREE.Group(), npcAt: M0.npcAt || null,
+    toWorld: (lx, lz) => new THREE.Vector3(ox + lx, oy, oz + lz),
+  };
+  g.add(room.front);
+  for (const [name, pad = 0.15] of M0.solid || []) { const o = src.getObjectByName(name); if (!o) continue; const b = new THREE.Box3().setFromObject(o); room.boxes.push({ x0: b.min.x - pad, x1: b.max.x + pad, z0: b.min.z - pad, z1: b.max.z + pad }); }
+  // la sortie : un passage sombre derrière le tapis, on voit tout de suite par où on sort
+  { const lt = canvasTex(64, 128, (c, W, H) => { const gr = c.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, '#000000'); gr.addColorStop(1, '#14141c'); c.fillStyle = gr; c.fillRect(0, 0, W, H); });
+    const dl = new THREE.Mesh(new THREE.PlaneGeometry(gap, 5), new THREE.MeshBasicMaterial({ map: lt })); dl.position.set(0, 2.5, z1 + 0.25); dl.rotation.y = Math.PI; dl.userData.noToon = true; g.add(dl); }
+  // lumière douce de Centre Pokémon
+  { const h = new THREE.HemisphereLight('#fff6f0', '#e8b8b8', 0.55); g.add(h); }
+  room.lampColor = '#fff1e6'; room.lampI = def.lampI || 220;
+  if (M0.extra) M0.extra(g, room, src);
   EXTRA_LANDS.push(room); ROOMS[id] = room;
   return room;
 }
@@ -503,6 +547,9 @@ const gymExtra = (T = ROCK) => (g, room) => {
   }
 };
 DEFS.arene = { name: 'Arène de Galetville', w: 52, d: 76, floor: ['pierre'], wall: '#7d7264', low: '#5a5046', wallH: 14, windows: 0, door: 8, music: 'tropical', extra: gymExtra(ROCK) };
+DEFS.centre.model = { src: 'assets/pokecenter-rse/scene.gltf', depth: 26, hide: ['TY_Chansey', 'Occlusion'],
+  npcAt: { joelle: [1.9, -9.6, 0], capa: [-8.2, -9.4, 0.25] },   // derrière le comptoir : l'infirmière entre la machine de soin et le PC, Mémoria dans l'aile gauche
+  solid: [['Balcony'], ['Bookshelf'], ['HealingMachine'], ['PC_02'], ['Tree'], ['Table'], ['Chair_01'], ['Chair_02'], ['Chair_03'], ['Chair_04'], ['Chair_05'], ['Chair_06'], ['Escalator', 0.4]] };
 DEFS.centre2 = { ...DEFS.centre, name: 'Centre Pokémon de Port-Brume' };
 DEFS.centre3 = { ...DEFS.centre, name: 'Centre Pokémon du Mont-Éclair' };
 DEFS.boutique3 = { ...DEFS.boutique, name: 'Boutique du Mont-Éclair' };

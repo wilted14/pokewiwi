@@ -2379,12 +2379,13 @@ export async function spawnNPCs() {
   const f = F();
   for (const d of NPC_DEFS) {
     const char = await makeChar(d.look);
-    let [lx, lz, ry] = d.at; if (d.beach !== undefined) lz = sandZ(d.bx ?? lx, d.beach) + (d.beachDz || 0);
+    const rov = d.room && ROOMS[d.room] && ROOMS[d.room].npcAt && ROOMS[d.room].npcAt[d.id.replace(/\d+$/, '')];   // une pièce modélisée place elle-même ses PNJ (derrière le comptoir)
+    let [lx, lz, ry] = rov || d.at; if (d.beach !== undefined) lz = sandZ(d.bx ?? lx, d.beach) + (d.beachDz || 0);
     char.group.position.copy(d.room ? ROOMS[d.room].toWorld(lx, lz) : L(lx, lz)); char.group.rotation.y = ry;
     if (d.dy) char.group.position.y += d.dy; if (d.pose) char.setBase(d.pose);
     if (d.seat) addSeat(d, char);
     else if (d.pose === 'sit') { const k = d.sitShift ?? 0.68; char.group.position.x += Math.sin(ry) * k; char.group.position.z += Math.cos(ry) * k; }   // assis sur un banc : les hanches (0,73 m derrière les pieds) tombent sur l'assise
-    else if (!d.pose) nudgeFree(char.group.position, d.room ? ROOMS[d.room] : REGION);
+    else if (!d.pose && !rov) nudgeFree(char.group.position, d.room ? ROOMS[d.room] : REGION);
     const npc = { ...d, char, home: char.group.position.clone(), ry };
     if (d.when && !d.when(f)) char.group.visible = false;
     ADV.npcs.push(npc); ADV.byId[d.id] = npc;

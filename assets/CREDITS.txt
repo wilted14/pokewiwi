@@ -43,3 +43,5 @@ Polices : Google Fonts (Cinzel Decorative, Luckiest Guy, Bungee, Orbitron, Shrik
   « Beach ocean waves », « Factory ambiance »
 
 Base spatiale (piste de la fusée, entrée du QG Flichte) : KayKit Space Base Bits — Kay Lousberg (kaylousberg.com), licence CC0 (assets/kaykit-space)
+
+Intérieur des Centres Pokémon (assets/pokecenter-rse) : This work is based on "Pokemon RSE - Pokemon Center" (https://sketchfab.com/3d-models/pokemon-rse-pokemon-center-ae2858d8d212406ebe95927d4f17d328) by Wesai (https://sketchfab.com/Wesai) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
