@@ -486,7 +486,26 @@ function buildSpace(g) {
   // la fusée LUMI-1 : premier étage, deuxième étage, capsule, quatre propulseurs d'appoint, ailerons
   { const r = new THREE.Group(); r.position.set(px, y0 + 2.2, pz); g.add(r); S7.rocket = r;
     const logo = canvasTex(256, 512, (c, W, H) => { c.fillStyle = '#f4f4f2'; c.fillRect(0, 0, W, H); c.fillStyle = '#1d3f7a'; c.font = 'bold 64px Orbitron, sans-serif'; c.textAlign = 'center'; c.save(); c.translate(W / 2, H / 2); c.rotate(-Math.PI / 2); c.fillText('LUMI-1', 0, 22); c.restore(); c.fillStyle = '#d8302a'; c.fillRect(0, H - 40, W, 14); c.fillStyle = '#1d3f7a'; c.fillRect(0, H - 22, W, 10); });
-    const stage1 = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.4, 22, 24), new THREE.MeshStandardMaterial({ map: logo, roughness: 0.45 })); stage1.position.y = 13; stage1.castShadow = true; r.add(stage1);
+    // tôles peintes : joints, rivets, damier de roulis, drapeau, LUMI-1, coulures de givre
+    const skin = canvasTex(1024, 1024, (c, W, H) => {
+      const gr = c.createLinearGradient(0, 0, W, 0); gr.addColorStop(0, '#d8dad6'); gr.addColorStop(0.35, '#fbfbf8'); gr.addColorStop(0.6, '#f1f1ee'); gr.addColorStop(1, '#cfd2ce'); c.fillStyle = gr; c.fillRect(0, 0, W, H);
+      c.strokeStyle = 'rgba(90,95,100,.45)'; c.lineWidth = 3; for (let y = 0; y <= H; y += 128) { c.beginPath(); c.moveTo(0, y); c.lineTo(W, y); c.stroke(); } for (let x = 0; x <= W; x += 256) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, H); c.stroke(); }
+      for (let y = 6; y < H; y += 128) for (let x = 0; x < W; x += 16) { c.fillStyle = 'rgba(110,115,120,.5)'; c.beginPath(); c.arc(x + 8, y, 2.2, 0, Math.PI * 2); c.fill(); }
+      c.fillStyle = '#16181c'; for (let k = 0; k < 4; k++) c.fillRect(k * 256, 0, 128, 64), c.fillRect(k * 256 + 128, 64, 128, 64);   // damier de roulis
+      c.fillStyle = '#16181c'; c.fillRect(0, H - 90, W, 26); c.fillStyle = '#d8302a'; c.fillRect(0, H - 60, W, 18);
+      c.save(); c.translate(W * 0.25, H * 0.55); c.rotate(-Math.PI / 2); c.font = 'bold 150px Orbitron, Bungee, sans-serif'; c.textAlign = 'center'; c.fillStyle = '#1d3f7a'; c.fillText('LUMI-1', 0, 50); c.restore();
+      c.save(); c.translate(W * 0.75, H * 0.32); c.fillStyle = '#1d3f7a'; c.fillRect(-70, -45, 140, 90); c.fillStyle = '#ffffff'; for (let i = 0; i < 12; i++) c.fillRect(-58 + (i % 6) * 20, -34 + Math.floor(i / 6) * 22, 8, 8); c.fillStyle = '#d8302a'; c.fillRect(-70, 22, 140, 12); c.fillStyle = '#ffd23a'; c.fillRect(-70, 34, 140, 11); c.restore();
+      c.font = 'bold 34px sans-serif'; c.fillStyle = '#5a5f66'; c.textAlign = 'center'; c.fillText('LUMIBRISE · AGENCE SPATIALE', W * 0.75, H * 0.5);
+      for (let i = 0; i < 60; i++) { const x = Math.random() * W, y = H * 0.55 + Math.random() * H * 0.35, l = 20 + Math.random() * 80; const g2 = c.createLinearGradient(0, y, 0, y + l); g2.addColorStop(0, 'rgba(230,240,250,.55)'); g2.addColorStop(1, 'rgba(230,240,250,0)'); c.fillStyle = g2; c.fillRect(x, y, 3 + Math.random() * 4, l); }
+    });
+    const stage1 = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.4, 22, 48), new THREE.MeshStandardMaterial({ map: skin, roughness: 0.38, metalness: 0.15 })); stage1.position.y = 13; stage1.castShadow = true; r.add(stage1);
+    // tuyères (cloches de moteur en métal bruni), bras de service et tuyaux de remplissage, givre au pied
+    { const bell = []; for (let i = 0; i <= 12; i++) { const k = i / 12; bell.push(new THREE.Vector2(0.35 + k * k * 0.75, -k * 2.0)); }
+      const bm = new THREE.MeshStandardMaterial({ color: '#4a3a30', metalness: 0.9, roughness: 0.35, side: THREE.DoubleSide });
+      for (const [bxp, bzp] of [[0.9, 0.9], [-0.9, 0.9], [0.9, -0.9], [-0.9, -0.9], [0, 0]]) { const b = new THREE.Mesh(new THREE.LatheGeometry(bell, 20), bm); b.position.set(bxp, 2.2, bzp); r.add(b); }
+      for (let k = 0; k < 4; k++) { const a = k / 4 * Math.PI * 2 + 0.785, b = new THREE.Mesh(new THREE.LatheGeometry(bell, 16), bm); b.scale.setScalar(0.6); b.position.set(Math.cos(a) * 3.3, 1.4, Math.sin(a) * 3.3); r.add(b); }
+      for (const h of [16, 28]) { const hose = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(8.6 - 4.6, h, 0), new THREE.Vector3(5.5, h - 1.6, 0.4), new THREE.Vector3(2.6, h - 0.6, 0)]), 16, 0.16, 6), M('#2a2d33', { roughness: 0.6 })); r.add(hose); }
+      for (let i = 0; i < 8; i++) { const fr = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex, color: '#f4f8ff', transparent: true, opacity: 0, depthWrite: false })); fr.userData.noToon = true; fr.userData.t = i / 8; fr.userData.a = i * 0.8; r.add(fr); S7.fx.push((dt) => { const u = fr.userData; u.t = (u.t + dt * 0.12) % 1; fr.position.set(Math.cos(u.a) * (2.6 + u.t * 3), 0.6 + u.t * 0.8, Math.sin(u.a) * (2.6 + u.t * 3)); fr.scale.setScalar(1.5 + u.t * 3.5); fr.material.opacity = Math.sin(u.t * Math.PI) * 0.45; }); } }
     bx(r, 0.1, 0.1, 0.1, white, 0, 0, 0);
     cyl(r, 2.45, 2.45, 0.6, dark, 0, 24.3, 0, 24); cyl(r, 2.0, 2.4, 1.4, white, 0, 25.2, 0, 24);
     cyl(r, 2.0, 2.0, 9, white, 0, 30.4, 0, 24); cyl(r, 2.05, 2.05, 0.5, red, 0, 34.9, 0, 24);

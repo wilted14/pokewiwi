@@ -59,6 +59,7 @@ export const talentName = id => TALENTS[id] ? TALENTS[id].name : '—';
 export const talentDesc = id => TALENTS[id] ? TALENTS[id].desc : '';
 /** Donne (ou corrige après une évolution) le talent d'un Pokémon : on garde le même emplacement */
 export function fixTalent(m, rand = Math.random) {
+  if (m.abilityOv) { m.ability = m.abilityOv; return; }
   const t = DEX_TALENTS[m.dex]; if (!t || !t.n.length) return;
   const list = talentsOf(m.dex);
   if (!(m.ability && list.includes(m.ability))) {
@@ -90,7 +91,7 @@ export const NATURES = {
 export const natureMult = (m, k) => { const n = NATURES[m.nature]; return !n ? 1 : n[1] === k ? 1.1 : n[2] === k ? 0.9 : 1; };
 export const EV_MAX = 252, EV_TOTAL = 510;
 export function calcStats(m) {
-  const sp = species(m.dex); const b = sp ? sp.stats : { pv: 50, atk: 50, def: 50, spa: 50, spd: 50, spe: 50 };
+  const sp = species(m.dex); const b = m.baseOv || (sp ? sp.stats : { pv: 50, atk: 50, def: 50, spa: 50, spd: 50, spe: 50 });   // baseOv : formes Primo / Méga
   const iv = m.ivs || {}, ev = m.evs || {}, L = m.level, boost = (m.alpha ? 1.15 : 1) * (m.ace ? 1.25 : 1), s = {};
   const e = k => Math.floor(Math.min(EV_MAX, ev[k] || 0) / 4);
   s.pv = Math.floor((Math.floor((2 * b.pv + (iv.pv || 0) + e('pv')) * L / 100) + L + 10) * boost);
@@ -114,7 +115,7 @@ export function movesLearnedAt(dex, level, evo = false) {
 /** Prépare un Pokémon pour le combat (ajoute IV, capacités, PV, expérience s'il n'en a pas encore) */
 export function ensureBattleData(m, rand = Math.random) {
   const sp = species(m.dex);
-  if (sp) { m.name = m.nick || sp.name; m.types = sp.types; }
+  if (sp) { m.name = m.nick || sp.name; m.types = m.typesOv || sp.types; }   // typesOv : formes Primo / Méga
   if (!m.ivs) { m.ivs = {}; for (const k of ['pv', 'atk', 'def', 'spa', 'spd', 'spe']) m.ivs[k] = Math.floor(rand() * 32); }
   if (!m.moves || !m.moves.length) m.moves = movesAtLevel(m.dex, m.level);
   if (!m.nature || !NATURES[m.nature]) { const ks = Object.keys(NATURES); m.nature = ks[Math.floor(rand() * ks.length)]; }
@@ -219,6 +220,9 @@ const HIT_WATER = new Set(['surf', 'whirlpool']);
 const FORCE_OUT = new Set(['roar', 'whirlwind', 'dragon-tail', 'circle-throw']);
 const PIVOT = new Set(['u-turn', 'volt-switch', 'flip-turn', 'parting-shot', 'baton-pass', 'shed-tail', 'chilly-reception']);
 const SELF_KO = new Set(['explosion', 'self-destruct', 'misty-explosion', 'memento', 'healing-wish', 'lunar-dance', 'final-gambit']);
+/* Duo : attaques qui touchent les deux adversaires… et celles qui touchent tout le monde, partenaire compris */
+export const SPREAD_ALL = new Set(['earthquake', 'magnitude', 'bulldoze', 'surf', 'discharge', 'sludge-wave', 'lava-plume', 'boomburst', 'explosion', 'self-destruct', 'misty-explosion', 'petal-blizzard', 'parabolic-charge', 'searing-shot', 'teeter-dance']);
+export const SPREAD = new Set([...SPREAD_ALL, 'rock-slide', 'heat-wave', 'blizzard', 'dazzling-gleam', 'muddy-water', 'precipice-blades', 'origin-pulse', 'hyper-voice', 'icy-wind', 'electroweb', 'snarl', 'eruption', 'water-spout', 'air-cutter', 'bubble', 'razor-leaf', 'powder-snow', 'swift', 'struggle-bug', 'breaking-swipe', 'glaciate', 'diamond-storm', 'overdrive', 'make-it-rain', 'acid', 'bleakwind-storm', 'wildbolt-storm', 'sandsear-storm', 'springtide-storm', 'matcha-gotcha', 'clanging-scales', 'core-enforcer', 'fiery-wrath', 'mortal-spin', 'thousand-arrows', 'thousand-waves', 'land-s-wrath', 'twister', 'leaf-tornado', 'heat-wave', 'snipe-shot']);
 const CALLERS = new Set(['metronome', 'mirror-move', 'copycat', 'assist', 'sleep-talk', 'nature-power', 'me-first']);
 const NO_CALL = new Set([...CALLERS, 'struggle', 'transform', 'mimic', 'sketch', 'protect', 'detect', 'endure', 'counter', 'mirror-coat', 'metal-burst', 'bide', 'focus-punch', 'feint', 'fake-out', 'first-impression', 'destiny-bond', 'baton-pass', 'teleport', 'roar', 'whirlwind', 'spiky-shield', 'kings-shield', 'baneful-bunker', 'obstruct', 'helping-hand', 'follow-me', 'rage-powder', 'switcheroo', 'trick', 'ally-switch', 'after-you', 'quash', 'quick-guard', 'wide-guard']);
 const SLEEP_OK = new Set(['sleep-talk', 'snore']);
@@ -233,6 +237,8 @@ const TERRAIN_NAME = { electric: 'Champ Électrifié', grassy: 'Champ Herbu', mi
 /* Objets tenus (effets en combat) : nom + description courte */
 export const HELD = {
   restes: ['Restes', 'Rend 1/16 des PV max à chaque fin de tour.'],
+  orbe_rouge: ['Orbe Rouge', 'Orbe qui brille d’une lueur rouge. Il réveille la forme primitive de Groudon.'],
+  orbe_bleu: ['Orbe Bleu', 'Orbe qui brille d’une lueur bleue. Il réveille la forme primitive de Kyogre.'],
   boue_noire: ['Boue Noire', 'Soigne 1/16 des PV par tour un Pokémon Poison ; blesse les autres (1/8).'],
   orbe_vie: ['Orbe Vie', 'Attaques +30 %, mais coûte 1/10 des PV à chaque attaque qui touche.'],
   bandeau_choix: ['Bandeau Choix', 'Attaque ×1,5, mais bloque sur la première capacité choisie.'],
@@ -275,11 +281,26 @@ const HAZ_NAME = { spikes: 'Picots', tspikes: 'Pics Toxik', rocks: 'Piège de Ro
 
 export class Battle {
   constructor(a, b, opts = {}) {
-    this.sides = [a, b]; this.rand = rng(opts.seed ?? (Math.random() * 2 ** 32)); this.turn = 0; this.over = false; this.winner = null;
+    this.sides = opts.duo ? [a, b, opts.duo[0], opts.duo[1]] : [a, b]; this.duo = !!opts.duo; this.tgt = {}; this.spreadN = 1; this.forceT = null; this.rand = rng(opts.seed ?? (Math.random() * 2 ** 32)); this.turn = 0; this.over = false; this.winner = null;
     this.field = { weather: null, wT: 0, terrain: null, tT: 0, room: 0, gravity: 0, wonder: 0, sport: {} }; this.lastMove = null;
     for (const s of this.sides) { s.vol = freshVol(); s.vol.enterTurn = 1; s.cond = {}; s.participants = new Set([s.active]); s.mons.forEach(m => ensureBattleData(m, this.rand)); }
+    if (this.duo) { this.sides[2].cond = this.sides[0].cond; this.sides[3].cond = this.sides[1].cond; }   // protections et pièges : partagés par les deux dresseurs d'un camp
   }
   act(i) { const s = this.sides[i]; return s.mons[s.active]; }
+  /* ----- emplacements (1 contre 1 : 0 et 1 ; Duo : 0 et 2 contre 1 et 3) ----- */
+  all() { return this.duo ? [0, 1, 2, 3] : [0, 1]; }
+  foes(i) { return this.all().filter(k => (k & 1) !== (i & 1)); }
+  /** la cible de l'emplacement i : en Duo, l'adversaire choisi (ou l'autre s'il est K.O.) */
+  foe(i) {
+    if (this.forceT && this.forceT[0] === i) return this.forceT[1];
+    if (!this.duo) return 1 - i;
+    if (this.redirect) { const r = this.foes(i).find(k => this.sides[k].vol.center && this.act(k).hp > 0 && !(this.sides[k].vol.center === 'rage-powder' && (this.types(i).includes('Plante') || this.ab(i) === 'overcoat'))); if (r != null && !['stalwart', 'propeller-tail'].includes(this.ab(i))) return r; }
+    const up = k => k != null && (k & 1) !== (i & 1) && this.act(k) && this.act(k).hp > 0, t = this.tgt[i];
+    if (up(t)) return t; if (t != null && up(t ^ 2)) return t ^ 2;
+    const f = this.foes(i); return f.find(up) ?? f[0];
+  }
+  /** un camp entier (les deux dresseurs en Duo) peut-il encore se battre ? */
+  teamCan(t) { return (this.duo ? [t, t + 2] : [t]).some(k => this.canFight(k)); }
   /* ----- objets tenus ----- */
   /** objet tenu par le Pokémon actif (null s'il est consommé, arraché ou si le Pokémon est K.O.) */
   item(i) { const m = this.act(i); if (!m || !m.item || !HELD[m.item]) return null; this.used = this.used || new Map(); return this.used.has(m) ? null : m.item; }
@@ -290,7 +311,7 @@ export class Battle {
   reveal(i, ev, loud = false) {
     const m = this.act(i); if (!m || !m.item || !HELD[m.item]) return;
     const r = this.revealed || (this.revealed = new Set()); if (r.has(m)) return; r.add(m);
-    ev.push({ t: 'item', side: i, id: m.item, text: loud && i === 1 ? `🎒 ${this.name(i)} tient ${HELD[m.item][0]} !` : '' });
+    ev.push({ t: 'item', side: i, id: m.item, text: loud && (i & 1) ? `🎒 ${this.name(i)} tient ${HELD[m.item][0]} !` : '' });
   }
   /** effets discrets des objets au moment d'un coup qui touche */
   procHit(i, j, M, r, ev) {
@@ -301,7 +322,7 @@ export class Battle {
   }
   /** baies et herbes : vérifiées après chaque action */
   itemCheck(ev) {
-    for (const i of [0, 1]) {
+    for (const i of this.all()) {
       const m = this.act(i); if (!m || m.hp <= 0) continue; const it = this.item(i), v = this.sides[i].vol, nm = this.name(i);
       if (it === 'sitrus' && m.hp <= maxHp(m) / 2) { m.hp = Math.min(maxHp(m), m.hp + Math.floor(maxHp(m) / 4)); this.useItem(i, ev); ev.push({ t: 'heal', side: i, hp: m.hp, text: `${nm} mange sa Baie Sitrus et récupère des PV !` }); }
       else if (it === 'prine' && ((m.status && m.status !== 'KO') || v.cnf > 0)) { m.status = null; m.tox = false; v.cnf = 0; v.sleep = 0; this.useItem(i, ev); ev.push({ t: 'status', side: i, status: null, text: `${nm} mange sa Baie Prine et guérit !` }); }
@@ -309,7 +330,9 @@ export class Battle {
       else if (it === 'herbe_blanche' && Object.values(v.st).some(x => x < 0)) { for (const k in v.st) if (v.st[k] < 0) v.st[k] = 0; this.useItem(i, ev, `L'Herbe Blanche de ${nm} restaure ses statistiques !`); }
     }
   }
-  name(i) { const s = this.sides[i], m = this.act(i); return i === 1 ? (s.wild ? `${m.name} sauvage` : `${m.name} ennemi`) : m.name; }
+  /** l'emplacement appartient-il au joueur (en Duo, il commande ses deux Pokémon) ? */
+  mine(i) { return i === 0 || (this.duo && i === 2 && this.sides[2].mons === this.sides[0].mons); }
+  name(i) { const s = this.sides[i], m = this.act(i); if (this.mine(i)) return m.name; if (this.duo && i) return `${m.name} de ${s.short || s.name}`; return i === 1 ? (s.wild ? `${m.name} sauvage` : `${m.name} ennemi`) : m.name; }
   /** talent actif d'un camp (null si K.O. ou annulé par Suc Digestif) */
   ab(i) { const m = this.act(i), v = this.sides[i].vol; if (!m || m.hp <= 0) return null; return v.ability !== undefined ? v.ability : m.ability || null; }
   /** types du moment (Détrempage, Conversion, Morphing… ne durent que le combat) */
@@ -318,7 +341,7 @@ export class Battle {
   movesOf(i) { return this.sides[i].vol.tmoves || this.act(i).moves; }
   /** message « talent » : ✦ Intimidation de Caninos ! */
   talMsg(i, ev, text) { ev.push({ t: 'msg', side: i, text: `✦ ${talentName(this.ab(i) || this.act(i).ability)} de ${this.name(i)} ${text || '!'}` }); }
-  weather() { const w = this.field.weather; if (!w) return null; for (const i of [0, 1]) if (['cloud-nine', 'air-lock'].includes(this.ab(i))) return null; return w; }
+  weather() { const w = this.field.weather; if (!w) return null; for (const i of this.all()) if (['cloud-nine', 'air-lock'].includes(this.ab(i))) return null; return w; }
   grounded(i) { const v = this.sides[i].vol; if (this.field.gravity || v.grounded) return true; if (this.item(i) === 'ballon') return false; return !this.types(i).includes('Vol') && this.ab(i) !== 'levitate' && !v.magnetRise; }
   stat(i, k) {
     const m = this.act(i), a = this.ab(i), v = this.sides[i].vol, w = this.weather();
@@ -380,21 +403,23 @@ export class Battle {
   trapped(i) {
     const v = this.sides[i].vol; if (this.types(i).includes('Spectre')) return false;
     if (v.trap || v.trapped || v.ingrain) return true;
-    const fa = this.ab(1 - i);
-    if (fa === 'shadow-tag' && this.ab(i) !== 'shadow-tag') return true;
-    if (fa === 'arena-trap' && this.grounded(i)) return true;
-    if (fa === 'magnet-pull' && this.types(i).includes('Acier')) return true;
+    for (const k of this.foes(i)) {
+      const fa = this.ab(k);
+      if (fa === 'shadow-tag' && this.ab(i) !== 'shadow-tag') return true;
+      if (fa === 'arena-trap' && this.grounded(i)) return true;
+      if (fa === 'magnet-pull' && this.types(i).includes('Acier')) return true;
+    }
     return false;
   }
   /** Choix de l'adversaire : préfère les attaques efficaces, évite les capacités inutiles */
   aiChoice(i) {
     const lk = this.lockedIdx(i); if (lk != null) return { type: 'move', idx: lk };
-    const me = this.act(i), foe = this.act(1 - i), opts = [];
+    const me = this.act(i), J = this.foe(i), foe = this.act(J), opts = [];
     this.movesOf(i).forEach((mv, k) => {
       if (mv.pp <= 0 || this.cantUse(i, k)) return; const M = MOVES[mv.id]; if (!M) return;
       let sc; const pow = M.pow > 1 ? M.pow : (this.estPower(i, mv.id) || 0);
-      if (pow) sc = pow * (this.types(i).includes(M.type) ? 1.5 : 1) * this.eff(i, 1 - i, this.moveType(i, { ...M, id: mv.id })) * ((M.acc || 100) / 100);
-      else if (M.ail) sc = foe.status || (M.ail === 'CNF' && this.sides[1 - i].vol.cnf) ? 1 : 45;
+      if (pow) sc = pow * (this.types(i).includes(M.type) ? 1.5 : 1) * this.eff(i, J, this.moveType(i, { ...M, id: mv.id })) * ((M.acc || 100) / 100);
+      else if (M.ail) sc = foe.status || (M.ail === 'CNF' && this.sides[J].vol.cnf) ? 1 : 45;
       else if (M.heal) sc = me.hp < maxHp(me) / 2 ? 70 : 2;
       else sc = this.useless(i, mv.id) ? 1 : 28;
       if (['fake-out', 'first-impression'].includes(mv.id) && this.sides[i].vol.enterTurn !== this.turn + 1) sc = 0.1;
@@ -407,21 +432,21 @@ export class Battle {
   }
   /** pour l'IA : la capacité de statut ne servirait à rien maintenant */
   useless(i, id) {
-    const s = this.sides[i], o = this.sides[1 - i], v = s.vol, ov = o.vol, me = this.act(i), foe = this.act(1 - i);
+    const J = this.foe(i), s = this.sides[i], o = this.sides[J], v = s.vol, ov = o.vol, me = this.act(i), foe = this.act(J);
     if (WEATHER[id]) return this.field.weather === WEATHER[id][0];
     if (TERRAIN[id]) return this.field.terrain === TERRAIN[id][0];
-    const c = { reflect: s.cond.reflect, 'light-screen': s.cond.lightScreen, 'aurora-veil': s.cond.veil, safeguard: s.cond.safeguard, mist: s.cond.mist, tailwind: s.cond.tailwind, 'leech-seed': ov.leech || this.types(1 - i).includes('Plante'), substitute: v.sub, 'focus-energy': v.focus, taunt: ov.taunt, 'aqua-ring': v.aquaRing, ingrain: v.ingrain, 'stealth-rock': o.cond.rocks, 'sticky-web': o.cond.web, spikes: (o.cond.spikes || 0) >= 3, 'toxic-spikes': (o.cond.tspikes || 0) >= 2, 'mean-look': ov.trapped, block: ov.trapped, yawn: ov.yawn || foe.status, 'perish-song': v.perish, rest: me.hp >= maxHp(me) * 0.6, 'belly-drum': v.st.atk >= 6 || me.hp <= maxHp(me) / 2, wish: s.cond.wish, encore: !ov.lastId, disable: !ov.lastId, 'destiny-bond': v.destiny, 'lock-on': v.lockOn, 'mind-reader': v.lockOn, splash: true, teleport: !s.wild, 'healing-wish': true, 'lunar-dance': true, memento: true, 'helping-hand': true, 'follow-me': true, 'rage-powder': true, 'after-you': true, 'ally-switch': true, quash: true, 'wide-guard': true, recycle: true, switcheroo: true, trick: true, 'magic-room': true, 'water-sport': true, 'mud-sport': true, grudge: true, imprison: true, 'trick-room': !!this.field.room };
+    const c = { reflect: s.cond.reflect, 'light-screen': s.cond.lightScreen, 'aurora-veil': s.cond.veil, safeguard: s.cond.safeguard, mist: s.cond.mist, tailwind: s.cond.tailwind, 'leech-seed': ov.leech || this.types(J).includes('Plante'), substitute: v.sub, 'focus-energy': v.focus, taunt: ov.taunt, 'aqua-ring': v.aquaRing, ingrain: v.ingrain, 'stealth-rock': o.cond.rocks, 'sticky-web': o.cond.web, spikes: (o.cond.spikes || 0) >= 3, 'toxic-spikes': (o.cond.tspikes || 0) >= 2, 'mean-look': ov.trapped, block: ov.trapped, yawn: ov.yawn || foe.status, 'perish-song': v.perish, rest: me.hp >= maxHp(me) * 0.6, 'belly-drum': v.st.atk >= 6 || me.hp <= maxHp(me) / 2, wish: s.cond.wish, encore: !ov.lastId, disable: !ov.lastId, 'destiny-bond': v.destiny, 'lock-on': v.lockOn, 'mind-reader': v.lockOn, splash: true, teleport: !s.wild, 'healing-wish': true, 'lunar-dance': true, memento: true, 'helping-hand': !this.duo || !(this.sides[i ^ 2] && this.act(i ^ 2).hp > 0), 'follow-me': !this.duo, 'rage-powder': !this.duo, 'after-you': true, 'ally-switch': true, quash: true, 'wide-guard': !this.duo, recycle: true, switcheroo: true, trick: true, 'magic-room': true, 'water-sport': true, 'mud-sport': true, grudge: true, imprison: true, 'trick-room': !!this.field.room };
     return !!c[id];
   }
   /** puissance estimée des attaques à puissance variable (pour l'IA) */
-  estPower(i, id) { if (['counter', 'mirror-coat', 'metal-burst', 'bide', 'fling'].includes(id)) return 0; try { return this.power(i, 1 - i, { ...MOVES[id], id }, true) || 0; } catch { return 0; } }
+  estPower(i, id) { if (['counter', 'mirror-coat', 'metal-burst', 'bide', 'fling'].includes(id)) return 0; try { return this.power(i, this.foe(i), { ...MOVES[id], id }, true) || 0; } catch { return 0; } }
 
   /** talents qui agissent quand un Pokémon arrive au combat */
   entry(ev) {
-    for (const i of [0, 1]) {
+    for (const i of this.all()) {
       const s = this.sides[i]; if (s.vol.entered || this.act(i).hp <= 0) continue; s.vol.entered = true;
-      const a = this.ab(i), j = 1 - i;
-      if (a === 'intimidate' && this.act(j).hp > 0) { this.talMsg(i, ev); this.boost(j, 'atk', -1, ev, true); }
+      const a = this.ab(i), j = this.foe(i);
+      if (a === 'intimidate' && this.foes(i).some(k => this.act(k).hp > 0)) { this.talMsg(i, ev); for (const k of this.foes(i)) if (this.act(k).hp > 0) this.boost(k, 'atk', -1, ev, true); }
       else if (a === 'pressure') this.talMsg(i, ev, 'exerce une forte pression !');
       else if (a === 'download' && this.act(j).hp > 0) { const f = calcStats(this.act(j)); this.talMsg(i, ev); this.boost(i, f.def < f.spd ? 'atk' : 'spa', 1, ev, false); }
       else if (a === 'unnerve') this.talMsg(i, ev, 'rend l\'adversaire nerveux !');
@@ -449,15 +474,16 @@ export class Battle {
   resolve(actions) {
     const ev = []; this.turn++;
     actions = actions.map(a => a && { ...a });
-    for (const s of this.sides) { s.vol.flinch = false; s.vol.protect = null; s.vol.endure = false; s.vol.hitThisTurn = 0; s.vol.dmgThisTurn = 0; s.vol.lastHit = null; s.vol.moved = false; s.vol.magicCoat = false; s.vol.quick = false; }
+    this.tgt = {}; actions.forEach((a, i) => { if (a && a.target != null) this.tgt[i] = a.target; });
+    for (const s of this.sides) { s.vol.flinch = false; s.vol.protect = null; s.vol.endure = false; s.vol.hitThisTurn = 0; s.vol.dmgThisTurn = 0; s.vol.lastHit = null; s.vol.moved = false; s.vol.magicCoat = false; s.vol.quick = false; s.vol.center = null; s.vol.helped = false; }
     this.entry(ev);
     // capacités imposées (préparation, Colère, Encore…)
-    for (const i of [0, 1]) { const lk = this.lockedIdx(i); if (lk != null && actions[i] && actions[i].type !== 'switch') actions[i] = { type: 'move', idx: lk }; }
+    for (const i of this.all()) { const lk = this.lockedIdx(i); if (lk != null && actions[i] && actions[i].type !== 'switch') actions[i] = { type: 'move', idx: lk, target: actions[i].target }; }
     this.actions = actions;
     // changements de Pokémon d'abord
     actions.forEach((a, i) => { if (a && a.type === 'switch') this.switchIn(i, a.idx, ev); });
     if (this.over) return ev;
-    const movers = [0, 1].filter(i => actions[i] && actions[i].type === 'move');
+    const movers = this.all().filter(i => actions[i] && actions[i].type === 'move');
     // Mitra-Poing : le lanceur se concentre en début de tour
     for (const i of movers) { const mv = this.movesOf(i)[actions[i].idx]; if (mv && mv.id === 'focus-punch') ev.push({ t: 'msg', text: `${this.name(i)} se concentre !` }); }
     const prio = i => { const a = actions[i]; const mv = a.idx >= 0 ? this.movesOf(i)[a.idx] : null; const M = mv ? MOVES[mv.id] : null; if (!M) return 0; let p = M.prio + (this.ab(i) === 'prankster' && M.cat === 'sta' ? 1 : 0) + (this.ab(i) === 'gale-wings' && M.type === 'Vol' && this.act(i).hp >= maxHp(this.act(i)) ? 1 : 0); if (this.field.terrain === 'grassy' && mv.id === 'grassy-glide' && this.grounded(i)) p++; return p; };
@@ -467,13 +493,14 @@ export class Battle {
     for (const i of movers) {
       if (this.over) break;
       if (this.act(i).hp <= 0) continue;
-      if (this.act(1 - i).hp <= 0 && !this.sides[i].vol.recharge) { const mv = this.movesOf(i)[actions[i].idx]; const MM = mv && MOVES[mv.id]; if (!MM || MM.cat !== 'sta') continue; }   // la cible est déjà K.O. : on n'attaque pas dans le vide
-      this.useMove(i, actions[i].idx, ev, i === movers[0]);
+      if (this.act(this.foe(i)).hp <= 0 && !this.sides[i].vol.recharge) { const mv = this.movesOf(i)[actions[i].idx]; const MM = mv && MOVES[mv.id]; if (!MM || MM.cat !== 'sta') continue; }   // la cible est déjà K.O. : on n'attaque pas dans le vide
+      this.useMove(i, actions[i].idx, ev, this.duo ? this.foes(i).some(k => !this.sides[k].vol.moved && this.act(k).hp > 0) : i === movers[0]);
       this.sides[i].vol.moved = true;
       this.checkFaint(ev);
     }
     if (!this.over) this.endTurn(ev);
     this.checkFaint(ev);
+    this.pending = {};
     return ev;
   }
   /** fin de tour : météo, poison, Vampigraine, pièges, compteurs… */
@@ -486,13 +513,13 @@ export class Battle {
       if (--f.wT <= 0) { ev.push({ t: 'msg', text: WEATHER_END[f.weather] }); f.weather = null; }
       else {
         ev.push({ t: 'msg', text: { sun: 'Le soleil brille.', rain: 'Il pleut.', sand: 'La tempête de sable fait rage.', hail: 'La grêle continue de tomber.', snow: 'Il neige.' }[f.weather] });
-        if (w === 'sand') for (const i of [0, 1]) if (alive(i) && !this.types(i).some(t => ['Roche', 'Sol', 'Acier'].includes(t)) && !['sand-veil', 'sand-rush', 'sand-force', 'overcoat'].includes(this.ab(i))) hurt(i, maxHp(this.act(i)) / 16, `${this.name(i)} est blessé par la tempête de sable !`);
-        if (w === 'hail') for (const i of [0, 1]) if (alive(i) && !this.types(i).includes('Glace') && !['ice-body', 'snow-cloak', 'overcoat'].includes(this.ab(i))) hurt(i, maxHp(this.act(i)) / 16, `${this.name(i)} est blessé par la grêle !`);
-        for (const i of [0, 1]) if (alive(i)) { const a = this.ab(i); if ((a === 'rain-dish' && w === 'rain') || (a === 'ice-body' && (w === 'hail' || w === 'snow'))) heal(i, maxHp(this.act(i)) / 16, `✦ ${talentName(a)} : ${this.name(i)} récupère des PV !`); if (a === 'dry-skin' && w === 'rain') heal(i, maxHp(this.act(i)) / 8, `✦ Peau Sèche : ${this.name(i)} récupère des PV !`); if ((a === 'dry-skin' || a === 'solar-power') && w === 'sun') hurt(i, maxHp(this.act(i)) / 8, `✦ ${talentName(a)} : ${this.name(i)} souffre du soleil !`); }
+        if (w === 'sand') for (const i of this.all()) if (alive(i) && !this.types(i).some(t => ['Roche', 'Sol', 'Acier'].includes(t)) && !['sand-veil', 'sand-rush', 'sand-force', 'overcoat'].includes(this.ab(i))) hurt(i, maxHp(this.act(i)) / 16, `${this.name(i)} est blessé par la tempête de sable !`);
+        if (w === 'hail') for (const i of this.all()) if (alive(i) && !this.types(i).includes('Glace') && !['ice-body', 'snow-cloak', 'overcoat'].includes(this.ab(i))) hurt(i, maxHp(this.act(i)) / 16, `${this.name(i)} est blessé par la grêle !`);
+        for (const i of this.all()) if (alive(i)) { const a = this.ab(i); if ((a === 'rain-dish' && w === 'rain') || (a === 'ice-body' && (w === 'hail' || w === 'snow'))) heal(i, maxHp(this.act(i)) / 16, `✦ ${talentName(a)} : ${this.name(i)} récupère des PV !`); if (a === 'dry-skin' && w === 'rain') heal(i, maxHp(this.act(i)) / 8, `✦ Peau Sèche : ${this.name(i)} récupère des PV !`); if ((a === 'dry-skin' || a === 'solar-power') && w === 'sun') hurt(i, maxHp(this.act(i)) / 8, `✦ ${talentName(a)} : ${this.name(i)} souffre du soleil !`); }
       }
     }
-    for (const i of [0, 1]) {
-      const s = this.sides[i], v = s.vol, m = this.act(i), o = 1 - i;
+    for (const i of this.all()) {
+      const s = this.sides[i], v = s.vol, m = this.act(i), o = this.foe(i);
       // Prescience / Carnareket
       if (s.cond.future && s.cond.future.turn <= this.turn) { const fu = s.cond.future; s.cond.future = null; if (alive(i)) { ev.push({ t: 'msg', text: `${this.name(i)} subit l'attaque ${fu.name} !` }); const d = Math.min(m.hp, fu.dmg); m.hp -= d; ev.push({ t: 'dmg', side: i, amount: d, hp: m.hp, eff: 1, text: '' }); } }
       // Vœu
@@ -540,7 +567,7 @@ export class Battle {
     }
     // protections de camp
     const SC = { reflect: 'Protection', lightScreen: 'Mur Lumière', veil: 'Voile Aurore', safeguard: 'Rune Protect', mist: 'Brume', tailwind: 'Vent Arrière' };
-    for (const i of [0, 1]) for (const k in SC) { const c = this.sides[i].cond; if (c[k] && --c[k] <= 0) { c[k] = 0; ev.push({ t: 'msg', text: `${SC[k]} ${i === 0 ? 'de ton équipe' : "de l'équipe adverse"} prend fin !` }); } }
+    for (const i of [0, 1]) for (const k in SC) { const c = this.sides[i].cond; if (c[k] && --c[k] <= 0) { c[k] = 0; ev.push({ t: 'msg', text: `${SC[k]} ${(i & 1) === 0 ? 'de ton équipe' : "de l'équipe adverse"} prend fin !` }); } }
     if (f.terrain && --f.tT <= 0) { ev.push({ t: 'msg', text: `Le ${TERRAIN_NAME[f.terrain]} disparaît.` }); f.terrain = null; }
     if (f.room && --f.room <= 0) ev.push({ t: 'msg', text: "La Distorsion prend fin : l'espace redevient normal." });
     if (f.gravity && --f.gravity <= 0) ev.push({ t: 'msg', text: 'La gravité redevient normale.' });
@@ -553,15 +580,15 @@ export class Battle {
     const s = this.sides[i]; if (idx === s.active && this.act(i).hp > 0) return; if (!s.mons[idx] || s.mons[idx].hp <= 0) return;
     const out = this.act(i), ov = s.vol;
     if (out.hp > 0) {
-      ev.push({ t: 'recall', side: i, text: i === 0 ? `${out.name}, reviens !` : `${s.name} rappelle ${out.name} !` });
+      ev.push({ t: 'recall', side: i, text: this.mine(i) ? `${out.name}, reviens !` : `${s.name} rappelle ${out.name} !` });
       if (out.ability === 'natural-cure' && out.status && out.status !== 'KO') out.status = null;
       if (out.ability === 'regenerator') out.hp = Math.min(maxHp(out), out.hp + Math.floor(maxHp(out) / 3));
     }
     // l'adversaire n'est plus piégé par ce Pokémon
-    const fv = this.sides[1 - i].vol; if (fv.trap && fv.trap.from === i) fv.trap = null; fv.trapped = false; fv.attract = false;
+    for (const k of this.foes(i)) { const fv = this.sides[k].vol; if (fv.trap && fv.trap.from === i) fv.trap = null; fv.trapped = false; fv.attract = false; }
     s.active = idx; s.vol = freshVol(); s.vol.enterTurn = this.turn + 1; s.participants.add(idx);
     if (keep) { s.vol.st = { ...ov.st }; for (const k of ['sub', 'focus', 'leech', 'curse', 'aquaRing', 'ingrain', 'perish', 'magnetRise', 'cnf', 'trapped']) if (ov[k]) s.vol[k] = ov[k]; }
-    if (!quiet) ev.push({ t: 'send', side: i, idx, text: i === 0 ? `En avant, ${this.act(i).name} !` : `${s.name} envoie ${this.act(i).name} !` });
+    if (!quiet) ev.push({ t: 'send', side: i, idx, text: this.mine(i) ? `En avant, ${this.act(i).name} !` : `${s.name} envoie ${this.act(i).name} !` });
     this.hazards(i, ev);
     this.entry(ev);
     this.itemCheck(ev);
@@ -582,14 +609,15 @@ export class Battle {
   /** remplaçant d'un Pokémon K.O. (choisi entre deux tours) */
   replace(i, idx, ev) { this.switchIn(i, idx, ev); }
   checkFaint(ev) {
-    for (const i of [0, 1]) {
+    for (const i of this.all()) {
       const m = this.act(i);
       if (m.hp <= 0 && m.status !== 'KO') {
         m.hp = 0; m.status = 'KO'; m.tox = false; ev.push({ t: 'faint', side: i, text: `${this.name(i)} est K.O. !` });
         this.sides[i].faintTurn = this.turn;
       }
     }
-    for (const i of [0, 1]) if (!this.canFight(i)) { this.over = true; this.winner = 1 - i; }
+    if (this.duo) { for (const t of [0, 1]) if (!this.teamCan(t)) { this.over = true; this.winner = 1 - t; } }
+    else for (const i of [0, 1]) if (!this.canFight(i)) { this.over = true; this.winner = 1 - i; }
   }
   /** change un niveau de statistique (avec Simple, Contraire, Corps Sain, Brume, Acharné…) */
   boost(tgt, k, c, ev, byFoe) {
@@ -697,7 +725,7 @@ export class Battle {
 
   /* ----- utilisation d'une capacité ----- */
   useMove(i, idx, ev, first) {
-    const s = this.sides[i], me = this.act(i), j = 1 - i, vol = s.vol, a = this.ab(i);
+    const s = this.sides[i], me = this.act(i), j = this.foe(i), vol = s.vol, a = this.ab(i);
     const stop = () => { vol.lock = null; vol.semi = null; vol.lastFailed = true; vol.cutter = 0; };
     // contrecoup d'Ultralaser & co.
     if (vol.recharge) { vol.recharge = null; ev.push({ t: 'msg', text: `${this.name(i)} doit se reposer !` }); vol.lastFailed = false; return; }
@@ -753,7 +781,7 @@ export class Battle {
   }
   /** effet d'une capacité ; renvoie true si elle a fonctionné */
   exec(i, M, ev, first, idx = -1, locked = false, called = false) {
-    const s = this.sides[i], me = this.act(i), j = 1 - i, foe = this.act(j), vol = s.vol, fv = this.sides[j].vol, a = this.ab(i), fa = () => this.ab(j), id = M.id;
+    const s = this.sides[i], me = this.act(i), j = this.foe(i), foe = this.act(j), vol = s.vol, fv = this.sides[j].vol, a = this.ab(i), fa = () => this.ab(j), id = M.id;
     const fail = (t) => { ev.push({ t: 'msg', text: t || 'Mais cela échoue !' }); return false; };
     // capacités qui en appellent une autre
     if (CALLERS.has(id)) {
@@ -800,6 +828,22 @@ export class Battle {
     // capacités de statut qui ne visent pas l'adversaire
     const targetsFoe = isDmg || FOE_STA.has(id) || (M.cat === 'sta' && ((M.ail && !M.self) || (M.stats && !M.self)));
     if (!targetsFoe) return this.statusMove(i, M, ev, first);
+    if (this.duo && !(isDmg && SPREAD.has(id)) && !this.forceT) { this.redirect = true; try { return this.execOn(i, M, ev, first, idx, locked, called, type); } finally { this.redirect = false; } }
+    if (this.duo && isDmg && SPREAD.has(id)) {
+      const tg = this.all().filter(k => k !== i && ((k & 1) !== (i & 1) || SPREAD_ALL.has(id)) && this.act(k).hp > 0);
+      if (!tg.length) return fail("Mais il n'y a pas de cible…");
+      let any = false; this.spreadN = tg.length;
+      try { for (const t of tg) { if (this.act(t).hp <= 0) continue; if (this.sides[t].cond.wideGuard === this.turn && (t & 1) !== (i & 1)) { ev.push({ t: 'msg', text: `Garde Large protège ${this.name(t)} !` }); continue; } this.forceT = [i, t]; if (this.execOn(i, M, ev, first, idx, locked, called, type)) any = true; } }
+      finally { this.forceT = null; this.spreadN = 1; }
+      return any;
+    }
+    return this.execOn(i, M, ev, first, idx, locked, called, type);
+  }
+  /** la suite d'une capacité qui vise un adversaire précis (this.foe(i)) */
+  execOn(i, M, ev, first, idx, locked, called, type) {
+    const s = this.sides[i], me = this.act(i), j = this.foe(i), foe = this.act(j), vol = s.vol, fv = this.sides[j].vol, a = this.ab(i), fa = () => this.ab(j), id = M.id;
+    const fail = (t) => { ev.push({ t: 'msg', text: t || 'Mais cela échoue !' }); return false; };
+    const fx = this.fixedDmg(i, j, M), pow = this.power(i, j, M), isDmg = fx !== undefined || (M.cat !== 'sta' && (pow > 0 || pow === null));
     if (foe.hp <= 0 && !SELF_KO.has(id)) return fail("Mais il n'y a pas de cible…");
     // Abri & co.
     if (fv.protect && !BREAK_PROTECT.has(id) && !(fv.protect === 'quick' && (M.prio || 0) <= 0)) {
@@ -856,7 +900,7 @@ export class Battle {
   crash(i, ev) { const me = this.act(i); if (this.ab(i) === 'magic-guard') return; const d = Math.max(1, Math.floor(maxHp(me) / 2)); me.hp = Math.max(0, me.hp - d); ev.push({ t: 'dmg', side: i, amount: d, hp: me.hp, text: `${this.name(i)} s'écrase au sol !` }); }
   /** partie « dégâts » d'une attaque */
   attack(i, M, ev, first, type, pow, fx, idx, locked) {
-    const s = this.sides[i], me = this.act(i), j = 1 - i, foe = this.act(j), vol = s.vol, fv = this.sides[j].vol, a = this.ab(i), fa = () => this.ab(j), id = M.id;
+    const s = this.sides[i], me = this.act(i), j = this.foe(i), foe = this.act(j), vol = s.vol, fv = this.sides[j].vol, a = this.ab(i), fa = () => this.ab(j), id = M.id;
     const eff = this.eff(i, j, type);
     if (eff === 0) { ev.push({ t: 'msg', text: `Ça n'affecte pas ${this.name(j)}…` }); if (CRASH.has(id)) this.crash(i, ev); vol.lock = null; if (['explosion', 'self-destruct', 'misty-explosion'].includes(id)) me.hp = 0; return false; }
     if (M.ohko) {
@@ -926,8 +970,8 @@ export class Battle {
     if (id === 'smelling-salts' && foe.status === 'PAR' && foe.hp > 0 && !subHit) { foe.status = null; ev.push({ t: 'status', side: j, status: null, text: `${this.name(j)} n'est plus paralysé !` }); }
     if (id === 'spit-up') { for (const k of ['def', 'spd']) vol.st[k] = Math.max(-6, vol.st[k] - (vol.stock || 0)); vol.stock = 0; }
     if (id === 'echoed-voice') this.echo = { turn: this.turn, n: this.echo && this.echo.turn === this.turn - 1 ? Math.min(4, this.echo.n + 1) : 1 };
-    if (M.flinch && first && foe.hp > 0 && !sheer && !dust && !subHit && fa() !== 'inner-focus' && this.rand() * 100 < M.flinch * serene) fv.flinch = true;
-    if (a === 'stench' && first && foe.hp > 0 && !M.flinch && !subHit && this.rand() < 0.1) fv.flinch = true;
+    if (M.flinch && first && !fv.moved && foe.hp > 0 && !sheer && !dust && !subHit && fa() !== 'inner-focus' && this.rand() * 100 < M.flinch * serene) fv.flinch = true;
+    if (a === 'stench' && first && !fv.moved && foe.hp > 0 && !M.flinch && !subHit && this.rand() < 0.1) fv.flinch = true;
     // effets après les dégâts
     if (total && foe.hp > 0 && !subHit) {
       const f = fa();
@@ -983,7 +1027,7 @@ export class Battle {
   }
   /** effets « après coup » pour le lanceur : Demi-Tour, Draco-Queue… */
   afterHitSelf(i, M, ev) {
-    const id = M.id, j = 1 - i;
+    const id = M.id, j = this.foe(i);
     if (FORCE_OUT.has(id) && this.act(j).hp > 0) this.forceOut(i, j, ev);
     if (PIVOT.has(id) && this.act(i).hp > 0) this.pivot(i, ev, id === 'baton-pass');
   }
@@ -1007,7 +1051,7 @@ export class Battle {
   canAttract(i, j) { const a = this.act(i), b = this.act(j); return a.gender && b.gender && a.gender !== 'N' && b.gender !== 'N' && a.gender !== b.gender && this.ab(i) !== 'oblivious'; }
   /** capacités de statut qui visent l'adversaire */
   foeStatus(i, M, ev) {
-    const s = this.sides[i], me = this.act(i), j = 1 - i, foe = this.act(j), vol = s.vol, fv = this.sides[j].vol, id = M.id, fs = this.sides[j];
+    const s = this.sides[i], me = this.act(i), j = this.foe(i), foe = this.act(j), vol = s.vol, fv = this.sides[j].vol, id = M.id, fs = this.sides[j];
     const fail = (t) => { ev.push({ t: 'msg', text: t || 'Mais cela échoue !' }); return false; };
     if (fv.sub > 0 && !SUB_OK.has(id) && !SOUND.test(id) && this.ab(i) !== 'infiltrator') return fail();
     const blocked = () => fs.cond.safeguard && !['yawn'].includes(id);
@@ -1063,16 +1107,17 @@ export class Battle {
     if (id === 'parting-shot' || PIVOT.has(id)) this.afterHitSelf(i, M, ev);
     return did;
   }
-  uproar() { return [0, 1].some(i => { const l = this.sides[i].vol.lock; return l && l.kind === 'uproar'; }); }
+  uproar() { return this.all().some(i => { const l = this.sides[i].vol.lock; return l && l.kind === 'uproar'; }); }
   /** capacités de statut sur soi-même ou sur le terrain */
   statusMove(i, M, ev, first) {
-    const s = this.sides[i], me = this.act(i), j = 1 - i, vol = s.vol, id = M.id, c = s.cond, oc = this.sides[j].cond, f = this.field, mh = maxHp(me);
+    const s = this.sides[i], me = this.act(i), j = this.foe(i), vol = s.vol, id = M.id, c = s.cond, oc = this.sides[j].cond, f = this.field, mh = maxHp(me);
     const fail = (t) => { ev.push({ t: 'msg', text: t || 'Mais cela échoue !' }); return false; };
     const heal = (amt, text) => { if (me.hp >= mh) return fail(`Les PV de ${this.name(i)} sont au max !`); me.hp = Math.min(mh, me.hp + Math.max(1, Math.floor(amt))); ev.push({ t: 'heal', side: i, hp: me.hp, text: text || `${this.name(i)} récupère des PV !` }); return true; };
     // protections (chances divisées par 3 à chaque utilisation d'affilée)
     if (PROTECTS[id] || id === 'endure' || id === 'quick-guard') {
       const chain = vol.protN || 0;
-      if (!first && id !== 'quick-guard') { vol.protN = 0; return fail(); }
+      const later = this.duo ? this.all().some(k => k !== i && !this.sides[k].vol.moved && this.act(k).hp > 0 && this.actions && this.actions[k] && this.actions[k].type === 'move') : first;
+      if (!later && id !== 'quick-guard') { vol.protN = 0; return fail(); }
       if (chain && this.rand() >= 1 / 3 ** chain) { vol.protN = 0; return fail(); }
       vol.protN = chain + 1;
       if (id === 'endure') { vol.endure = true; ev.push({ t: 'msg', text: `${this.name(i)} se prépare à encaisser !` }); }
@@ -1088,12 +1133,12 @@ export class Battle {
       case 'aurora-veil': if (c.veil || !['hail', 'snow'].includes(this.weather())) return fail(); c.veil = this.item(i) === 'lumargile' ? (this.reveal(i, ev, true), 8) : 5; ev.push({ t: 'msg', text: 'Voile Aurore protège l’équipe !' }); return true;
       case 'safeguard': if (c.safeguard) return fail(); c.safeguard = 5; ev.push({ t: 'msg', text: "Rune Protect protège l'équipe des altérations d'état !" }); return true;
       case 'mist': if (c.mist) return fail(); c.mist = 5; ev.push({ t: 'msg', text: "La Brume protège l'équipe des baisses de stats !" }); return true;
-      case 'tailwind': if (c.tailwind) return fail(); c.tailwind = 4; ev.push({ t: 'msg', text: 'Un Vent Arrière souffle derrière ton équipe !'.replace('ton équipe', i === 0 ? 'ton équipe' : "l'équipe adverse") }); return true;
+      case 'tailwind': if (c.tailwind) return fail(); c.tailwind = 4; ev.push({ t: 'msg', text: 'Un Vent Arrière souffle derrière ton équipe !'.replace('ton équipe', (i & 1) === 0 ? 'ton équipe' : "l'équipe adverse") }); return true;
       case 'spikes': if ((oc.spikes || 0) >= 3) return fail(); oc.spikes = (oc.spikes || 0) + 1; ev.push({ t: 'msg', text: 'Des Picots sont éparpillés autour de l’adversaire !' }); return true;
       case 'toxic-spikes': if ((oc.tspikes || 0) >= 2) return fail(); oc.tspikes = (oc.tspikes || 0) + 1; ev.push({ t: 'msg', text: 'Des Pics Toxik sont éparpillés autour de l’adversaire !' }); return true;
       case 'stealth-rock': if (oc.rocks) return fail(); oc.rocks = true; ev.push({ t: 'msg', text: 'Des pierres pointues flottent autour de l’adversaire !' }); return true;
       case 'sticky-web': if (oc.web) return fail(); oc.web = true; ev.push({ t: 'msg', text: 'Une Toile Gluante s’étend sous l’adversaire !' }); return true;
-      case 'haze': for (const x of [0, 1]) for (const k in this.sides[x].vol.st) this.sides[x].vol.st[k] = 0; ev.push({ t: 'msg', text: 'Les changements de stats sont annulés !' }); return true;
+      case 'haze': for (const x of this.all()) for (const k in this.sides[x].vol.st) this.sides[x].vol.st[k] = 0; ev.push({ t: 'msg', text: 'Les changements de stats sont annulés !' }); return true;
       case 'focus-energy': if (vol.focus) return fail(); vol.focus = true; ev.push({ t: 'msg', text: `${this.name(i)} se concentre à fond !` }); return true;
       case 'rest': if (me.status === 'SLP' || me.hp >= mh || this.ab(i) === 'insomnia' || this.ab(i) === 'vital-spirit' || this.uproar()) return fail(); me.hp = mh; me.status = 'SLP'; me.tox = false; vol.sleep = 3; ev.push({ t: 'heal', side: i, hp: me.hp, text: `${this.name(i)} s'endort et récupère des PV !` }); ev.push({ t: 'status', side: i, status: 'SLP', text: '' }); return true;
       case 'substitute': { const cost = Math.floor(mh / 4); if (vol.sub || me.hp <= cost) return fail(vol.sub ? `${this.name(i)} a déjà un clone !` : "Trop faible pour créer un clone !"); me.hp -= cost; vol.sub = cost; ev.push({ t: 'dmg', side: i, amount: cost, hp: me.hp, text: `${this.name(i)} crée un clone !` }); return true; }
@@ -1107,13 +1152,16 @@ export class Battle {
       case 'magnet-rise': if (vol.magnetRise || vol.ingrain) return fail(); vol.magnetRise = 5; ev.push({ t: 'msg', text: `${this.name(i)} lévite grâce à l'électromagnétisme !` }); return true;
       case 'wish': if (c.wish) return fail(); c.wish = { turn: this.turn + 1, hp: mh / 2, from: me.name }; ev.push({ t: 'msg', text: `${this.name(i)} fait un vœu !` }); return true;
       case 'destiny-bond': vol.destiny = true; ev.push({ t: 'msg', text: `${this.name(i)} veut entraîner l'adversaire avec lui !` }); return true;
-      case 'perish-song': { let any = false; for (const x of [0, 1]) if (!this.sides[x].vol.perish && this.ab(x) !== 'soundproof') { this.sides[x].vol.perish = 4; any = true; } if (!any) return fail(); ev.push({ t: 'msg', text: 'Les Pokémon qui entendent le Requiem seront K.O. dans trois tours !' }); return true; }
+      case 'perish-song': { let any = false; for (const x of this.all()) if (!this.sides[x].vol.perish && this.ab(x) !== 'soundproof') { this.sides[x].vol.perish = 4; any = true; } if (!any) return fail(); ev.push({ t: 'msg', text: 'Les Pokémon qui entendent le Requiem seront K.O. dans trois tours !' }); return true; }
       case 'baton-pass': if (!this.pivot(i, ev, true)) return fail(); return true;
       case 'teleport': {
         if (s.wild || this.sides[j].wild) { ev.push({ t: 'end', side: i, text: i === 1 ? `${this.name(i)} se téléporte et s'enfuit !` : `${this.name(i)} se téléporte : vous quittez le combat !` }); this.over = true; this.escaped = true; this.endSide = i; this.winner = null; return true; }
         if (!this.pivot(i, ev)) return fail(); return true;
       }
-      case 'recycle': case 'helping-hand': case 'follow-me': case 'rage-powder': case 'after-you': case 'ally-switch': case 'quash': case 'wide-guard': case 'imprison': case 'magic-room': case 'grudge': case 'spotlight': case 'crafty-shield': return fail();
+      case 'helping-hand': { const al = i ^ 2; if (!this.duo || !this.sides[al] || this.act(al).hp <= 0 || this.sides[al].vol.moved) return fail(); this.sides[al].vol.helped = true; ev.push({ t: 'msg', text: `${this.name(i)} est prêt à aider ${this.name(al)} !` }); return true; }
+      case 'follow-me': case 'rage-powder': if (!this.duo) return fail(); vol.center = id; ev.push({ t: 'msg', text: `${this.name(i)} devient le centre de l'attention !` }); return true;
+      case 'wide-guard': if (!this.duo) return fail(); c.wideGuard = this.turn; ev.push({ t: 'msg', text: `Garde Large protège ${(i & 1) === 0 ? 'ton équipe' : "l'équipe adverse"} !` }); return true;
+      case 'recycle': case 'after-you': case 'ally-switch': case 'quash': case 'imprison': case 'magic-room': case 'grudge': case 'spotlight': case 'crafty-shield': return fail();
       case 'splash': ev.push({ t: 'msg', text: 'Mais rien ne se passe !' }); return true;
       case 'trick-room': f.room = f.room ? 0 : 5; ev.push({ t: 'msg', text: f.room ? `${this.name(i)} tord les dimensions ! Les plus lents attaquent en premier !` : "L'espace redevient normal." }); return true;
       case 'gravity': if (f.gravity) return fail(); f.gravity = 5; vol.magnetRise = 0; this.sides[j].vol.magnetRise = 0; ev.push({ t: 'msg', text: 'La gravité s’intensifie !' }); return true;
@@ -1224,7 +1272,7 @@ export class Battle {
     if (w === 'sun') { if (type === 'Feu') mod *= 1.5; else if (type === 'Eau') mod *= 0.5; }
     // protections (ignorées par les coups critiques)
     const oc = this.sides[j].cond;
-    if (!crit && i !== j && a !== 'infiltrator' && (oc.veil || (phys && oc.reflect) || (!phys && oc.lightScreen))) mod *= 0.5;
+    if (!crit && i !== j && a !== 'infiltrator' && (oc.veil || (phys && oc.reflect) || (!phys && oc.lightScreen))) mod *= this.duo ? 2732 / 4096 : 0.5;
     if ((fa === 'thick-fat' && (type === 'Feu' || type === 'Glace')) || (fa === 'heatproof' && type === 'Feu')) mod *= 0.5;
     if (fa === 'dry-skin' && type === 'Feu') mod *= 1.25;
     if (fa === 'fluffy') mod *= isContact(M) ? 0.5 : type === 'Feu' ? 2 : 1;
@@ -1236,6 +1284,8 @@ export class Battle {
     if (i !== j) { const hi = this.item(i); if (hi === 'ceinture_pro' && eff > 1) mod *= 1.2; else if (hi === 'bandeau_muscle' && phys) mod *= 1.1; else if (hi === 'lunettes_sages' && !phys) mod *= 1.1; }
     if (id === 'knock-off' && i !== j && this.item(j)) mod *= 1.5;
     d *= stab * eff * (crit ? (a === 'sniper' ? 2.25 : 1.5) : 1) * (0.85 + this.rand() * 0.15) * burn * mod;
+    if (this.spreadN > 1) d *= 0.75;   // attaque de zone en Duo
+    if (v.helped && i !== j) d *= 1.5;   // Coup d'Main
     return { dmg: Math.max(1, Math.floor(d)), eff, crit };
   }
 }

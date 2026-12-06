@@ -8,7 +8,7 @@
       du dresseur, objet tenu, et un set de 4 capacités réfléchi.
    Ce module complète la classe Battle (combat.js) sans la modifier.
    ===================================================================== */
-import { Battle, MOVES, HELD, species, typeEff, maxHp, calcStats, ensureBattleData } from './combat.js';
+import { Battle, MOVES, HELD, species, typeEff, maxHp, calcStats, ensureBattleData, SPREAD, SPREAD_ALL } from './combat.js';
 
 /* ---------- outils ---------- */
 const STATS = ['pv', 'atk', 'def', 'spa', 'spd', 'spe'];
@@ -71,7 +71,7 @@ const faster = (B, i, j) => (B.field.room ? -1 : 1) * (B.stat(i, 'spe') - B.stat
 
 /** évalue un Pokémon de réserve (idx) du camp i face à l'adversaire actuel : plus c'est haut, mieux c'est */
 function matchup(B, i, idx) {
-  const s = B.sides[i], j = 1 - i, keepA = s.active, keepV = s.vol;
+  const s = B.sides[i], j = B.foe(i), keepA = s.active, keepV = s.vol;
   const m = s.mons[idx]; if (!m || m.hp <= 0) return -9;
   s.active = idx; s.vol = { st: { atk: 0, def: 0, spa: 0, spd: 0, spe: 0, acc: 0, eva: 0 }, cnf: 0, flinch: false, sleep: 0 };
   try {
@@ -102,7 +102,7 @@ Battle.prototype.aiChoice = function (i) {
 };
 
 function smartChoice(B, i) {
-  const s = B.sides[i], j = 1 - i, me = B.act(i), foe = B.act(j), v = s.vol, tier = s.tier;
+  const s = B.sides[i], j = B.foe(i), me = B.act(i), foe = B.act(j), v = s.vol, tier = s.tier;
   const lk = B.lockedIdx(i); if (lk != null) return { type: 'move', idx: lk };
   const myHp = me.hp / maxHp(me), foeLeft = B.sides[j].mons.filter(m => m.hp > 0).length;
   const iFirst = faster(B, i, j);
@@ -162,7 +162,7 @@ function smartChoice(B, i) {
 }
 
 function switchPlan(B, i, mine, theirs, threat, willDie, opts) {
-  const s = B.sides[i], j = 1 - i, tier = s.tier, me = B.act(i);
+  const s = B.sides[i], j = B.foe(i), tier = s.tier, me = B.act(i);
   if (tier < 1 || B.trapped(i)) return null;
   const maxSw = tier >= 2 ? 4 : 2;
   if ((s.switches || 0) >= maxSw || s.lastSwitch === B.turn) return null;   // pas de va-et-vient
@@ -190,7 +190,7 @@ function switchPlan(B, i, mine, theirs, threat, willDie, opts) {
 /* ---------- 2. remplaçant après un K.O. / Demi-Tour ---------- */
 Battle.prototype.aiReplace = function (i, opts) {
   const s = this.sides[i];
-  opts = opts || s.mons.map((m, k) => k).filter(k => k !== s.active && s.mons[k].hp > 0);
+  opts = opts || (this.duo ? benchOf(this, i) : s.mons.map((m, k) => k).filter(k => k !== s.active && s.mons[k].hp > 0));
   if (!opts.length) return -1;
   if (s.tier == null || s.wild) return opts[0];
   const pool = opts.filter(k => !s.mons[k].ace); const list = pool.length ? pool : opts;   // l'as passe en dernier
@@ -275,6 +275,7 @@ function pickItem(m, role, tier, moves, used) {
 export function buildTrainerMon(t, tr, idx, rand = Math.random) {
   const tier = trainerTier(tr), role = roleOf(t.dex);
   const m = { dex: t.dex, level: t.level, rarity: 'c', ace: !!t.ace, nick: t.nick }; if (t.ability) m.ability = t.ability;
+  if (t.form) { m.form = t.form; m.baseOv = { ...t.form.stats }; m.typesOv = t.form.types.slice(); if (t.form.ability) m.abilityOv = t.form.ability; if (t.form.name) m.nick = t.form.name; }   // Primo-Groudon, Méga-Rayquaza…
   // capacités : celles imposées par le scénario sont respectées
   if (t.moves) m.moves = t.moves.map(id => ({ id, pp: (MOVES[id] || { pp: 10 }).pp }));
   else if (tier >= 1 || t.ace) m.moves = pickMoves(t.dex, t.level, role, tier, rand) || undefined;
@@ -295,3 +296,88 @@ export function buildTrainerMon(t, tr, idx, rand = Math.random) {
   else if (tier >= 2 || (tier === 1 && (t.ace || rand() < 0.5)) || (t.ace && t.level >= 20)) { tr._items = tr._items || new Set(); m.item = pickItem(m, role, tier, m.moves, tr._items); tr._items.add(m.item); }
   return m;
 }
+
+/* ---------- 4. Duo façon VGC : chaque emplacement note toutes ses options (capacité × cible),
+   en tenant compte de ce que son partenaire a déjà décidé ce tour-ci (focus, Coup d'Main, Abri…) ---------- */
+const SPEED_CTRL = new Set(['tailwind', 'trick-room', 'icy-wind', 'electroweb']);
+const REDIRECT = new Set(['follow-me', 'rage-powder']);
+/** les Pokémon sur le banc (sans compter celui que le partenaire a déjà au combat quand l'équipe est partagée) */
+export function benchOf(B, i) {
+  const s = B.sides[i], al = B.duo ? B.sides[i ^ 2] : null;
+  return s.mons.map((m, k) => k).filter(k => k !== s.active && s.mons[k].hp > 0 && !(al && al.mons === s.mons && al.active === k) && !(B.pending && B.pending[i ^ 2] === k && al && al.mons === s.mons));
+}
+/** à quel point les adversaires menacent l'emplacement i (fraction de ses PV, le pire des deux + la somme) */
+function threatOn(B, i) {
+  const hp = Math.max(1, B.act(i).hp); let worst = 0, sum = 0, outsped = 0;
+  for (const k of B.foes(i)) { if (B.act(k).hp <= 0) continue; const h = bestHit(B, k, i); const r = h.dmg / hp; worst = Math.max(worst, r); sum += r; if (h.prio > 0 || faster(B, k, i)) outsped = Math.max(outsped, r); }
+  return { worst, sum, outsped };
+}
+/** ce que le Pokémon t pourrait infliger à notre camp (le pire, en fraction de PV) */
+function dangerOf(B, t) { let w = 0; for (const k of B.foes(t)) if (B.act(k).hp > 0) w = Math.max(w, bestHit(B, t, k).dmg / Math.max(1, B.act(k).hp)); return w; }
+Battle.prototype.duoChoice = function (i) {
+  const B = this, me = B.act(i), al = i ^ 2, allyUp = B.sides[al] && B.act(al).hp > 0;
+  const foes = B.foes(i).filter(k => B.act(k).hp > 0);
+  if (!foes.length || me.hp <= 0) return { type: 'pass' };
+  B.plan = B.plan || {};
+  const mine = B.plan[al] && B.plan[al].turn === B.turn ? B.plan[al] : null;   // la décision du partenaire, s'il a déjà choisi
+  const lk = B.lockedIdx(i);
+  if (lk != null) { const t = foes[0]; B.plan[i] = { turn: B.turn, t, dmg: 0 }; return { type: 'move', idx: lk, target: t }; }
+  const th = threatOn(B, i), mh = maxHp(me), tier = B.sides[i].tier ?? 1, v = B.sides[i].vol, newIn = v.enterTurn === B.turn + 1;
+  const ourSpe = [i, al].filter(k => B.sides[k] && B.act(k).hp > 0).map(k => calcStats(B.act(k)).spe), theirSpe = foes.map(k => calcStats(B.act(k)).spe);
+  const slowerTeam = ourSpe.length && theirSpe.length && Math.max(...ourSpe) < Math.min(...theirSpe);
+  const opts = [];
+  B.movesOf(i).forEach((mv, idx) => {
+    if (mv.pp <= 0 || B.cantUse(i, idx)) return; const M = MOVES[mv.id]; if (!M) return; const id = mv.id;
+    if (M.cat !== 'sta') {
+      if (SPREAD.has(id)) {
+        let sc = 0;
+        for (const t of foes) { const r = Math.min(1.2, 0.75 * estDmg(B, i, t, mv) / Math.max(1, B.act(t).hp)); sc += r + (r >= 1 ? 0.4 : 0); }
+        if (SPREAD_ALL.has(id) && allyUp) { const r = 0.75 * estDmg(B, i, al, mv) / Math.max(1, B.act(al).hp); sc -= 1.5 * Math.min(1, r) + (r >= 1 ? 1 : 0); }
+        if (id === 'icy-wind' || id === 'electroweb') sc += slowerTeam ? 0.35 : 0.1;
+        opts.push({ idx, t: foes[0], sc, dmg: 0 });
+      } else {
+        for (const t of foes) {
+          const d = estDmg(B, i, t, mv), hp = Math.max(1, B.act(t).hp); let r = d / hp;
+          if (id === 'fake-out') { if (!newIn || B.types(t).includes('Spectre') || ['inner-focus', 'shield-dust'].includes(B.ab(t))) continue; r += 0.55 + 0.4 * threatOn(B, t).worst / 2; }
+          const allyD = mine && mine.t === t ? mine.dmg : 0;
+          let sc = Math.min(1, r) + (r >= 1 ? 0.5 : 0);
+          if (allyD) { if (allyD >= hp) sc *= 0.25; else if (allyD + d >= hp) sc += 0.55; }   // pas de K.O. inutile ; focus quand on finit à deux
+          if (r >= 1) sc += 0.3 * Math.min(1.5, dangerOf(B, t));   // abattre d'abord le plus dangereux
+          if (M.prio > 0 && r >= 1 && !faster(B, i, t)) sc += 0.3;   // Vitesse Extrême pour finir
+          opts.push({ idx, t, sc, dmg: d });
+        }
+      }
+      return;
+    }
+    // capacités de statut
+    let sc = 0;
+    if (PROTECT.has(id)) sc = v.protN ? 0.02 : (th.outsped >= 0.85 ? 0.85 : th.worst >= 0.6 ? 0.55 : 0.12) + (B.field.room && B.field.room <= 1 ? 0.2 : 0) + (B.sides[i].cond.tailwind === 1 ? 0.1 : 0) - (newIn ? 0.25 : 0);
+    else if (id === 'tailwind') sc = B.sides[i].cond.tailwind ? 0 : slowerTeam || theirSpe.some(x => ourSpe.some(y => x > y)) ? 0.95 : 0.3;
+    else if (id === 'trick-room') sc = B.field.room ? (slowerTeam ? 0 : 0.5) : slowerTeam ? 1.1 : 0.15;
+    else if (id === 'helping-hand') sc = allyUp && (!mine || mine.dmg > 0) ? 0.25 + (mine ? 0.5 * Math.min(1, mine.dmg / Math.max(1, B.act(mine.t).hp)) : 0.3) : 0;
+    else if (REDIRECT.has(id)) sc = allyUp && th.worst < 0.7 && threatOn(B, al).worst >= 0.6 ? 0.9 : 0.15;
+    else if (id === 'wide-guard') sc = foes.some(k => B.movesOf(k).some(m2 => SPREAD.has(m2.id))) ? 0.45 : 0;
+    else if (SETUP_OK.has(id)) sc = th.worst < 0.45 && (v.st.atk + v.st.spa) < 3 ? 0.7 : th.worst < 0.7 ? 0.25 : 0.03;
+    else if (B.useless(i, id)) sc = 0;
+    else if (M.heal) sc = me.hp < mh * 0.5 ? 0.65 : 0.05;
+    else if (M.ail) { const t = foes.find(k => !statusImmune(B, k, M.ail, id)); if (t == null) return; opts.push({ idx, t, sc: 0.35 + (M.ail === 'SLP' ? 0.3 : 0), dmg: 0 }); return; }
+    else sc = 0.2;
+    if (sc > 0) opts.push({ idx, t: foes[0], sc, dmg: 0 });
+  });
+  // changement : très menacé, inutile ici, et un remplaçant qui encaisse mieux
+  if (tier >= 1) {
+    const best = opts.reduce((x, o) => Math.max(x, o.sc), 0), bench = benchOf(B, i);
+    if (bench.length && th.outsped >= 1 && best < 0.45 && !B.trapped(i) && B.rand() < 0.6) {
+      let bk = -1, bs = -9; for (const k of bench) { const sc = matchup(B, i, k); if (sc > bs) { bs = sc; bk = k; } }
+      if (bk >= 0 && bs > 0) { B.plan[i] = { turn: B.turn, t: foes[0], dmg: 0 }; B.pending = B.pending || {}; B.pending[i] = bk; return { type: 'switch', idx: bk }; }
+    }
+  }
+  if (!opts.length) { B.plan[i] = { turn: B.turn, t: foes[0], dmg: 0 }; return { type: 'move', idx: -1, target: foes[0] }; }
+  // un peu d'imprévu (moins chez les dresseurs forts)
+  const noise = tier >= 2 ? 0.08 : tier === 1 ? 0.18 : 0.35;
+  for (const o of opts) o.sc *= 1 - noise / 2 + B.rand() * noise;
+  opts.sort((x, y) => y.sc - x.sc);
+  const o = opts[0];
+  B.plan[i] = { turn: B.turn, t: o.t, dmg: o.dmg };
+  return { type: 'move', idx: o.idx, target: o.t };
+};

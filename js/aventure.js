@@ -34,6 +34,7 @@ import { badgeAward } from './badges.js';
 import { initGare, gareWD, garePlateau, gareDip, gareBlocked, gareTint, gareClear, fenceSkip, gareZone, garePatches, buildGare, gareSync, gareUpdate, gareNpcs, gareWalkers, gareObjective } from './gare.js';
 import { NORD_Z, initNeige, neigeWD, neigeH, aeroFlat, neigeBlocked, neigeSurface, neigeGround, neigeZone, neigeFenceSkip, neigePatches, buildNeige, neigeSync, neigeUpdate, neigeNpcs, neigeWalkers, neigeObjective } from './neige.js';
 import { initSable, sablePatches, buildSable, sableSync, sableUpdate, sableNpcs, sableWalkers, sableObjective } from './sable.js';
+import { initQG, buildQG, qgSync, qgUpdate, qgNpcs, qgWalkers, qgObjective, qgSceneChars } from './qg.js';
 import { initFossiles, fossileNpcs, buildFossiles, fossilesUpdate } from './fossiles.js';
 import { wiwidexLines, checkWiwidex } from './wiwidex.js';
 
@@ -1976,6 +1977,8 @@ NPC_DEFS.push(...neigeNpcs(C)); WALKERS.push(...neigeWalkers());
 /* les Sables d'Or (sable.js) : Route 7, Sables-d'Or et l'Arène de Mcrk9 */
 initSable({ RX, RZ, REGION, ADV, L, heightLocal, addFloor, solid, addDoor, pokeCenter, shop, kprop, signpost, mon, talk, chat, say, ask, closeDialog, fade, setRoom, P, F, face, walkW, talkJoelle, talkCapa, talkRevendeur, X: () => X, C });
 NPC_DEFS.push(...sableNpcs(C)); WALKERS.push(...sableWalkers());
+initQG({ RX, RZ, REGION, ADV, L, heightLocal, addFloor, solid, addDoor, mon, talk, chat, say, ask, closeDialog, fade, setRoom, P, F, face, walkW, X: () => X, C });   // après le 7e badge : la foreuse, le QG Flichte, les combats Duo
+NPC_DEFS.push(...qgNpcs(C)); WALKERS.push(...qgWalkers());
 initFossiles({ RX, RZ, REGION, ADV, heightLocal, talk, say, ask, closeDialog, P, F, X: () => X });
 NPC_DEFS.push(...fossileNpcs());   // le Maître des fossiles, dans chaque ville
 const healOf = () => HEALS[P().adv.heal] || HEALS.maison;
@@ -2161,7 +2164,7 @@ function syncWorld() {
   const f = F() || {};
   if (!f.pflichtA && P() && P().adv && P().adv.defeated.includes('bodo')) f.pflichtA = true;
   syncPuzzles(f);
-  gareSync(f); neigeSync(f); sableSync(f);
+  gareSync(f); neigeSync(f); sableSync(f); qgSync(f);
   if (ADV.barrier) ADV.barrier.visible = !f.pflichtA;
   if (ADV.machine) { ADV.machine.visible = !f.pflichtC; const i = REGION.colliders.indexOf(ADV.machineCol); if (f.pflichtC && i >= 0) REGION.colliders.splice(i, 1); }
   for (const [id, flag] of [['helga', 'helgaPartie'], ['klaus', 'klausParti'], ['dieter', 'klausParti']]) if (ADV.byId && ADV.byId[id] && f[flag]) ADV.byId[id].char.group.visible = false;
@@ -2279,7 +2282,8 @@ export async function buildRegion(ctx) {
   buildMijot(group);
   buildGare(group);   // gare de Castelmijot, Friche de Rouillac, Lacsérène et la 5e Arène
   buildNeige(group);
-  buildSable(group);   // la Route 7, les Sables d'Or, la base spatiale et le Temple des Mirages
+  buildSable(group);
+  buildQG(group);   // le pas de tir animé, le QG souterrain de la Team Flichte et le puits de la foreuse   // la Route 7, les Sables d'Or, la base spatiale et le Temple des Mirages
   buildFossiles(group);   // les stands du Maître des fossiles   // l'aérodrome, le Grand Nord, la Route 6, Cimegivre et l'Arène de Drake
   caveMouth(group, -192, -638, Math.PI / 2, 'grotte1'); caveMouth(group, -232, -395, -Math.PI / 2, 'grotte2');
   await T('batiments', 'Les maisons et la rivière…');
@@ -2391,6 +2395,7 @@ export async function spawnNPCs() {
     const npc = { ...w, char, ry: 0, wander: 1, pause: Math.random() * 2, talk: n => talk(n, n.lines) };
     ADV.npcs.push(npc); ADV.byId[w.id] = npc;
   }
+  await qgSceneChars(makeChar, C);   // Toji pour les scènes de la foreuse
   // public des Arènes, sur les gradins
   const R = rnd(5);
   for (const ar of [ROOMS.arene, ROOMS.arene2, ROOMS.arene5]) if (ar && ar.stands) for (const [sx, h] of ar.stands) for (let i = 0; i < (ar.crowdN || 4); i++) {
@@ -2428,7 +2433,7 @@ export function updateAdventure(dt, p) {
   if (!ADV.active || !p) return;
   for (const s of ADV.spin || []) s.rotation.y += dt * 0.8;
   for (const f of ADV.flames) f.scale.set(1 + Math.sin(G.time * 9 + f.position.z) * 0.12, 1 + Math.sin(G.time * 13 + f.position.x) * 0.18, 1);
-  animateRooms(G.time); updateLife(dt, p); updateObjective(dt, p); updatePuzzles(dt, p); updateChampions(dt, p); updateMint(dt, p); updateIntroStage(dt); updateMons(dt, camera.position, p.island === REGION); gareUpdate(dt, p); neigeUpdate(dt, p); sableUpdate(dt, p); fossilesUpdate(dt, p);
+  animateRooms(G.time); updateLife(dt, p); updateObjective(dt, p); updatePuzzles(dt, p); updateChampions(dt, p); updateMint(dt, p); updateIntroStage(dt); updateMons(dt, camera.position, p.island === REGION); gareUpdate(dt, p); neigeUpdate(dt, p); sableUpdate(dt, p); fossilesUpdate(dt, p); qgUpdate(dt, p);
   for (const r of ADV.rotors || []) r.rotation.z += dt * 1.3;
   for (const o of ADV.portals || []) { if (o.top) { o.top.rotation.y += dt * 1.2; o.top.position.y = 17.6 + Math.sin(G.time * 1.6 + o.k) * 0.4; o.halo.position.y = o.top.position.y; o.halo.material.opacity = 0.7 + Math.sin(G.time * 3 + o.k) * 0.2; continue; } o.rune.rotation.y += dt * 0.6; o.col.material.opacity = 0.1 + Math.sin(G.time * 2 + o.ph) * 0.05; o.crystals.forEach((c, i) => { const a = G.time * 0.9 + i * TAU / 3; c.position.set(Math.cos(a) * 2.2, 1.6 + Math.sin(G.time * 2 + i) * 0.35, Math.sin(a) * 2.2); c.rotation.y += dt * 2; }); }
   if (ADV.teleOrb) ADV.teleOrb.scale.setScalar(1 + Math.sin(G.time * 4) * 0.15);
@@ -2798,7 +2803,7 @@ function objectiveNow(p) {
     if (lz < -40) return { t: 'Route 4 : rejoins Castelmijot', s: 'Gare aux très gros Pokémon dans les hautes herbes !', at: L(-356, -40) };
     return { t: 'Bats Merguez, Champion de Castelmijot', s: 'Son Arène-boucherie est au milieu du village', at: inRoom('arene4', 'merguez'), room: 'arene4', badge: true };
   }
-  { const go = gareObjective(p, f, room, { npc, door, inRoom }) || neigeObjective(p, f, room, { npc, door, inRoom }) || sableObjective(p, f, room, { npc, door, inRoom }); if (go) return go; }
+  { const go = gareObjective(p, f, room, { npc, door, inRoom }) || neigeObjective(p, f, room, { npc, door, inRoom }) || sableObjective(p, f, room, { npc, door, inRoom }) || qgObjective(p, f, room, { npc, door, inRoom }); if (go) return go; }
   if (!f.bateau) return { t: 'Trouve un bateau pour prendre la mer', s: 'Yves, le vieux loup de mer, est au bout du ponton de Port-Brume', at: npc('loup') };
   const n = X.archi ? X.archi() : null;
   if (n && n.next) return { t: `Explore l'archipel : ${n.seen} / ${n.total} îles`, s: `Prochaine île : ${n.next.name} · parle à Yves ou appuie sur T en mer`, at: new THREE.Vector3(n.next.x, 0, n.next.z) };

@@ -41,3 +41,5 @@ Polices : Google Fonts (Cinzel Decorative, Luckiest Guy, Bungee, Orbitron, Shrik
 - Ambiances (assets/audio/amb, CC0, opengameart.org) : « Park ambiences », « Ambient bird sounds » (isaiah658), « Solo seagull sound effects »,
   « Crowd shouting ambience », « Loopable dungeon ambience », « Cicada sounds », « Rain long thunder », « Sea and river wave sounds »,
   « Beach ocean waves », « Factory ambiance »
+
+Base spatiale (piste de la fusée, entrée du QG Flichte) : KayKit Space Base Bits — Kay Lousberg (kaylousberg.com), licence CC0 (assets/kaykit-space)
