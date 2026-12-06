@@ -7,9 +7,12 @@
 import { THREE, scene, camera, canvasTex } from './core.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+import { buildRigged } from './rigauto.js';
 
 /* Modèles disponibles (les « modulaires » partagent 24 animations) */
 export const CHAR_MODELS = {
+  ethan: { label: 'Ethan', sexe: 'M' },
+  acef: { label: 'Dresseuse', sexe: 'F' },
   hoodie: { label: 'Sweat à capuche', sexe: 'M' }, casual: { label: 'Décontracté', sexe: 'M' }, adventurer: { label: 'Aventurier', sexe: 'M' },
   woman1: { label: 'Citadine', sexe: 'F' }, woman3: { label: 'Robe d\'été', sexe: 'F' }, adventurer2: { label: 'Aventurière', sexe: 'F' },
   worker: { label: 'Ouvrier', sexe: 'M' }, swat: { label: 'Agent', sexe: 'M' }, man: { label: 'Monsieur', sexe: 'M' }, dress: { label: 'Dame', sexe: 'F' }, human: { label: 'Passant', sexe: 'M' }, steve: { label: 'Petit gars', sexe: 'M' }, woman2: { label: 'Passante', sexe: 'F' },
@@ -22,11 +25,38 @@ const ANIM = {
   throw: ['Punch_Right', 'Punch', 'Female_Punch', 'Man_Punch', 'Sword_Slash'], ko: ['Death', 'Female_Death', 'Man_Death'],
 };
 const ONCE = new Set(['wave', 'talk', 'hit', 'cheer', 'no', 'jump', 'throw', 'ko']);
-export const CHAR_H = 2.9;   // hauteur d'un personnage dans le monde du jeu
+export const CHAR_H = 2.9;
+const WALK_REF = 5.5, RUN_REF = 15;   // vitesses (unités/s) auxquelles les animations de marche et de course tombent juste   // hauteur d'un personnage dans le monde du jeu
 
 const cache = new Map();
 const loader = new GLTFLoader();
+/* modèles 3D sans squelette (Sketchfab) : on leur donne les os et les animations d'un modèle Quaternius (voir rigauto.js).
+   Articulations relevées sur le modèle (mètres, Y en haut, face +Z, +X = côté gauche du personnage) */
+const RIGS = {
+  ethan: { src: 'assets/persos/ethan/scene.gltf', base: 'casual', unit: 0.01, noChibi: true, fingers: true, midX: 0.03, headY: 1.17, spineOnly: '^bag',
+    rigid: { pokegear: 'LowerArmL', 'hair|face|eye|mouth|teeth|brows|expression': 'Head' },
+    J: { hips: [0, 0.74, 0], abdomen: [0, 0.82, 0], torso: [0, 0.91, 0], chest: [0, 1.0, 0], neck: [0, 1.10, 0], head: [0, 1.16, 0], headTop: [0, 1.43, 0],
+      clavicle: [0.03, 1.07, 0], shoulder: [0.11, 1.055, 0], elbow: [0.245, 0.955, 0], wrist: [0.385, 0.85, 0], hand: [0.54, 0.75, 0],
+      hip: [0.075, 0.71, 0], knee: [0.075, 0.39, 0], ankle: [0.075, 0.095, -0.01], toe: [0.08, 0.03, 0.12] },
+    // parties recolorables (choisies à la création) : maillage, hauteur (m) et quels pixels de la texture changent
+    parts: { cap: { mesh: '^[.]001', y: [1.17, 9], pix: 'dark' }, top: { mesh: '^[.]001', y: [0.6, 1.17], pix: 'red' },
+      bottom: { mesh: '^[.]001', y: [0.25, 0.8], pix: 'grey' }, bag: { mesh: '^bag', pix: 'light' }, hair: { mesh: '^hair', pix: 'all' } } },
+  // la dresseuse : modèle déjà riggé mais sans animation, en T (paumes vers le bas), en mètres
+  acef: { src: 'assets/persos/acef/scene.gltf', base: 'casual', unit: 1, noChibi: true, fingers: true, palm: [0, -1, 0], midX: 0.03, headY: 1.31,
+    rigid: { '7_mesh0': 'Head' },
+    parts: { cap: { mesh: '7_mesh1', y: [1.45, 9], pix: 'blue' }, top: { mesh: '7_mesh1', y: [0.72, 1.33], pix: 'blue' }, bottom: { mesh: '7_mesh1', y: [0.55, 0.86], pix: 'dark' },
+      hair: [{ mesh: '7_mesh1', y: [1.3, 9], pix: 'brown' }, { mesh: '7_mesh0', pix: 'fringe' }] },
+    J: { hips: [0, 0.86, 0], abdomen: [0, 0.95, 0], torso: [0, 1.04, 0], chest: [0, 1.13, 0], neck: [0, 1.27, -0.02], head: [0, 1.32, -0.01], headTop: [0, 1.64, 0],
+      clavicle: [0.039, 1.25, -0.02], shoulder: [0.105, 1.222, -0.02], elbow: [0.334, 1.222, -0.02], wrist: [0.563, 1.222, -0.02], hand: [0.74, 1.222, -0.02],
+      hip: [0.072, 0.783, 0], knee: [0.072, 0.444, 0], ankle: [0.072, 0.105, 0], toe: [0.072, 0.036, 0.13] } },
+};
+export const isRigged = name => !!RIGS[name];
 export function loadChar(name) {
+  if (RIGS[name] && !cache.has(name)) cache.set(name, loadChar(RIGS[name].base).then(async base => {
+    const r = await buildRigged(RIGS[name], base, loader), box = new THREE.Box3();
+    r.scene.updateMatrixWorld(true); r.scene.traverse(o => { if (o.isSkinnedMesh) { o.computeBoundingBox(); box.union(o.boundingBox.clone().applyMatrix4(o.matrixWorld)); } });
+    return { gltf: { scene: r.scene, animations: r.animations }, h: Math.max(0.1, box.max.y - box.min.y), minY: box.min.y, clips: r.clips, rig: RIGS[name], atlases: r.atlases, recolor: r.recolor };
+  }));
   if (!cache.has(name)) cache.set(name, loader.loadAsync(`assets/persos/${name}.glb`).then(g => {
     g.scene.updateMatrixWorld(true);
     const box = new THREE.Box3();
@@ -123,12 +153,17 @@ export async function makeChar(def) {
     const src = o.material; if (!mats.has(src)) { const m = src.clone(); const c = def.colors && def.colors[src.name]; if (c) m.color.set(c); m.roughness = 0.75; m.metalness = 0; mats.set(src, m); }
     o.material = mats.get(src);
   });
+  // modèles à parties recolorables (Ethan) : on remplace la texture commune par sa version recolorée
+  const recolor = colors => { const res = data.recolor && data.recolor(colors);
+    for (const m of mats.values()) { const o = m.userData.origMap || (data.atlases && data.atlases.includes(m.map) && m.map); if (!o) continue; m.userData.origMap = o; m.map = (res && res.get(o)) || o; m.needsUpdate = true; } };
+  if (data.recolor && def.colors) recolor(def.colors);
   outline(model);
   const group = new THREE.Group(); group.add(model); group.userData.char = true; group.userData.farLim = 350; scene.add(group);   // au-delà de ~380 m : plus dessiné (≈ 4 pixels de haut)
   // style chibi : tête un peu plus grande, mains et pieds plus expressifs (appliqué après l'animation)
-  const chibi = [], bones = {};
+  const chibi = [], bones = {}, noChibi = data.rig && data.rig.noChibi;
   model.traverse(o => { if (!o.isBone) return; const n = o.name.toLowerCase();
-    if (!bones.head && /head/.test(n) && !/end|top/.test(n)) { bones.head = o; chibi.push([o, 1.2]); }
+    if (!bones.head && /head/.test(n) && !/end|top/.test(n)) { bones.head = o; if (!noChibi) chibi.push([o, 1.2]); }
+    else if (noChibi) { if (!bones.chest && /chest/.test(n)) bones.chest = o; }
     else if (/(hand|fist)/.test(n) && !/finger|thumb|end/.test(n)) chibi.push([o, 1.15]);
     else if (/foot/.test(n) && !/end/.test(n)) chibi.push([o, 1.12]);
     else if (!bones.chest && /(chest|spine2|spine\.?00?2|upperchest|spine)/.test(n)) bones.chest = o; });
@@ -145,6 +180,30 @@ export async function makeChar(def) {
     return actions[name] = a;
   };
   const dummy = () => new THREE.Object3D();
+  /* mouvement « ample » des modèles riggés : cadence des pas réglée sur la vitesse réelle, buste penché en avant quand on court,
+     corps incliné dans les virages et bras qui balancent plus largement (comme dans un Zelda) */
+  const amp = data.rig ? { sp: 0, yr: 0, m: 0, lean: 0, bank: 0, px: null, pz: 0, yaw: 0, arms: [], fingers: [], fist: 0.15 } : null;
+  if (amp) model.traverse(o => { if (o.isBone && o.userData.curl) amp.fingers.push([o, new THREE.Vector3(...o.userData.curl), { Middle2: 1.35, Middle3: 1.5, Middle4: 1.1 }[o.name.slice(0, -1)] || 1, o.quaternion.clone()]); });
+  if (amp) model.traverse(o => { if (o.isBone) { const k = /^UpperArm[LR]$/.test(o.name) ? 1.45 : /^LowerArm[LR]$/.test(o.name) ? 1.25 : /^Shoulder[LR]$/.test(o.name) ? 1.3 : 0; if (k) amp.arms.push([o, k, new THREE.Quaternion()]); } });
+  const _aq = new THREE.Quaternion();
+  function ample(c, dt) {
+    const g = c.group;
+    if (amp.px === null || dt <= 0) { amp.px = g.position.x; amp.pz = g.position.z; amp.yaw = g.rotation.y; return; }
+    const raw = Math.min(40, Math.hypot(g.position.x - amp.px, g.position.z - amp.pz) / dt); amp.px = g.position.x; amp.pz = g.position.z;
+    let dy = g.rotation.y - amp.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); amp.yaw = g.rotation.y;
+    const e = 1 - Math.exp(-8 * dt); amp.sp += (raw - amp.sp) * e; amp.yr += (Math.max(-8, Math.min(8, dy / dt)) - amp.yr) * e;
+    const moving = (c.base === 'walk' || c.base === 'run') && c.onceT <= 0, run = c.base === 'run';
+    amp.m += ((moving ? 1 : 0) - amp.m) * (1 - Math.exp(-6 * dt));
+    if (moving && c.cur) c.cur.timeScale = Math.max(0.75, Math.min(1.35, amp.sp / (run ? RUN_REF : WALK_REF)));
+    const lean = moving ? Math.min(0.16, amp.sp * (run ? 0.0085 : 0.006)) : 0, bank = moving ? Math.max(-0.28, Math.min(0.28, -amp.yr * amp.sp * 0.006)) : 0;
+    amp.lean += (lean - amp.lean) * (1 - Math.exp(-5 * dt)); amp.bank += (bank - amp.bank) * (1 - Math.exp(-6 * dt));
+    model.rotation.x = amp.lean; model.rotation.z = amp.bank;
+    if (amp.m > 0.01) for (const [b, k, rest] of amp.arms) { _aq.copy(rest).slerp(b.quaternion, 1 + (k - 1) * amp.m); b.quaternion.copy(_aq); }
+    // les mains : poing fermé en courant, à moitié en marchant, détendues au repos, ouvertes pendant un geste (salut, parler…)
+    const fist = c.onceT > 0 ? 0 : run ? 1 : c.base === 'walk' ? 0.45 : 0.15;
+    amp.fist += (fist - amp.fist) * (1 - Math.exp(-10 * dt));
+    for (const [b, ax, k, rest] of amp.fingers) b.quaternion.copy(rest).multiply(_aq.setFromAxisAngle(ax, k * amp.fist));
+  }
   const c = {
     group, model, mixer, def, height: CHAR_H * (def.scale || 1),
     hipL: dummy(), hipR: dummy(), armL: dummy(), armR: dummy(), head: dummy(), label: null,
@@ -168,6 +227,7 @@ export async function makeChar(def) {
     },
     update(dt) {
       mixer.update(dt);
+      if (amp) ample(this, dt);
       if (this.base === 'sit' && this.fakeSit) applyFakeSit(this.fakeSit, true);
       for (const [b, k] of chibi) b.scale.setScalar(k);
       for (const it of accItems) { const b = it.on === 'head' ? bones.head : bones.chest || bones.head; if (!b) continue; b.getWorldPosition(_v); group.worldToLocal(_v); it.obj.position.copy(_v).add(it.off); if (it.obj.userData.anim) it.obj.userData.anim(performance.now() / 1000); }
@@ -183,9 +243,12 @@ export async function makeChar(def) {
       if (!this._hip) return null; group.updateMatrixWorld(true); return group.worldToLocal(this._hip.getWorldPosition(new THREE.Vector3()));
     },
     lookAt(x, z) { this.group.rotation.y = Math.atan2(x - this.group.position.x, z - this.group.position.z); },
+    /** change les couleurs des parties (casquette, veste…) d'un modèle recolorable */
+    setColors(colors) { def.colors = colors; recolor(colors); },
     dispose() { live.delete(this); scene.remove(group); mixer.stopAllAction(); },
   };
   c._fade('idle', 0); live.add(c);
+  if (amp) { mixer.update(0); for (const a of amp.arms) a[2].copy(a[0].quaternion); }   // pose de repos (bras le long du corps)
   return c;
 }
 /* accessoires des champions (taille relative à un personnage de 2,9 unités) */

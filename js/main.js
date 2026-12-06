@@ -1755,13 +1755,27 @@ function loop(now) {
 /* =====================================================================
    POKEWIWI : AVENTURE (création du dresseur, menu, options, sauvegarde)
    ===================================================================== */
-const AC_MODELS = ['hoodie', 'casual', 'adventurer', 'woman1', 'woman3', 'adventurer2'];
-const AC_LABEL = { hoodie: 'Sweat', casual: 'Décontracté', adventurer: 'Aventurier', woman1: 'Citadine', woman3: 'Robe d\'été', adventurer2: 'Aventurière' };
+const AC_MODELS = ['ethan', 'acef'];   // deux personnages : Ethan (garçon) et la Dresseuse (fille), riggés, couleurs par partie
+const AC_LABEL = { ethan: 'Ethan (garçon)', acef: 'Dresseuse (fille)', hoodie: 'Sweat', casual: 'Décontracté', adventurer: 'Aventurier', woman1: 'Citadine', woman3: 'Robe d\'été', adventurer2: 'Aventurière' };
 const AC_PARTS = { hoodie: { top: 'Purple', bottom: 'LightBlue', hair: 'Hair' }, casual: { top: 'LightBrown', bottom: 'LightBlue', hair: 'Hair' }, adventurer: { top: 'Green', bottom: 'Brown', hair: 'Hair' }, woman1: { top: 'White', bottom: 'Orange', hair: 'Hair_Blond' }, woman3: { top: 'LimeGreen', bottom: 'Brown', hair: 'Red' }, adventurer2: { top: 'LightGreen', bottom: 'Green', hair: 'Hair_Brown' } };
 const AC_COLORS = { top: ['Haut', ['#e8742c', '#e3350d', '#2a75bb', '#3ecf8e', '#f2d22e', '#8b5cc8', '#ef86b4', '#1d1d22', '#f4f4f4']], bottom: ['Bas', ['#2e3a52', '#1d1d22', '#5a4a3a', '#3d5a8a', '#7f7b4f', '#c9c0a0', '#8b5cc8']], hair: ['Cheveux', ['#2b1d14', '#6b3f26', '#a8482a', '#e8c070', '#1d1d22', '#c9c9c9', '#2fb8ff', '#ef86b4']], skin: ['Peau', ['#f5d0b0', '#e0b08a', '#c98e64', '#9a6646', '#6b4430']] };
-let acLook = { model: 'hoodie', colors: {} }, acChar = null, acBusy = 0;
-function lookColors(look) { const parts = AC_PARTS[look.model] || {}, c = {}; for (const k of ['top', 'bottom', 'hair']) if (look.colors[k] && parts[k]) c[parts[k]] = look.colors[k]; if (look.colors.skin) c.Skin = look.colors.skin; return c; }
+/* Ethan : chaque partie de sa tenue se recolore directement (casquette, veste, short, sac, cheveux) */
+const AC_RIG_COLORS = { ethan: { cap: ['Casquette', ['#2b2b30', '#e3350d', '#2a75bb', '#3ecf8e', '#f2d22e', '#8b5cc8', '#ef86b4', '#f4f4f4']], top: ['Veste', ['#c8452e', '#e8742c', '#2a75bb', '#3ecf8e', '#f2d22e', '#8b5cc8', '#ef86b4', '#1d1d22', '#f4f4f4']],
+  bottom: ['Short', ['#3a3a40', '#1d1d22', '#2e3a52', '#3d5a8a', '#5a4a3a', '#7f7b4f', '#c9c0a0', '#8b5cc8']], bag: ['Sac', ['#c9ccd2', '#f2d22e', '#e3350d', '#2a75bb', '#3ecf8e', '#e8742c', '#1d1d22', '#ef86b4']],
+  hair: ['Cheveux', ['#2b1d14', '#6b3f26', '#a8482a', '#e8c070', '#1d1d22', '#c9c9c9', '#2fb8ff', '#ef86b4']] },
+  acef: { cap: ['Visière', ['#7fc6ea', '#f4f4f4', '#e3350d', '#2a75bb', '#3ecf8e', '#f2d22e', '#8b5cc8', '#ef86b4', '#1d1d22']], top: ['Haut', ['#9fd3ef', '#f4f4f4', '#e3350d', '#e8742c', '#3ecf8e', '#f2d22e', '#8b5cc8', '#ef86b4', '#1d1d22']],
+  bottom: ['Bas', ['#3d6fb0', '#1d1d22', '#2e3a52', '#5a4a3a', '#7f7b4f', '#c9c0a0', '#8b5cc8', '#e3350d']], hair: ['Cheveux', ['#6b4a3f', '#2b1d14', '#a8482a', '#e8c070', '#1d1d22', '#c9c9c9', '#2fb8ff', '#ef86b4']] } };
+const OLD_FEMALE = new Set(['woman1', 'woman3', 'adventurer2']);
+/** anciennes sauvegardes : les anciens modèles deviennent Ethan ou la Dresseuse (on garde les couleurs haut / bas / cheveux) */
+function migrateLook(look) {
+  look = look || {}; if (AC_RIG_COLORS[look.model]) return look;
+  const o = look.colors || {}, colors = {}; for (const k of ['top', 'bottom', 'hair']) if (o[k]) colors[k] = o[k];
+  return Object.assign(look, { model: OLD_FEMALE.has(look.model) ? 'acef' : 'ethan', colors });
+}
+let acLook = { model: 'ethan', colors: {} }, acChar = null, acBusy = 0;
+function lookColors(look) { look.colors = look.colors || {}; if (AC_RIG_COLORS[look.model]) return { ...look.colors }; const parts = AC_PARTS[look.model] || {}, c = {}; for (const k of ['top', 'bottom', 'hair']) if (look.colors[k] && parts[k]) c[parts[k]] = look.colors[k]; if (look.colors.skin) c.Skin = look.colors.skin; return c; }
 async function refreshAcChar(anim = 'wave') {
+  if (anim === 'talk' && acChar && acChar.setColors && acChar.def.model === acLook.model && AC_RIG_COLORS[acLook.model]) { acChar.setColors(lookColors(acLook)); acChar.play('talk'); return; }
   const id = ++acBusy; const ch = await makeChar({ model: acLook.model, colors: lookColors(acLook) });
   if (id !== acBusy) { ch.dispose(); return; }
   if (acChar) acChar.dispose(); acChar = ch; ch.group.position.copy(startPosition()); ch.group.rotation.y = 0; ch.play(anim);
@@ -1770,7 +1784,7 @@ function renderAcUI() {
   const box = $('acModels'); box.innerHTML = '';
   for (const m of AC_MODELS) { const b = el('button', 'ac-model' + (acLook.model === m ? ' sel' : ''), AC_LABEL[m]); b.addEventListener('click', () => { acLook.model = m; acLook.colors = {}; Sound.blip(); renderAcUI(); refreshAcChar(); }); box.appendChild(b); }
   const cb = $('acColors'); cb.innerHTML = '';
-  for (const [k, [label, list]] of Object.entries(AC_COLORS)) {
+  for (const [k, [label, list]] of Object.entries(AC_RIG_COLORS[acLook.model] || AC_COLORS)) {
     const row = el('div', 'ac-row'); row.appendChild(el('span', 'ac-lbl2', label));
     const sw = el('div', 'ac-sw');
     const o = el('button', 'sw orig' + (!acLook.colors[k] ? ' sel' : ''), '↺'); o.title = 'Couleur d\'origine'; o.addEventListener('click', () => { delete acLook.colors[k]; renderAcUI(); refreshAcChar('talk'); }); sw.appendChild(o);
@@ -1830,10 +1844,11 @@ async function beginAdventure() {
   await spawnNPCs(); enterPlay();
   await introScene(); saveGame(true);   // première sauvegarde : la partie existe dans son emplacement
 }
-const CHAR_SEXE = { woman1: 'F', woman3: 'F', adventurer2: 'F' };
+const CHAR_SEXE = { acef: 'F', woman1: 'F', woman3: 'F', adventurer2: 'F' };
 async function loadAdventure(s) {
   const cfg = normalizeCfg(s.player.cfg, 0), ship = createShip(cfg); const p = createPlayer(0, cfg, ship, s.player);
   p.balls = s.player.balls || {}; p.tpos.set(...s.tpos); p.tyaw = s.tyaw || 0;
+  s.look = migrateLook(s.look);
   const char = await makeChar({ model: s.look.model, colors: lookColors(s.look) });
   adventurize(p, Object.assign({ flags: {}, badges: [], defeated: [], heal: 'maison' }, s.adv), s.look, char, false);
   players.length = 0; players.push(p); curIdx = 0;   // avant restoreRoom : les barrières d'histoire lisent les badges du joueur
