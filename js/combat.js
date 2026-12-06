@@ -305,15 +305,17 @@ export class Battle {
   teamCan(t) { return (this.duo ? [t, t + 2] : [t]).some(k => this.canFight(k)); }
   /* ----- objets tenus ----- */
   /** objet tenu par le Pokémon actif (null s'il est consommé, arraché ou si le Pokémon est K.O.) */
-  item(i) { const m = this.act(i); if (!m || !m.item || !HELD[m.item]) return null; this.used = this.used || new Map(); return this.used.has(m) ? null : m.item; }
+  /** objet tenu pendant ce combat (Tour de Magie / Passe-Passe peuvent l'avoir échangé) */
+  held(m) { return this.iov && this.iov.has(m) ? this.iov.get(m) : m.item; }
+  item(i) { const m = this.act(i); if (!m || this.field.magic) return null; const it = this.held(m); if (!it || !HELD[it]) return null; this.used = this.used || new Map(); return this.used.has(m) ? null : it; }
   /** l'objet est consommé (baie, herbe, ceinture) ou perdu pour ce combat (Sabotage) */
   useItem(i, ev, text, how = 'consumed') { const m = this.act(i); (this.used = this.used || new Map()).set(m, how); if (text) ev.push({ t: 'msg', side: i, text }); this.reveal(i, ev); }
   /** l'objet tenu se dévoile la 1re fois qu'il agit : le combat l'affiche alors près des PV de l'adversaire.
       loud : l'effet est discret (bonus de dégâts…), on l'annonce par un message */
   reveal(i, ev, loud = false) {
-    const m = this.act(i); if (!m || !m.item || !HELD[m.item]) return;
+    const m = this.act(i), it = m && this.held(m); if (!it || !HELD[it]) return;
     const r = this.revealed || (this.revealed = new Set()); if (r.has(m)) return; r.add(m);
-    ev.push({ t: 'item', side: i, id: m.item, text: loud && (i & 1) ? `🎒 ${this.name(i)} tient ${HELD[m.item][0]} !` : '' });
+    ev.push({ t: 'item', side: i, id: it, text: loud && (i & 1) ? `🎒 ${this.name(i)} tient ${HELD[it][0]} !` : '' });
   }
   /** effets discrets des objets au moment d'un coup qui touche */
   procHit(i, j, M, r, ev) {
@@ -398,6 +400,7 @@ export class Battle {
     if (v.disable && v.disable.idx === idx) return `${UPF(M.name || mv.id)} est bloquée !`;
     if (v.taunt && M.cat === 'sta') return `${this.name(i)} ne peut pas utiliser ${M.name} à cause de la Provoc !`;
     if (v.torment && v.lastIdx === idx && v.lastId === mv.id) return `${this.name(i)} ne peut pas utiliser deux fois de suite ${M.name} (Tourmente) !`;
+    if (this.foes(i).some(k => this.sides[k].vol.imprison && this.act(k) && this.act(k).hp > 0 && this.movesOf(k).some(x => x.id === mv.id))) return `${this.name(i)} ne peut pas utiliser ${M.name} (Possessif) !`;
     if (v.encore && v.encore.idx !== idx) return `${this.name(i)} doit refaire ${MOVES[this.movesOf(i)[v.encore.idx]?.id]?.name || 'la même capacité'} (Encore) !`;
     return null;
   }
@@ -492,12 +495,14 @@ export class Battle {
     const room = this.field.room ? -1 : 1;
     movers.sort((x, y) => prio(y) - prio(x) || room * (this.stat(y, 'spe') - this.stat(x, 'spe')) || (this.rand() < 0.5 ? -1 : 1));
     { const [f, o] = movers; if (o != null && room > 0 && prio(f) === prio(o) && this.item(f) === 'mouchoir_choix' && this.stat(f, 'spe') / 1.5 <= this.stat(o, 'spe')) this.reveal(f, ev, true); }
-    for (const i of movers) {
+    this.movers = movers;
+    for (let q = 0; q < movers.length; q++) {
+      const i = movers[q], v0 = this.sides[i].vol; this.mvPos = q;
       if (this.over) break;
       if (this.act(i).hp <= 0) continue;
       if (this.act(this.foe(i)).hp <= 0 && !this.sides[i].vol.recharge) { const mv = this.movesOf(i)[actions[i].idx]; const MM = mv && MOVES[mv.id]; if (!MM || MM.cat !== 'sta') continue; }   // la cible est déjà K.O. : on n'attaque pas dans le vide
       this.useMove(i, actions[i].idx, ev, this.duo ? this.foes(i).some(k => !this.sides[k].vol.moved && this.act(k).hp > 0) : i === movers[0]);
-      this.sides[i].vol.moved = true;
+      v0.moved = true;   // le Pokémon qui vient d'agir (Interversion peut l'avoir changé de place)
       this.checkFaint(ev);
     }
     if (!this.over) this.endTurn(ev);
@@ -573,6 +578,7 @@ export class Battle {
     if (f.terrain && --f.tT <= 0) { ev.push({ t: 'msg', text: `Le ${TERRAIN_NAME[f.terrain]} disparaît.` }); f.terrain = null; }
     if (f.room && --f.room <= 0) ev.push({ t: 'msg', text: "La Distorsion prend fin : l'espace redevient normal." });
     if (f.gravity && --f.gravity <= 0) ev.push({ t: 'msg', text: 'La gravité redevient normale.' });
+    if (f.magic && --f.magic <= 0) ev.push({ t: 'msg', text: 'La Zone Magique se dissipe : les objets refonctionnent.' });
     if (f.wonder && --f.wonder <= 0) ev.push({ t: 'msg', text: 'La Zone Étrange disparaît.' });
     for (const k in f.sport) if (f.sport[k] && --f.sport[k] <= 0) delete f.sport[k];
     this.itemCheck(ev);
@@ -771,7 +777,7 @@ export class Battle {
     // PP (pas pour le 2e tour d'une attaque en deux temps, ni pendant Colère / Roulade)
     if (mv && !locked) { mv.pp = Math.max(0, mv.pp - 1); if (this.ab(j) === 'pressure' && mv.pp > 0) mv.pp--; }
     if (!locked) { vol.cutter = vol.lastId === 'fury-cutter' && id === 'fury-cutter' ? (vol.cutter || 0) + 1 : 0; }
-    vol.destiny = false;
+    vol.destiny = false; vol.grudge = false;
     if (!PROTECTS[id] && id !== 'endure' && id !== 'quick-guard') vol.protN = 0;
     if (id !== 'rage') vol.rage = false; else vol.rage = true;
     vol.lastIdx = idx; vol.lastId = id; (vol.used = vol.used || new Set()).add(idx);
@@ -1004,6 +1010,7 @@ export class Battle {
     if (foe.hp <= 0) {
       if (a === 'moxie' && me.hp > 0) { this.talMsg(i, ev); this.boost(i, 'atk', 1, ev, false); }
       if (id === 'fell-stinger' && me.hp > 0) this.boost(i, 'atk', 3, ev, false);
+      if (fv.grudge && idx >= 0 && this.movesOf(i)[idx]) { this.movesOf(i)[idx].pp = 0; ev.push({ t: 'msg', text: `La Rancune de ${this.name(j)} épuise les PP de ${M.name} !` }); }
       if (vol.lock && vol.lock.kind !== 'rampage') vol.lock = null;
       return true;
     }
@@ -1073,7 +1080,16 @@ export class Battle {
       case 'mean-look': case 'block': if (fv.trapped) return fail(); fv.trapped = true; ev.push({ t: 'msg', text: `${this.name(j)} ne peut plus s'enfuir !` }); return true;
       case 'taunt': if (fv.taunt || this.ab(j) === 'oblivious') return fail(); fv.taunt = 3; ev.push({ t: 'msg', text: `${this.name(j)} se laisse provoquer !` }); return true;
       case 'torment': if (fv.torment) return fail(); fv.torment = true; ev.push({ t: 'msg', text: `${this.name(j)} est tourmenté !` }); return true;
-      case 'switcheroo': case 'trick': return fail();
+      case 'switcheroo': case 'trick': {
+        const x = this.item(i), y = this.item(j); if (!x && !y) return fail();
+        if (this.ab(j) === 'sticky-hold') return fail(`${this.name(j)} garde son objet grâce à Glue !`);
+        const iov = this.iov || (this.iov = new Map()), used = this.used || (this.used = new Map()), rv = this.revealed || (this.revealed = new Set());
+        iov.set(me, y); iov.set(foe, x); used.delete(me); used.delete(foe); rv.delete(me); rv.delete(foe); vol.choice = null; fv.choice = null;
+        ev.push({ t: 'msg', text: `${this.name(i)} échange son objet avec ${this.name(j)} !` });
+        if (y) ev.push({ t: 'msg', text: `${this.name(i)} obtient : ${HELD[y][0]}.` });
+        if (x) ev.push({ t: 'msg', text: `${this.name(j)} obtient : ${HELD[x][0]}.` });
+        this.reveal(i, ev); this.reveal(j, ev); return true;
+      }
       case 'soak': if (this.types(j).length === 1 && this.types(j)[0] === 'Eau') return fail(); fv.types = ['Eau']; ev.push({ t: 'msg', text: `${this.name(j)} devient de type Eau !` }); return true;
       case 'reflect-type': vol.types = this.types(j).slice(); ev.push({ t: 'msg', text: `${this.name(i)} prend le type de ${this.name(j)} !` }); return true;
       case 'conversion-2': { const lt = fv.lastId && MOVES[fv.lastId] ? MOVES[fv.lastId].type : null; if (!lt) return fail(); const res = Object.keys(TYPE_INFO).filter(t => typeEff(lt, [t]) < 1); const t = res[Math.floor(this.rand() * res.length)]; vol.types = [t]; ev.push({ t: 'msg', text: `${this.name(i)} devient de type ${t} !` }); return true; }
@@ -1165,7 +1181,30 @@ export class Battle {
       case 'helping-hand': { const al = i ^ 2; if (!this.duo || !this.sides[al] || this.act(al).hp <= 0 || this.sides[al].vol.moved) return fail(); this.sides[al].vol.helped = true; ev.push({ t: 'msg', text: `${this.name(i)} est prêt à aider ${this.name(al)} !` }); return true; }
       case 'follow-me': case 'rage-powder': if (!this.duo) return fail(); vol.center = id; ev.push({ t: 'msg', text: `${this.name(i)} devient le centre de l'attention !` }); return true;
       case 'wide-guard': if (!this.duo) return fail(); c.wideGuard = this.turn; ev.push({ t: 'msg', text: `Garde Large protège ${(i & 1) === 0 ? 'ton équipe' : "l'équipe adverse"} !` }); return true;
-      case 'recycle': case 'after-you': case 'ally-switch': case 'quash': case 'imprison': case 'magic-room': case 'grudge': case 'spotlight': case 'crafty-shield': return fail();
+      case 'spotlight': case 'crafty-shield': return fail();
+      case 'recycle': { if (!this.used || this.used.get(me) !== 'consumed') return fail(); this.used.delete(me); const it = this.held(me); ev.push({ t: 'msg', text: `${this.name(i)} recycle : ${HELD[it] ? HELD[it][0] : 'son objet'} !` }); return true; }
+      case 'imprison': if (vol.imprison) return fail(); vol.imprison = true; ev.push({ t: 'msg', text: `${this.name(i)} scelle les capacités qu'il connaît : l'adversaire ne peut plus les utiliser !` }); return true;
+      case 'magic-room': f.magic = f.magic ? 0 : 5; ev.push({ t: 'msg', text: f.magic ? "Une Zone Magique apparaît : les objets tenus n'ont plus d'effet !" : 'La Zone Magique se dissipe.' }); return true;
+      case 'grudge': vol.grudge = true; ev.push({ t: 'msg', text: `${this.name(i)} veut que l'adversaire lui garde rancune…` }); return true;
+      case 'after-you': case 'quash': {
+        const t = id === 'after-you' ? i ^ 2 : j, ms = this.movers;
+        if (!this.duo || !ms || this.act(t).hp <= 0) return fail();
+        const p = ms.indexOf(t, this.mvPos + 1); if (p < 0) return fail();
+        ms.splice(p, 1); if (id === 'after-you') ms.splice(this.mvPos + 1, 0, t); else ms.push(t);
+        ev.push({ t: 'msg', text: id === 'after-you' ? `${this.name(t)} accepte l'offre et agit tout de suite !` : `${this.name(t)} est forcé d'agir en dernier !` }); return true;
+      }
+      case 'ally-switch': {
+        const al = i ^ 2; if (!this.duo || !this.sides[al] || this.act(al).hp <= 0) return fail();
+        const A = this.sides[i], Z = this.sides[al], n1 = this.name(i), n2 = this.name(al);
+        [A.active, Z.active] = [Z.active, A.active]; [A.vol, Z.vol] = [Z.vol, A.vol]; A.participants.add(A.active); Z.participants.add(Z.active);
+        // l'action de chacun suit le Pokémon, pas la place
+        if (this.actions) [this.actions[i], this.actions[al]] = [this.actions[al], this.actions[i]];
+        [this.tgt[i], this.tgt[al]] = [this.tgt[al], this.tgt[i]];
+        const ms = this.movers; if (ms) for (let q = this.mvPos + 1; q < ms.length; q++) if (ms[q] === al) ms[q] = i;
+        ev.push({ t: 'recall', side: i, text: `${n1} et ${n2} échangent leurs places !` }); ev.push({ t: 'recall', side: al, text: '' });
+        ev.push({ t: 'send', side: i, idx: A.active, text: '' }); ev.push({ t: 'send', side: al, idx: Z.active, text: '' });
+        return true;
+      }
       case 'splash': ev.push({ t: 'msg', text: 'Mais rien ne se passe !' }); return true;
       case 'trick-room': f.room = f.room ? 0 : 5; ev.push({ t: 'msg', text: f.room ? `${this.name(i)} tord les dimensions ! Les plus lents attaquent en premier !` : "L'espace redevient normal." }); return true;
       case 'gravity': if (f.gravity) return fail(); f.gravity = 5; vol.magnetRise = 0; this.sides[j].vol.magnetRise = 0; ev.push({ t: 'msg', text: 'La gravité s’intensifie !' }); return true;

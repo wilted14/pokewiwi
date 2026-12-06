@@ -75,7 +75,9 @@ export const CT_CATS = [
 export const CT_LIST = [];
 for (const id of Object.keys(MOVES)) {
   const M = MOVES[id]; if (!M || SKIP.has(id) || M.ohko) continue;
-  const cat = catOf(id, M), price = priceOf(id, M, cat), key = 'ctm_' + id;
+  const cat = catOf(id, M), key = 'ctm_' + id;
+  // prix divisés : par 3 pour les conseillées Duo, par 2 pour les autres
+  const price = Math.max(500, Math.round(priceOf(id, M, cat) / (TIPS[id] ? 3 : 2) / 100) * 100);
   ITEMS[key] = { name: 'CT ' + M.name, emoji: '💿', price: Math.round(price / 2), ct: id, desc: `Apprend ${M.name} : ${TIPS[id] || M.desc || ''} Réutilisable.` };
   CT_LIST.push({ id: key, move: id, cat, star: !!TIPS[id], price, type: M.type });
 }
