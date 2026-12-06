@@ -182,9 +182,9 @@ export async function makeChar(def) {
   const dummy = () => new THREE.Object3D();
   /* mouvement « ample » des modèles riggés : cadence des pas réglée sur la vitesse réelle, buste penché en avant quand on court,
      corps incliné dans les virages et bras qui balancent plus largement (comme dans un Zelda) */
-  const amp = data.rig ? { sp: 0, yr: 0, m: 0, lean: 0, bank: 0, px: null, pz: 0, yaw: 0, arms: [], fingers: [], fist: 0.15 } : null;
+  const amp = data.rig ? { sp: 0, yr: 0, m: 0, lean: 0, bank: 0, px: null, pz: 0, yaw: 0, arms: [], fingers: [], fist: 0.15, abd: [], ab: 0.08, own: [] } : null;
   if (amp) model.traverse(o => { if (o.isBone && o.userData.curl) amp.fingers.push([o, new THREE.Vector3(...o.userData.curl), { Middle2: 1.35, Middle3: 1.5, Middle4: 1.1 }[o.name.slice(0, -1)] || 1, o.quaternion.clone()]); });
-  if (amp) model.traverse(o => { if (o.isBone) { const k = /^UpperArm[LR]$/.test(o.name) ? 1.45 : /^LowerArm[LR]$/.test(o.name) ? 1.25 : /^Shoulder[LR]$/.test(o.name) ? 1.3 : 0; if (k) amp.arms.push([o, k, new THREE.Quaternion()]); } });
+  if (amp) model.traverse(o => { if (o.isBone) { const k = /^UpperArm[LR]$/.test(o.name) ? 1.3 : 0; if (k) amp.arms.push([o, k, new THREE.Quaternion()]); } });
   const _aq = new THREE.Quaternion();
   function ample(c, dt) {
     const g = c.group;
@@ -198,7 +198,14 @@ export async function makeChar(def) {
     const lean = moving ? Math.min(0.16, amp.sp * (run ? 0.0085 : 0.006)) : 0, bank = moving ? Math.max(-0.28, Math.min(0.28, -amp.yr * amp.sp * 0.006)) : 0;
     amp.lean += (lean - amp.lean) * (1 - Math.exp(-5 * dt)); amp.bank += (bank - amp.bank) * (1 - Math.exp(-6 * dt));
     model.rotation.x = amp.lean; model.rotation.z = amp.bank;
+    // un os de bras que l'animation en cours ne pilote pas garde notre dernière valeur : on repart de la sienne (sinon ça s'accumule)
+    for (const a of amp.own) { if (a[0].quaternion.equals(a[2])) a[0].quaternion.copy(a[1]); else a[1].copy(a[0].quaternion); }
     if (amp.m > 0.01) for (const [b, k, rest] of amp.arms) { _aq.copy(rest).slerp(b.quaternion, 1 + (k - 1) * amp.m); b.quaternion.copy(_aq); }
+    // bras écartés du corps : ils balancent le long du corps sans rentrer dedans (veste, sac, hanches plus larges que le modèle de base)
+    const ab = c.onceT > 0 ? 0 : moving ? (run ? 0.3 : 0.2) : 0.1;
+    amp.ab += (ab - amp.ab) * (1 - Math.exp(-8 * dt));
+    for (const [b, ax, sg, f] of amp.abd) b.quaternion.premultiply(_aq.setFromAxisAngle(ax, sg * amp.ab * f));
+    for (const a of amp.own) a[2].copy(a[0].quaternion);
     // les mains : poing fermé en courant, à moitié en marchant, détendues au repos, ouvertes pendant un geste (salut, parler…)
     const fist = c.onceT > 0 ? 0 : run ? 1 : c.base === 'walk' ? 0.45 : 0.15;
     amp.fist += (fist - amp.fist) * (1 - Math.exp(-10 * dt));
@@ -248,7 +255,11 @@ export async function makeChar(def) {
     dispose() { live.delete(this); scene.remove(group); mixer.stopAllAction(); },
   };
   c._fade('idle', 0); live.add(c);
-  if (amp) { mixer.update(0); for (const a of amp.arms) a[2].copy(a[0].quaternion); }   // pose de repos (bras le long du corps)
+  if (amp) { mixer.update(0); for (const a of amp.arms) a[2].copy(a[0].quaternion);
+    // axe « avant » du personnage vu depuis l'épaule de chaque bras (pour écarter le bras sur le côté)
+    model.updateMatrixWorld(true); const mq = model.getWorldQuaternion(new THREE.Quaternion()).invert();
+    model.traverse(o => { if (o.isBone && /^(Upper|Lower)Arm[LR]$/.test(o.name)) { const pq = mq.clone().multiply(o.parent.getWorldQuaternion(new THREE.Quaternion())).invert();
+      amp.abd.push([o, new THREE.Vector3(0, 0, 1).applyQuaternion(pq).normalize(), o.name.endsWith('L') ? 1 : -1, /^Upper/.test(o.name) ? 1 : 0.7]); amp.own.push([o, o.quaternion.clone(), new THREE.Quaternion(2, 0, 0, 0)]); } }); }   // pose de repos (bras le long du corps)
   return c;
 }
 /* accessoires des champions (taille relative à un personnage de 2,9 unités) */

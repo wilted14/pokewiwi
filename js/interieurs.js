@@ -111,20 +111,60 @@ function toBlue(r, g, b) {
   const k = n => (n + h2 / 30) % 12, A = s2 * Math.min(l, 1 - l), f = n => l - A * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1));
   return [f(0) * 255, f(8) * 255, f(4) * 255];
 }
-/** Ferme une pièce modélisée : murs montés jusqu'au plafond, plafond, façade avec la porte, et une coque sombre tout autour.
-    Les pièces flottent au-dessus de la carte : sans tout ça, on voyait la plage et la mer par-dessus les murs ou par la porte. */
-function encloseModelRoom(g, room, M0, { x0, x1, z0, z1, gap }) {
-  const wh = M0.wallH || 12, C = M0.enclose, wallM = M(C.wall), lowM = M(C.low), cxm = (x0 + x1) / 2, W = x1 - x0;
-  const add = (par, w, h, d, mat, x, y, z) => { const b = box(par, w, h, d, mat, x, y, z); b.castShadow = false; b.userData.wall = true; return b; };
-  // le haut des murs (le modèle s'arrête à 6 m) : fond, gauche, droite
-  add(g, W + 2, wh, 1, wallM, cxm, wh / 2, z0 - 0.5);
-  for (const x of [x0 - 0.5, x1 + 0.5]) add(g, 1, wh, z1 - z0 + 1, wallM, x, wh / 2, (z0 + z1) / 2);
-  // plafond (visible seulement d'en dessous)
-  { const c = new THREE.Mesh(new THREE.PlaneGeometry(W + 2, z1 - z0 + 3).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: C.ceil, roughness: 0.9 })); c.position.set(cxm, wh, (z0 + z1) / 2 + 0.8); g.add(c); }
-  // façade avec l'ouverture de la porte : visible quand on se retourne, cachée quand la caméra passe dehors
-  for (const s of [-1, 1]) { const xa = s < 0 ? x0 - 1 : gap / 2, xb = s < 0 ? -gap / 2 : x1 + 1, fw = xb - xa; add(room.front, fw, wh, 1, wallM, (xa + xb) / 2, wh / 2, z1 + 1); add(room.front, fw, 1.6, 1.1, lowM, (xa + xb) / 2, 0.8, z1 + 0.95); }
-  add(room.front, gap + 0.2, wh - 5, 1, wallM, 0, 5 + (wh - 5) / 2, z1 + 1); add(room.front, gap + 0.8, 0.4, 1.3, lowM, 0, 5.1, z1 + 1);
-  // la coque : quoi qu'il arrive, autour de la pièce il n'y a que du noir (jamais la plage ni la mer)
+/** Ferme une pièce modélisée avec les murs du modèle lui-même (mêmes panneaux, mêmes couleurs) :
+    une 2e rangée de panneaux au-dessus des murs (la caméra est plus haute qu'eux), une façade en panneaux autour de la porte,
+    un plafond, et une coque sombre tout autour. Les pièces flottent au-dessus de la carte : sans tout ça, on voyait la plage et la mer. */
+function encloseModelRoom(g, room, M0, { x0, x1, z0, z1, xl, xr, gap, walls }) {
+  const C = M0.enclose, cxm = (x0 + x1) / 2, W = x1 - x0, gi = g.matrixWorld.clone().invert();
+  const mat = walls[0].material.clone(); mat.side = THREE.DoubleSide;   // même texture (recolorée en bleu dans les Boutiques)
+  // hauteur des murs du modèle
+  let top = 0; const v = new THREE.Vector3();
+  for (const m of walls) { const P = m.geometry.attributes.position, M = gi.clone().multiply(m.matrixWorld); for (let i = 0; i < P.count; i++) top = Math.max(top, v.fromBufferAttribute(P, i).applyMatrix4(M).y); }
+  const H = top * 2;
+  // 1. 2e rangée : chaque face verticale des murs du modèle (entre le sol et le haut) est recopiée juste au-dessus
+  { const pos = [], uv = [], a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), n = new THREE.Vector3();
+    for (const m of walls) {
+      const geo = m.geometry, P = geo.attributes.position, U = geo.attributes.uv, idx = geo.index, M = gi.clone().multiply(m.matrixWorld);
+      const nt = (idx ? idx.count : P.count) / 3, vi = i => idx ? idx.getX(i) : i;
+      for (let t = 0; t < nt; t++) {
+        a.fromBufferAttribute(P, vi(3 * t)).applyMatrix4(M); b.fromBufferAttribute(P, vi(3 * t + 1)).applyMatrix4(M); c.fromBufferAttribute(P, vi(3 * t + 2)).applyMatrix4(M);
+        n.subVectors(b, a).cross(v.subVectors(c, a)).normalize();
+        if (Math.abs(n.y) > 0.3 || Math.min(a.y, b.y, c.y) < -0.05 || Math.max(a.y, b.y, c.y) > top + 0.05) continue;
+        for (const [q, j] of [[a, 3 * t], [b, 3 * t + 1], [c, 3 * t + 2]]) { pos.push(q.x, q.y + top, q.z); uv.push(U.getX(vi(j)), U.getY(vi(j))); }
+      }
+    }
+    const ge = new THREE.BufferGeometry(); ge.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); ge.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); ge.computeVertexNormals();
+    const up = new THREE.Mesh(ge, mat); up.receiveShadow = true; up.userData.wall = true; g.add(up); }
+  // 2. murs en panneaux construits (module de panneau relevé sur le modèle) : façade autour de la porte, et un fond derrière
+  //    les murs de côté et du fond, qui bouche leurs ouvertures (passage de l'escalator…)
+  const doorH = 5;
+  const panels = (pn, list) => {
+    const pos = [], uv = [];
+    const quad = (ax, az, bx, bz, ya, yb, frac) => {   // un panneau (ou un morceau), texture calée sur la grille des panneaux
+      const k = Math.floor((ya + 1e-4) / top), ky = k * top, va = pn.v[0] + (ya - ky) / top * (pn.v[1] - pn.v[0]), vb = pn.v[0] + (yb - ky) / top * (pn.v[1] - pn.v[0]);
+      const ua = pn.u[0], ub = pn.u[0] + (pn.u[1] - pn.u[0]) * frac;
+      pos.push(ax, ya, az, bx, ya, bz, bx, yb, bz, ax, ya, az, bx, yb, bz, ax, yb, az); uv.push(ua, va, ub, va, ub, vb, ua, va, ub, vb, ua, vb);
+    };
+    for (const [ax, az, bx, bz, ya, yb] of list) {
+      const L = Math.hypot(bx - ax, bz - az), nM = Math.max(1, Math.round(L / pn.w)), f = Math.min(1, L / nM / pn.w);
+      for (let i = 0; i < nM; i++) { const x0_ = ax + (bx - ax) * i / nM, z0_ = az + (bz - az) * i / nM, x1_ = ax + (bx - ax) * (i + 1) / nM, z1_ = az + (bz - az) * (i + 1) / nM;
+        for (let y = ya; y < yb - 1e-3;) { const ny = Math.min(yb, (Math.floor((y + 1e-4) / top) + 1) * top); quad(x0_, z0_, x1_, z1_, y, ny, f); y = ny; } }
+    }
+    const ge = new THREE.BufferGeometry(); ge.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); ge.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); ge.computeVertexNormals();
+    const me = new THREE.Mesh(ge, mat); me.receiveShadow = true; me.userData.wall = true; return me;
+  };
+  { const zf = z1 + 0.05;
+    room.front.add(panels(M0.panel, [[xl, zf, -gap / 2, zf, 0, H], [gap / 2, zf, xr, zf, 0, H], [-gap / 2, zf, 0, zf, doorH, H], [0, zf, gap / 2, zf, doorH, H]]));
+    const bk = 0.3, ps = M0.panelSide || M0.panel;
+    g.add(panels(ps, [[xl - bk, z1, xl - bk, z0 - bk, 0, H], [xr + bk, z0 - bk, xr + bk, z1, 0, H]]));
+    g.add(panels(M0.panel, [[xl - bk, z0 - bk, xr + bk, z0 - bk, 0, H]]));
+    // encadrement de la porte (couleur des bandes du mur)
+    const lowM = M(C.low); for (const sx of [-1, 1]) box(room.front, 0.35, doorH, 0.3, lowM, sx * (gap / 2 + 0.17), doorH / 2, zf - 0.1); box(room.front, gap + 0.7, 0.35, 0.3, lowM, 0, doorH + 0.17, zf - 0.1); }
+  // 3. plafond juste au-dessus de la 2e rangée : uni, dans la teinte claire des panneaux (même texture, donc bleu dans les Boutiques)
+  { const ge = new THREE.PlaneGeometry(W + 2, z1 - z0 + 3).rotateX(Math.PI / 2), U = ge.attributes.uv, [cu, cv] = M0.ceilUV || [0.06, 0.6];
+    for (let i = 0; i < U.count; i++) U.setXY(i, cu, cv);
+    const c = new THREE.Mesh(ge, mat); c.position.set(cxm, H, (z0 + z1) / 2 + 0.8); g.add(c); }
+  // 4. la coque : quoi qu'il arrive, autour de la pièce il n'y a que du noir (jamais la plage ni la mer)
   { const sh = new THREE.Mesh(new THREE.BoxGeometry(W + 8, 60, z1 - z0 + 30), new THREE.MeshBasicMaterial({ color: '#07070b', side: THREE.BackSide })); sh.position.set(cxm, 20, (z0 + z1) / 2 + 11); sh.userData.noToon = true; g.add(sh); }
 }
 async function buildModelRoom(id, def, ox, oz, oy, g) {
@@ -149,6 +189,7 @@ async function buildModelRoom(id, def, ox, oz, oy, g) {
     g.updateMatrixWorld(true);
   }
   // le modèle n'a pas de mur à droite (on voyait la mer) : on recopie le mur de gauche, en miroir, de l'autre côté
+  let rightWall = null;
   if (M0.closeRight) {
     let wm = null; const wo = src.getObjectByName(M0.closeRight); if (wo) wo.traverse(o => { if (o.isMesh && !wm) wm = o; });
     if (wm) {
@@ -160,7 +201,7 @@ async function buildModelRoom(id, def, ox, oz, oy, g) {
         const ng = new THREE.BufferGeometry(), get = ['getX', 'getY', 'getZ', 'getW'];
         for (const nm in geo.attributes) { const a = geo.attributes[nm], is = a.itemSize, arr = new Float32Array(keep.length * 3 * is); let o = 0; for (const t of keep) for (let j = 0; j < 3; j++) { const q = vi(t * 3 + j); for (let c = 0; c < is; c++) arr[o++] = a[get[c]](q); } ng.setAttribute(nm, new THREE.BufferAttribute(arr, is)); }
         const lx1 = (floorB.max.x - cx) * k, R = new THREE.Matrix4().makeTranslation(lx0 + lx1, 0, 0).multiply(new THREE.Matrix4().makeScale(-1, 1, 1));
-        const wmat = wm.material.clone(); wmat.side = THREE.DoubleSide; const wr = new THREE.Mesh(ng, wmat); wr.matrixAutoUpdate = false; wr.matrix.copy(R.multiply(toG)); wr.castShadow = wr.receiveShadow = true; g.add(wr); g.updateMatrixWorld(true);
+        const wmat = wm.material.clone(); wmat.side = THREE.DoubleSide; const wr = new THREE.Mesh(ng, wmat); rightWall = wr; wr.matrixAutoUpdate = false; wr.matrix.copy(R.multiply(toG)); wr.castShadow = wr.receiveShadow = true; g.add(wr); g.updateMatrixWorld(true);
       }
     }
   }
@@ -184,7 +225,10 @@ async function buildModelRoom(id, def, ox, oz, oy, g) {
   // lumière douce de Centre Pokémon
   { const [sky, ground] = M0.hemi || ['#fff6f0', '#e8b8b8']; g.add(new THREE.HemisphereLight(sky, ground, 0.55)); }
   room.lampColor = M0.lampColor || '#fff1e6'; room.lampI = def.lampI || 220;
-  if (M0.enclose) encloseModelRoom(g, room, M0, { x0, x1, z0, z1, xl, xr, gap });
+  if (M0.enclose) {
+    const walls = []; const wo = src.getObjectByName(M0.closeRight || 'Wall'); if (wo) wo.traverse(o => { if (o.isMesh && !walls.length) walls.push(o); }); if (rightWall) walls.push(rightWall);
+    if (walls.length) encloseModelRoom(g, room, M0, { x0, x1, z0, z1, xl, xr, gap, walls });
+  }
   { const side = (def.art && def.art.side) || M0.posters; if (side && M0.enclose) side.slice(0, 2).forEach((p, i) => frame(g, i ? xr - 0.08 : xl + 0.08, 3.6, -2, i ? -Math.PI / 2 : Math.PI / 2, p, 2.4, 3.2)); }   // deux affiches simples, une par mur
   if (M0.extra) M0.extra(g, room, src);
   EXTRA_LANDS.push(room); ROOMS[id] = room;
@@ -614,12 +658,12 @@ const gymExtra = (T = ROCK) => (g, room) => {
   }
 };
 DEFS.arene = { name: 'Arène de Galetville', w: 52, d: 76, floor: ['pierre'], wall: '#7d7264', low: '#5a5046', wallH: 14, windows: 0, door: 8, music: 'tropical', extra: gymExtra(ROCK) };
-DEFS.centre.model = { src: 'assets/pokecenter-rse/scene.gltf', depth: 26, closeRight: 'Wall', closeW: 3.6, wallT: 1.7, enclose: { wall: '#f6ecdf', low: '#e07a2e', ceil: '#fbf6ee' }, posters: [CARTE('pika'), CARTE('meganium')], hide: ['TY_Chansey', 'Occlusion'],
+DEFS.centre.model = { src: 'assets/pokecenter-rse/scene.gltf', depth: 26, closeRight: 'Wall', closeW: 3.6, wallT: 1.7, panel: { u: [0, 0.125], v: [0.5, 0.719], w: 3.467 }, panelSide: { u: [0.25, 0.375], v: [0.5, 0.719], w: 3.467 }, enclose: { wall: '#f6ecdf', low: '#e07a2e', ceil: '#f2dcc2' }, posters: [CARTE('pika'), CARTE('meganium')], hide: ['TY_Chansey', 'Occlusion'],
   npcAt: { joelle: [1.9, -9.6, 0], capa: [-8.2, -9.4, 0.25] },   // derrière le comptoir : l'infirmière entre la machine de soin et le PC, Mémoria dans l'aile gauche
   solid: [['Balcony'], ['Bookshelf'], ['HealingMachine'], ['PC_02'], ['Tree'], ['Table'], ['Chair_01'], ['Chair_02'], ['Chair_03'], ['Chair_04'], ['Chair_05'], ['Chair_06'], ['Escalator', 0.4]] };
 // les Boutiques : le même bâtiment, tout en bleu ; plus de machine de soin ni de Leuphorie, les sièges passent à gauche (l'escalator à droite)
 DEFS.boutique.model = { ...DEFS.centre.model, recolor: toBlue, hide: ['TY_Chansey', 'Occlusion', 'HealingMachine_GRP'], mirror: ['TableChair_GRP', 'Escalator'],
-  hemi: ['#f2f7ff', '#b8cde8'], lampColor: '#eef5ff', enclose: { wall: '#e9f1fb', low: '#2a6fc4', ceil: '#f4f8fd' }, posters: [CARTE('pika'), CARTE('arcanin')],
+  hemi: ['#f2f7ff', '#b8cde8'], lampColor: '#eef5ff', enclose: { wall: '#e9f1fb', low: '#2a6fc4', ceil: '#d9e5f4' }, posters: [CARTE('pika'), CARTE('arcanin')],
   npcAt: { vendeur: [-3.4, -9.6, 0], soin: [3.2, -9.6, 0], rachat: [-19.5, -7.6, 0] },   // Poké Balls à gauche du comptoir, soins à droite, rachat dans l'aile gauche
   solid: [['Balcony'], ['Bookshelf'], ['PC_02'], ['Tree'], ['Table'], ['Chair_01'], ['Chair_02'], ['Chair_03'], ['Chair_04'], ['Chair_05'], ['Chair_06'], ['Escalator', 0.4]],
   extra: shopModelExtra };
