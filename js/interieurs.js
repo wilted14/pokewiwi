@@ -183,6 +183,9 @@ const DEFS = {
       // grande table avec les trois Poké Balls des starters
       box(g, 10, 1.5, 3.4, M('#f4f4f4'), 0, 0.75, -3); box(g, 10.4, 0.25, 3.8, M('#3d6b4a'), 0, 1.6, -3);
       room.boxes.push({ x0: room.x - 5.2, x1: room.x + 5.2, z0: room.z - 4.9, z1: room.z - 1.1 });
+      // le terminal du WiWiDex, à côté de son archiviste
+      box(g, 1.6, 1.5, 0.9, M('#2a3140', { roughness: 0.5 }), 2.4, 0.75, -10.6); box(g, 1.3, 0.85, 0.08, M('#5fe0c8', { emissive: '#2fb39a', emissiveIntensity: 0.8 }), 2.4, 2.05, -10.25); box(g, 1.5, 1.05, 0.12, M('#1d222c'), 2.4, 2.05, -10.32);
+      room.boxes.push({ x0: room.x + 1.5, x1: room.x + 3.3, z0: room.z - 11.1, z1: room.z - 10.1 });
       for (let i = 0; i < 3; i++) { const b = new THREE.Group(); b.position.set(-3 + i * 3, 2.15, -3); g.add(b); const t = new THREE.Mesh(new THREE.SphereGeometry(0.42, 20, 10, 0, TAU, 0, Math.PI / 2), M('#e3350d', { roughness: 0.25 })), u = new THREE.Mesh(new THREE.SphereGeometry(0.42, 20, 10, 0, TAU, Math.PI / 2, Math.PI / 2), M('#ffffff', { roughness: 0.25 })); b.add(t, u); }
       // machines et écrans
       for (const s of [-1, 1]) { box(g, 4, 4.5, 2.2, M('#d9dde2', { metalness: 0.35, roughness: 0.4 }), s * 15, 2.25, -5); const sc = new THREE.Mesh(new THREE.PlaneGeometry(3, 2), new THREE.MeshStandardMaterial({ color: '#3ecf8e', emissive: '#3ecf8e', emissiveIntensity: 0.8 })); sc.position.set(s * 15, 3, -3.85); g.add(sc); room.boxes.push({ x0: room.x + s * 15 - 2.2, x1: room.x + s * 15 + 2.2, z0: room.z - 6.2, z1: room.z - 3.8 }); }

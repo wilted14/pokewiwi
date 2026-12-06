@@ -35,6 +35,7 @@ import { initGare, gareWD, garePlateau, gareDip, gareBlocked, gareTint, gareClea
 import { NORD_Z, initNeige, neigeWD, neigeH, aeroFlat, neigeBlocked, neigeSurface, neigeGround, neigeZone, neigeFenceSkip, neigePatches, buildNeige, neigeSync, neigeUpdate, neigeNpcs, neigeWalkers, neigeObjective } from './neige.js';
 import { initSable, sablePatches, buildSable, sableSync, sableUpdate, sableNpcs, sableWalkers, sableObjective } from './sable.js';
 import { initFossiles, fossileNpcs, buildFossiles, fossilesUpdate } from './fossiles.js';
+import { wiwidexLines, checkWiwidex } from './wiwidex.js';
 
 let X = null;
 const $ = id => document.getElementById(id);
@@ -1636,6 +1637,7 @@ const NPC_DEFS = [
   { id: 'maman', name: 'Maman', look: C.maman, room: 'maison_joueur', at: [-3, -2, 0.5], talk: talkMaman },
   { id: 'prof', name: 'Prof. Fougère', look: C.prof, room: 'labo', at: [-7.5, -0.5, 0.5], talk: talkProf },
   { id: 'rival', name: 'Basile', look: C.rival, room: 'labo', at: [7.5, -0.5, -0.5], talk: talkRival, when: f => !f.rivalParti },
+  { id: 'wiwidex', name: 'Wiwi', title: 'Archiviste du WiWiDex', look: C.capa, room: 'labo', at: [0, -9.4, 0], talk: talkWiwidex, when: f => !!f.starter },
   { id: 'margot', name: 'Margot', look: C.margot, at: [6, 168, Math.PI], talk: talkMargot },
   { id: 'vieux', name: 'Papy Ernest', look: C.vieux, at: [-22, 138, 1.2], talk: talkVieux },
   { id: 'theo', name: 'Théo', title: 'Gamin', look: C.theo, at: [14, 88, -1.4], trainer: { team: [{ dex: 19, level: 4 }, { dex: 396, level: 4 }], prize: 160, intro: ['Hé toi ! Nos regards se sont croisés : c\'est la loi des dresseurs !', 'Mon Rattata a mangé trois croquettes ce matin. Il est IN-AR-RÊ-TA-BLE.'], lose: ['Quoi ?! J\'aurais dû lui donner une quatrième croquette…'], win: 'Ha ! Les croquettes, c\'est la clé !', after: 'Ma maman dit que perdre, ça forge le caractère. Mon caractère est très forgé aujourd\'hui.' } },
@@ -2040,6 +2042,13 @@ async function talkProf(npc) {
   }
   if (!f.badge1) return talk(npc, ['Galetville est au nord ! Pense à capturer quelques Pokémon en chemin : une équipe variée, c\'est la clé.', 'Les Pokémon Roche de Max détestent l\'eau et les plantes. Comme moi, le lundi.']);
   return talk(npc, ['Le Badge Rocaille ! Bravo {nom} ! Je le savais. Enfin, je l\'espérais. Enfin, j\'avais parié contre toi, mais ne le dis à personne.']);
+}
+/** l'Archiviste du WiWiDex (labo du Prof. Fougère) : la quête des 20 Pokémon par génération */
+async function talkWiwidex(npc) {
+  const p = P();
+  await talk(npc, wiwidexLines(p));
+  const msgs = checkWiwidex(p);
+  if (msgs.length) { Sound.sfx && Sound.sfx('confirm', 0.8); await talk(npc, msgs); X.saveGame(); X.updateHUD(true); }
 }
 async function talkRival(npc) { await talk(npc, ['Le Prof t\'attend ! Moi je suis là depuis 6 h du matin. Je n\'ai pas mangé. Je suis prêt à tout.']); }
 async function talkVieux(npc) {

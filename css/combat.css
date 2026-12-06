@@ -455,3 +455,8 @@ body.tm-dragging,body.tm-dragging *{cursor:grabbing!important}
 .tm-slot.drop-on{border-color:#5ad17a!important;background:rgba(90,209,122,.18)!important;box-shadow:0 0 0 3px rgba(90,209,122,.35)}
 .tm-coll.drop-on{outline:3px dashed #ff8a5a;outline-offset:6px;border-radius:14px;background:rgba(255,138,90,.08)}
 .tc.tm-drag{touch-action:pan-y}
+/* objet tenu de l'adversaire : n'apparaît qu'après son premier effet en combat */
+.bt.held{width:auto;height:auto;padding:1px 9px;border-radius:999px;font-size:13px;font-weight:900;white-space:nowrap;color:#2a1f05;background:linear-gradient(90deg,#fff3c4,#ffd84a);border:2px solid #263040;box-shadow:0 2px 0 rgba(0,0,0,.35)}
+.bt.held.gone{color:#4a5566;background:#d5dde5;text-decoration:line-through;opacity:.8}
+.bt.held.pop{animation:heldPop .6s cubic-bezier(.3,1.6,.5,1)}
+@keyframes heldPop{0%{transform:scale(0) rotate(-12deg)}60%{transform:scale(1.35) rotate(4deg)}100%{transform:scale(1)}}

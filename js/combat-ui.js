@@ -389,6 +389,11 @@ function renderPanels() {
   if (S.w.shiny) tg.appendChild(el('span', 'bt shiny', '✨')); if (S.w.alpha) tg.appendChild(el('span', 'bt alpha', 'α')); if (S.w.legend) tg.appendChild(el('span', 'bt legend', '★'));
   if (foe.ace) tg.appendChild(el('span', 'bt ace', '★ AS'));
   if (S.p.dexCaught.has(foe.dex)) tg.appendChild(el('span', 'bt caught', '●'));
+  // objet tenu de l'adversaire : visible seulement une fois qu'il a agi pendant le combat
+  if (S.B && S.B.revealed && S.B.revealed.has(foe) && foe.item && HELD[foe.item]) {
+    const gone = !!(S.B.used && S.B.used.has(foe)), it = ITEMS[foe.item], h = el('span', 'bt held' + (gone ? ' gone' : ''), `${it && it.emoji ? it.emoji + ' ' : '🎒 '}${HELD[foe.item][0]}`);
+    h.title = gone ? `${HELD[foe.item][0]} (utilisé ou perdu)` : `${HELD[foe.item][0]} : ${HELD[foe.item][1]}`; tg.appendChild(h);
+  }
   // Poké Balls de l'équipe : pleines = encore debout, grises = K.O., creuses = place vide (comme dans les jeux)
   const balls = (id, side) => {
     const box = $(id), sd = S.B && S.B.sides[side], show = !!sd && !(side === 1 && sd.wild);
@@ -605,7 +610,10 @@ async function awardExp(foe) {
   const B = S.B, gain = Math.round(expYield(foe) * (S.trainer ? 1.5 : 1)), parts = B.sides[0].participants;
   S.leveled = S.leveled || []; S.capSaid = S.capSaid || new Set();
   const cap = levelCap(S.p);
-  for (let k = 0; k < S.team.length; k++) {
+  // d'abord les Pokémon qui ont combattu (leur gain est annoncé), puis les autres (Multi Exp : une seule phrase pour tous)
+  const order = S.team.map((_, k) => k).sort((a, b) => (parts.has(b) ? 1 : 0) - (parts.has(a) ? 1 : 0));
+  let othersSaid = false;
+  for (const k of order) {
     const m = S.team[k]; if (m.hp <= 0 || m.level >= 100) continue;
     // EV : chaque K.O. entraîne la statistique la plus forte de l'adversaire (même au plafond de niveau)
     if (parts.has(k)) { const b = (DEX[foe.dex] || {}).stats; if (b) { const top = ['pv', 'atk', 'def', 'spa', 'spd', 'spe'].reduce((a, c) => b[c] > b[a] ? c : a, 'pv'); m.evs = m.evs || {}; const tot = Object.values(m.evs).reduce((s, x) => s + x, 0), add = Math.min(S.trainer ? 4 : 2, 510 - tot, 252 - (m.evs[top] || 0)); if (add > 0) m.evs[top] = (m.evs[top] || 0) + add; } }
@@ -614,7 +622,8 @@ async function awardExp(foe) {
       continue;
     }
     const amt = parts.has(k) ? gain : Math.max(1, Math.floor(gain / 2));
-    await say(parts.has(k) ? `${UP(m.name)} gagne ${amt} points d'Exp. !` : `${UP(m.name)} gagne ${amt} points d'Exp. grâce au Multi Exp !`, 350);
+    if (parts.has(k)) await say(`${UP(m.name)} gagne ${amt} points d'Exp. !`, 350);
+    else if (!othersSaid) { othersSaid = true; await say("Les autres Pokémon de l'équipe gagnent aussi de l'Exp. grâce au Multi Exp !", 350); }
     const ups = addExp(m, amt, cap);
     if (k === B.sides[0].active) renderPanels();
     for (const u of ups) {
@@ -708,6 +717,7 @@ async function play(ev) {
       case 'faint': camFocus(e.side, 0.75, 0.5); shake(0.5); await animFaint(e.side); camReset(); renderPanels(); await say(e.text, 700); break;
       case 'recall': await say(e.text, 150); if (e.side === 0) await animRecall(); else { await tween(300, k => { S.w.shrink = 1 - k; }); } break;
       case 'send': if (e.side === 0) { spawnOwn(S.B.act(0)); renderPanels(); await say(e.text, 150); await animSend(); } else { const nx = S.B.act(1); S.wildMon = nx; swapFake(S.w, nx); S.w.shrink = 0; await say(e.text, 150); X.Sound.throw(); await tween(400, k => { S.w.shrink = k; }); X.Sound.cry(false); } renderPanels(); break;
+      case 'item': if (e.side === 1) { renderPanels(); const h = $('bFoeTags').querySelector('.bt.held'); if (h) h.classList.add('pop'); X.Sound.sfx('click', 0.6); if (e.text) await say(e.text, 350); } break;
       default: await say(e.text);
     }
   }

@@ -284,7 +284,21 @@ export class Battle {
   /** objet tenu par le Pokémon actif (null s'il est consommé, arraché ou si le Pokémon est K.O.) */
   item(i) { const m = this.act(i); if (!m || !m.item || !HELD[m.item]) return null; this.used = this.used || new Map(); return this.used.has(m) ? null : m.item; }
   /** l'objet est consommé (baie, herbe, ceinture) ou perdu pour ce combat (Sabotage) */
-  useItem(i, ev, text, how = 'consumed') { const m = this.act(i); (this.used = this.used || new Map()).set(m, how); if (text) ev.push({ t: 'msg', side: i, text }); }
+  useItem(i, ev, text, how = 'consumed') { const m = this.act(i); (this.used = this.used || new Map()).set(m, how); if (text) ev.push({ t: 'msg', side: i, text }); this.reveal(i, ev); }
+  /** l'objet tenu se dévoile la 1re fois qu'il agit : le combat l'affiche alors près des PV de l'adversaire.
+      loud : l'effet est discret (bonus de dégâts…), on l'annonce par un message */
+  reveal(i, ev, loud = false) {
+    const m = this.act(i); if (!m || !m.item || !HELD[m.item]) return;
+    const r = this.revealed || (this.revealed = new Set()); if (r.has(m)) return; r.add(m);
+    ev.push({ t: 'item', side: i, id: m.item, text: loud && i === 1 ? `🎒 ${this.name(i)} tient ${HELD[m.item][0]} !` : '' });
+  }
+  /** effets discrets des objets au moment d'un coup qui touche */
+  procHit(i, j, M, r, ev) {
+    const phys = M.cat === 'phy', ai = this.item(i), dj = i !== j ? this.item(j) : null;
+    if (ai === 'orbe_vie') this.reveal(i, ev);   // le message de recul de l'Orbe Vie suit
+    else if ((ai === 'ceinture_pro' && r.eff > 1) || ((ai === 'bandeau_muscle' || ai === 'bandeau_choix') && phys) || ((ai === 'lunettes_sages' || ai === 'lunettes_choix') && !phys) || (ai === 'lentilscope' && r.crit)) this.reveal(i, ev, true);
+    if ((dj === 'veste_combat' && !phys) || (dj === 'evoluroc' && canEvolve(this.act(j)))) this.reveal(j, ev, true);
+  }
   /** baies et herbes : vérifiées après chaque action */
   itemCheck(ev) {
     for (const i of [0, 1]) {
@@ -425,7 +439,7 @@ export class Battle {
     if (this.field.weather === w) return false;
     this.field.weather = w; this.field.wT = by != null && this.item(by) === WEATHER_ROCK[w] ? 8 : 5;
     if (by != null && ['drizzle', 'drought', 'sand-stream', 'snow-warning'].includes(this.ab(by))) this.talMsg(by, ev);
-    ev.push({ t: 'msg', text: Object.values(WEATHER).find(x => x[0] === w)[1] }); return true;
+    ev.push({ t: 'msg', text: Object.values(WEATHER).find(x => x[0] === w)[1] }); if (by != null && this.item(by) === WEATHER_ROCK[w]) this.reveal(by, ev, true); return true;
   }
   setTerrain(t, ev) { if (this.field.terrain === t) return false; this.field.terrain = t; this.field.tT = 5; ev.push({ t: 'msg', text: TERRAIN[t + '-terrain'][2] }); return true; }
   /**
@@ -449,6 +463,7 @@ export class Battle {
     const prio = i => { const a = actions[i]; const mv = a.idx >= 0 ? this.movesOf(i)[a.idx] : null; const M = mv ? MOVES[mv.id] : null; if (!M) return 0; let p = M.prio + (this.ab(i) === 'prankster' && M.cat === 'sta' ? 1 : 0) + (this.ab(i) === 'gale-wings' && M.type === 'Vol' && this.act(i).hp >= maxHp(this.act(i)) ? 1 : 0); if (this.field.terrain === 'grassy' && mv.id === 'grassy-glide' && this.grounded(i)) p++; return p; };
     const room = this.field.room ? -1 : 1;
     movers.sort((x, y) => prio(y) - prio(x) || room * (this.stat(y, 'spe') - this.stat(x, 'spe')) || (this.rand() < 0.5 ? -1 : 1));
+    { const [f, o] = movers; if (o != null && room > 0 && prio(f) === prio(o) && this.item(f) === 'mouchoir_choix' && this.stat(f, 'spe') / 1.5 <= this.stat(o, 'spe')) this.reveal(f, ev, true); }
     for (const i of movers) {
       if (this.over) break;
       if (this.act(i).hp <= 0) continue;
@@ -508,11 +523,12 @@ export class Battle {
       if (v.encore && --v.encore.n <= 0) { v.encore = null; ev.push({ t: 'msg', text: `L'Encore de ${this.name(i)} prend fin !` }); }
       if (v.disable && --v.disable.n <= 0) { v.disable = null; ev.push({ t: 'msg', text: `La capacité de ${this.name(i)} n'est plus bloquée !` }); }
       // objets tenus de fin de tour
-      const it = this.item(i);
+      const it = this.item(i), nIt = ev.length;
       if (it === 'restes') heal(i, maxHp(m) / 16, `${this.name(i)} récupère un peu de PV grâce aux Restes !`);
       else if (it === 'boue_noire') { if (this.types(i).includes('Poison')) heal(i, maxHp(m) / 16, `${this.name(i)} récupère un peu de PV grâce à la Boue Noire !`); else hurt(i, maxHp(m) / 8, `${this.name(i)} est blessé par la Boue Noire !`); }
       else if (it === 'orbe_flamme' && !m.status && !this.types(i).includes('Feu') && a !== 'water-veil') { m.status = 'BRN'; ev.push({ t: 'status', side: i, status: 'BRN', text: `${this.name(i)} est brûlé par l'Orbe Flamme !` }); }
       else if (it === 'orbe_toxik' && !m.status && !this.types(i).some(t => t === 'Poison' || t === 'Acier') && a !== 'immunity') { m.status = 'PSN'; m.tox = true; v.toxN = 0; ev.push({ t: 'status', side: i, status: 'PSN', text: `${this.name(i)} est gravement empoisonné par l'Orbe Toxik !` }); }
+      if (it && ev.length > nIt) this.reveal(i, ev);
       if (!alive(i)) continue;
       // talents de fin de tour
       if (a === 'speed-boost' && this.turn > 0) { this.talMsg(i, ev); this.boost(i, 'spe', 1, ev, false); }
@@ -554,7 +570,8 @@ export class Battle {
   hazards(i, ev) {
     const s = this.sides[i], c = s.cond, m = this.act(i); if (m.hp <= 0) return;
     if (c.healWish) { c.healWish = false; m.hp = maxHp(m); if (m.status !== 'KO') m.status = null; ev.push({ t: 'heal', side: i, hp: m.hp, text: `${this.name(i)} est entièrement soigné par le vœu !` }); }
-    if (this.item(i) === 'ballon') ev.push({ t: 'msg', side: i, text: `${this.name(i)} flotte grâce à son Ballon !` });
+    if (this.item(i) === 'ballon') { ev.push({ t: 'msg', side: i, text: `${this.name(i)} flotte grâce à son Ballon !` }); this.reveal(i, ev); }
+    if (this.item(i) === 'grosses_bottes' && (c.rocks || c.spikes || c.tspikes || c.web) && this.ab(i) !== 'magic-guard') this.reveal(i, ev, true);
     if (this.ab(i) === 'magic-guard' || this.item(i) === 'grosses_bottes') return;
     if (c.rocks) { const d = Math.max(1, Math.floor(maxHp(m) * typeEff('Roche', this.types(i)) / 8)); m.hp = Math.max(0, m.hp - d); ev.push({ t: 'dmg', side: i, amount: d, hp: m.hp, text: `Des pierres pointues blessent ${this.name(i)} !` }); }
     if (!this.grounded(i)) return;
@@ -856,7 +873,7 @@ export class Battle {
     if (id === 'uproar' && !(locked && vol.lock && vol.lock.kind === 'uproar')) { vol.lock = { kind: 'uproar', id, idx, n: 3 }; ev.push({ t: 'msg', text: `${this.name(i)} fait un BROUHAHA !` }); }
     let hits = M.hits ? (a === 'skill-link' ? M.hits[1] : M.hits[0] + Math.floor(this.rand() * (M.hits[1] - M.hits[0] + 1))) : 1;
     if (M.hits && M.hits[0] === 2 && M.hits[1] === 5 && !(a === 'skill-link')) { const r = this.rand(); hits = r < 0.35 ? 2 : r < 0.7 ? 3 : r < 0.85 ? 4 : 5; }
-    if (M.hits && M.hits[0] === 2 && M.hits[1] === 5 && a !== 'skill-link' && this.item(i) === 'des_pipes') hits = this.rand() < 0.5 ? 4 : 5;
+    if (M.hits && M.hits[0] === 2 && M.hits[1] === 5 && a !== 'skill-link' && this.item(i) === 'des_pipes') { hits = this.rand() < 0.5 ? 4 : 5; this.reveal(i, ev, true); }
     if (id === 'beat-up') hits = Math.max(1, s.mons.filter(m => m.hp > 0 && !m.status).length);
     const serene = a === 'serene-grace' ? 2 : 1, sheer = a === 'sheer-force' && ((M.ail && M.pow) || M.flinch || (M.stats && !M.self && !SELF_DROP.has(id) && M.pow)), dust = fa() === 'shield-dust' || this.item(j) === 'cape_furtive';
     let total = 0, n = 0, broke = false, subHit = false;
@@ -882,6 +899,7 @@ export class Battle {
       fv.hitThisTurn++; fv.dmgThisTurn += dmg; fv.lastHit = { from: i, amount: dmg, cat: M.cat }; foe._hits = (foe._hits || 0) + 1;
       if (fv.lock && fv.lock.kind === 'bide') fv.bideDmg = (fv.bideDmg || 0) + dmg;
       ev.push({ t: 'dmg', side: j, amount: dmg, hp: foe.hp, eff: fx !== undefined ? 1 : r.eff, crit: r.crit, text: r.crit ? 'Coup critique !' : '' });
+      if (fx === undefined) this.procHit(i, j, M, r, ev);
       if (full && foe.hp === 1 && fa() === 'sturdy') this.talMsg(j, ev, ': il encaisse le coup !');
       if (sash) this.useItem(j, ev, `${this.name(j)} tient bon grâce à sa Ceinture Force !`);
       if (dmg > 0 && this.item(j) === 'ballon') this.useItem(j, ev, `Le Ballon de ${this.name(j)} éclate !`, 'lost');
@@ -901,8 +919,9 @@ export class Battle {
     }
     if (id === 'struggle') { const d = Math.max(1, Math.floor(maxHp(me) / 4)); me.hp = Math.max(0, me.hp - d); ev.push({ t: 'dmg', side: i, amount: d, hp: me.hp, text: `${this.name(i)} subit le contrecoup !` }); }
     if (['explosion', 'self-destruct', 'misty-explosion', 'final-gambit'].includes(id)) me.hp = 0;
-    if (total && fx === undefined && me.hp > 0 && me.hp < maxHp(me) && this.item(i) === 'grelot_coque') { me.hp = Math.min(maxHp(me), me.hp + Math.max(1, Math.floor(total / 8))); ev.push({ t: 'heal', side: i, hp: me.hp, text: `${this.name(i)} récupère des PV grâce au Grelot Coque !` }); }
+    if (total && fx === undefined && me.hp > 0 && me.hp < maxHp(me) && this.item(i) === 'grelot_coque') { me.hp = Math.min(maxHp(me), me.hp + Math.max(1, Math.floor(total / 8))); ev.push({ t: 'heal', side: i, hp: me.hp, text: `${this.name(i)} récupère des PV grâce au Grelot Coque !` }); this.reveal(i, ev); }
     if (total && fx === undefined && me.hp > 0 && this.item(i) === 'orbe_vie' && a !== 'magic-guard') { const d = Math.max(1, Math.floor(maxHp(me) / 10)); me.hp = Math.max(0, me.hp - d); ev.push({ t: 'dmg', side: i, amount: d, hp: me.hp, text: `${this.name(i)} perd des PV à cause de l'Orbe Vie !` }); }
+    if (M.drain > 0 && total && fx === undefined && me.hp > 0 && this.item(i) === 'grosseracine') this.reveal(i, ev, true);
     if (id === 'wake-up-slap' && foe.status === 'SLP' && foe.hp > 0 && !subHit) { foe.status = null; ev.push({ t: 'status', side: j, status: null, text: `${this.name(j)} se réveille !` }); }
     if (id === 'smelling-salts' && foe.status === 'PAR' && foe.hp > 0 && !subHit) { foe.status = null; ev.push({ t: 'status', side: j, status: null, text: `${this.name(j)} n'est plus paralysé !` }); }
     if (id === 'spit-up') { for (const k of ['def', 'spd']) vol.st[k] = Math.max(-6, vol.st[k] - (vol.stock || 0)); vol.stock = 0; }
@@ -928,7 +947,7 @@ export class Battle {
       else if (f === 'effect-spore' && roll < 0.3 && !me.status && !this.types(i).includes('Plante')) { this.talMsg(j, ev); this.inflict(i, ['PSN', 'PAR', 'SLP'][Math.floor(this.rand() * 3)], ev, false); }
       else if (f === 'cute-charm' && roll < 0.3 && this.canAttract(i, j)) { this.talMsg(j, ev); vol.attract = true; ev.push({ t: 'msg', text: `${this.name(i)} tombe amoureux !` }); }
       if ((f === 'rough-skin' || f === 'iron-barbs') && a !== 'magic-guard') { const d = Math.max(1, Math.floor(maxHp(me) / 8)); me.hp = Math.max(0, me.hp - d); ev.push({ t: 'dmg', side: i, amount: d, hp: me.hp, text: `✦ ${talentName(f)} de ${this.name(j)} blesse ${this.name(i)} !` }); }
-      if (this.item(j) === 'casque_brut' && me.hp > 0 && a !== 'magic-guard') { const d = Math.max(1, Math.floor(maxHp(me) / 6)); me.hp = Math.max(0, me.hp - d); ev.push({ t: 'dmg', side: i, amount: d, hp: me.hp, text: `Le Casque Brut de ${this.name(j)} blesse ${this.name(i)} !` }); }
+      if (this.item(j) === 'casque_brut' && me.hp > 0 && a !== 'magic-guard') { const d = Math.max(1, Math.floor(maxHp(me) / 6)); me.hp = Math.max(0, me.hp - d); ev.push({ t: 'dmg', side: i, amount: d, hp: me.hp, text: `Le Casque Brut de ${this.name(j)} blesse ${this.name(i)} !` }); this.reveal(j, ev); }
       if (a === 'poison-touch' && foe.hp > 0 && !foe.status && this.rand() < 0.3) { this.talMsg(i, ev); this.inflict(j, 'PSN', ev, false); }
     }
     // suite des attaques sur plusieurs tours
@@ -953,6 +972,7 @@ export class Battle {
     if (id === 'future-sight' || id === 'doom-desire') { /* traité dans statusMove */ }
     // altération d'état et stats
     const secOk = !sheer && !dust;
+    if (this.item(j) === 'cape_furtive' && fa() !== 'shield-dust' && !sheer && foe.hp > 0 && !subHit && total && (M.ail || M.flinch || (M.stats && !M.self && !SELF_DROP.has(id)))) this.reveal(j, ev, true);
     if (M.ail && foe.hp > 0 && secOk && this.rand() * 100 < (M.ailP || 100) * serene) this.inflict(j, M.ail, ev, false, i, id === 'toxic' || id === 'poison-fang');
     if (M.stats && (this.rand() * 100 < (M.statP || 100) * serene)) {
       const self = M.self || SELF_DROP.has(id);
@@ -1063,9 +1083,9 @@ export class Battle {
     if (WEATHER[id]) { if (!this.setWeather(WEATHER[id][0], ev, i)) return fail(); return true; }
     if (TERRAIN[id]) { if (!this.setTerrain(TERRAIN[id][0], ev)) return fail(); return true; }
     switch (id) {
-      case 'reflect': if (c.reflect) return fail(); c.reflect = this.item(i) === 'lumargile' ? 8 : 5; ev.push({ t: 'msg', text: 'Protection augmente la résistance aux attaques physiques !' }); return true;
-      case 'light-screen': if (c.lightScreen) return fail(); c.lightScreen = this.item(i) === 'lumargile' ? 8 : 5; ev.push({ t: 'msg', text: 'Mur Lumière augmente la résistance aux attaques spéciales !' }); return true;
-      case 'aurora-veil': if (c.veil || !['hail', 'snow'].includes(this.weather())) return fail(); c.veil = this.item(i) === 'lumargile' ? 8 : 5; ev.push({ t: 'msg', text: 'Voile Aurore protège l’équipe !' }); return true;
+      case 'reflect': if (c.reflect) return fail(); c.reflect = this.item(i) === 'lumargile' ? (this.reveal(i, ev, true), 8) : 5; ev.push({ t: 'msg', text: 'Protection augmente la résistance aux attaques physiques !' }); return true;
+      case 'light-screen': if (c.lightScreen) return fail(); c.lightScreen = this.item(i) === 'lumargile' ? (this.reveal(i, ev, true), 8) : 5; ev.push({ t: 'msg', text: 'Mur Lumière augmente la résistance aux attaques spéciales !' }); return true;
+      case 'aurora-veil': if (c.veil || !['hail', 'snow'].includes(this.weather())) return fail(); c.veil = this.item(i) === 'lumargile' ? (this.reveal(i, ev, true), 8) : 5; ev.push({ t: 'msg', text: 'Voile Aurore protège l’équipe !' }); return true;
       case 'safeguard': if (c.safeguard) return fail(); c.safeguard = 5; ev.push({ t: 'msg', text: "Rune Protect protège l'équipe des altérations d'état !" }); return true;
       case 'mist': if (c.mist) return fail(); c.mist = 5; ev.push({ t: 'msg', text: "La Brume protège l'équipe des baisses de stats !" }); return true;
       case 'tailwind': if (c.tailwind) return fail(); c.tailwind = 4; ev.push({ t: 'msg', text: 'Un Vent Arrière souffle derrière ton équipe !'.replace('ton équipe', i === 0 ? 'ton équipe' : "l'équipe adverse") }); return true;

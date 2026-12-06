@@ -31,6 +31,7 @@ import { actOf, HELD, boundFromDefault, ACTIONS, BIND, RESERVED, keyName, keyOf,
 import { CFG, ECO, ITEMS, LOTS, BALLS, ISLANDS, FIGUREHEADS, ACCESSORIES, HULL_PATTERNS, HULL_FINISHES, TRAINERS, LOOK_PARTS, STRAT_SHOP } from './config.js';
 import { badgeCount } from './regles.js';
 import { BADGES as BADGE_LIST, badgeIcon } from './badges.js';
+import { wiwidexProgress, checkWiwidex, hasCharmeWiwi, ligueBattue, celestesOuvertes, WIWI_GOAL, charmeImg, charmeAward } from './wiwidex.js';
 
 window.__moduleLoaded = true;
 const $ = id => document.getElementById(id);
@@ -590,7 +591,8 @@ function renderBag() {
     }
   } else if (bagTab === 'items') {
     const list = itemsList(p);
-    if (!list.length) grid.appendChild(el('p', 'empty', 'Aucun objet. Sur les îles, marche sur les Poké Balls qui brillent pour ramasser des trésors !'));
+    if (p.adv && hasCharmeWiwi(p)) { const d = card('item charme'); mk(d, 'em').appendChild(charmeImg('charme-ic')); mk(d, 'nm', 'Charme WiWi'); mk(d, 'qty', 'Objet clé'); mk(d, 'ds', 'La preuve que ton WiWiDex est complet : 20 Pokémon de chaque génération !'); grid.appendChild(d); }
+    if (!list.length && !(p.adv && hasCharmeWiwi(p))) grid.appendChild(el('p', 'empty', 'Aucun objet. Sur les îles, marche sur les Poké Balls qui brillent pour ramasser des trésors !'));
     for (const it of list) { const d = card('item'); mk(d, 'em', it.emoji); mk(d, 'nm', it.name); mk(d, 'qty', '×' + it.n); mk(d, 'ds', it.desc); d.appendChild(priceBar(it.price * it.n, it.n > 1 ? `${it.n} × ${fmt(it.price)}` : 'Prix de vente')); grid.appendChild(d); }
   } else if (bagTab === 'balls') {
     for (const b of BALLS) { const n = p.balls[b.id] || 0; if (!n) continue; const d = card('ball'); const im = el('img', 'bimg'); im.src = b.img; d.appendChild(im); mk(d, 'nm', b.name); mk(d, 'qty', '×' + n); mk(d, 'ds', b.desc); d.appendChild(priceBar(b.price, 'Prix en boutique')); grid.appendChild(d); }
@@ -1910,7 +1912,7 @@ function makePortrait(p) {
     for (let y = 0; y < S; y++) img.data.set(px.subarray((S - 1 - y) * S * 4, (S - y) * S * 4), y * S * 4);   // l'image arrive à l'envers
     c2.putImageData(img, 0, 0);
     portraitURL = cv.toDataURL('image/png');
-    const a = $('ahAva'); if (a) { a.style.backgroundImage = `url(${portraitURL}), radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--bar1) 60%, #fff 40%), var(--bar2) 75%)`; a.textContent = ''; a.classList.add('has-photo'); }
+    applyHudPhoto(p);
   } catch (e) { console.warn('Portrait impossible', e); }
   portraitBusy = false;
 }
@@ -1919,8 +1921,9 @@ function renderAdvBar(p) {
   const team = teamOf(p), r = rankOf(p.xp), badges = p.adv.badges || [];
   const key = [p.adv.flags.starter, p.money, p.xp, badges.join(), p.dexSeen.size, p.dexCaught.size, team.map(m => [m.uid, m.hp, m.level, m.exp, m.status, m.name].join(':')).join('|')].join('#');
   if (key === advHudKey) return; advHudKey = key;
+  { const msgs = checkWiwidex(p); if (msgs.length) (/Charme WiWi/.test(msgs[0]) ? (Sound.sfx('confirm', 0.9), charmeAward()) : Promise.resolve()).then(() => msgs.forEach((m, i) => setTimeout(() => { toast(m.replace(/[{][/]?b[}]/g, ''), 4200); if (!i) Sound.sfx('confirm', 0.8); }, i * 4400))); }
   // carte de dresseur
-  if (!portraitURL) $('ahAva').textContent = (p.cfg.pseudo || '?').slice(0, 1).toUpperCase();
+  applyHudPhoto(p);
   $('ahName').textContent = p.cfg.pseudo;
   $('ahRankN').textContent = r.level; $('ahRank').textContent = ['Débutant', 'Junior', 'Confirmé', 'As', 'Élite', 'Maître'][r.level - 1] || r.name;
   // la carte de profil prend le type du starter (Plante / Feu / Eau)
@@ -1980,22 +1983,133 @@ function openAdvMenu() {
     ['🏠', 'Écran titre', '', () => { if (confirm('Retourner à l’écran titre ? Tout ce qui n’a pas été sauvegardé sera perdu.')) location.reload(); }],
   ];
   for (const [ic, label, key, fn] of items) { const b = el('button', 'am-btn'); b.append(el('span', 'am-ic', ic), el('b', '', label)); if (key) b.appendChild(el('kbd', '', key)); b.addEventListener('click', () => { Sound.blip(); fn(); }); g.appendChild(b); }
-  $('advMenu').querySelector('.am-title').textContent = `Menu — ${p.cfg.pseudo}`;
+  // en-tête : photo de profil (clic : la changer) + pseudo
+  const head = $('amHead'); head.innerHTML = '';
+  const av = avatarEl(p); av.title = 'Changer ma photo de profil'; av.addEventListener('click', () => { Sound.blip(); closeModal('advMenu'); openTrainerCard(true); });
+  const who = el('div', 'am-who'), edit = el('button', 'am-edit', '✏️ Changer ma photo');
+  edit.addEventListener('click', () => { Sound.blip(); closeModal('advMenu'); openTrainerCard(true); });
+  who.append(el('small', '', 'Menu'), el('b', '', p.cfg.pseudo), edit); head.append(av, who);
+  // la quête du WiWiDex, directement dans le menu
+  const q = $('amQuest'); q.innerHTML = ''; q.append(wiwiQuestEl(p));
   Sound.sfx('open', 0.5); openModal('advMenu');
 }
-function openTrainerCard() {
-  const p = cur(), c = $('trainerCard'); c.innerHTML = '';
+/** le panneau de la quête du WiWiDex : progression par génération, puis la récompense en bas */
+function wiwiQuestEl(p) {
+  const prog = wiwidexProgress(p), done = prog.filter(g => g.n >= g.goal).length;
+  const total = prog.reduce((s, g) => s + Math.min(g.n, g.goal), 0), max = WIWI_GOAL * prog.length;
+  const q = el('div', 'wq');
+  const head = el('div', 'wq-head'), ttl = el('div');
+  ttl.append(el('div', 'wq-kicker', '✦ Grande quête ✦'), el('div', 'wq-title', 'WiWiDex'));
+  const cnt = el('div', 'wq-count', String(total)); cnt.append(el('small', '', ` / ${max}`), el('em', '', 'Pokémon réunis'));
+  head.append(ttl, cnt); q.append(head);
+  const all = el('div', 'wq-all'); all.style.setProperty('--w', (total / max * 100).toFixed(1) + '%'); q.append(all);
+  q.append(el('p', 'wq-sub', `Attrape ${WIWI_GOAL} Pokémon différents dans chacune des 9 générations !`));
+  const gens = el('div', 'wq-gens');
+  for (const g of prog) {
+    const ok = g.n >= g.goal, d = el('div', 'wq-gen' + (ok ? ' done' : '')), n = el('b', '', String(Math.min(g.n, g.goal)));
+    n.append(el('small', '', '/' + g.goal)); d.style.setProperty('--w', Math.min(100, g.n / g.goal * 100) + '%');
+    d.append(el('span', '', 'Gén. ' + g.gen), n, el('i')); gens.append(d);
+  }
+  { const d = el('div', 'wq-gen sum' + (done === 9 ? ' done' : '')), n = el('b', '', String(done)); n.append(el('small', '', '/9')); d.style.setProperty('--w', done / 9 * 100 + '%'); d.append(el('span', '', 'Finies'), n, el('i')); gens.append(d); }
+  q.append(gens);
+  // la récompense, en bas, bien en vue
+  const got = hasCharmeWiwi(p), rw = el('div', 'wq-reward' + (got ? ' got' : '')), charm = el('div', 'wq-charm'), txt = el('div', 'wq-rtxt');
+  charm.append(charmeImg());
+  txt.append(el('small', '', got ? 'Récompense obtenue !' : 'Récompense'), el('b', '', 'Charme WiWi'), el('span', '', '+ le cadre de profil arc-en-ciel WiWi'));
+  rw.append(charm, txt, el('div', 'wq-lock', got ? '✔ Dans ton sac' : `🔒 ${done}/9`)); q.append(rw);
+  const cel = celestesOuvertes(p), bonus = el('div', 'wq-bonus' + (cel ? ' got' : ''));
+  bonus.append(el('span', '', '☁️'), el('b', '', 'Bonus : les Îles Célestes'),
+    el('em', '', cel ? 'Débloquées !' : `${got ? '✔' : '⬜'} WiWiDex · ${ligueBattue(p) ? '✔' : '⬜'} Ligue`));
+  q.append(bonus);
+  q.append(el('p', 'wq-hint', "💡 Wiwi, l'Archiviste du WiWiDex, t'attend dans le labo du Prof. Fougère."));
+  return q;
+}
 
+/* ---------- photo de profil : chaque badge d'Arène débloque une photo, un Pokémon et un cadre ---------- */
+const BADGE_MON = { galet: 95, ressac: 131, foudre: 25, cassoulet: 6, harmonie: 448, givredragon: 646, mirage: 94 };
+function profilChoices(p) {
+  const f = p.adv.flags || {}, own = id => p.adv.badges.includes(id);
+  const photos = [{ id: 'dresseur', label: 'Ton dresseur', img: portraitURL, emoji: (p.cfg.pseudo || '?').slice(0, 1).toUpperCase(), ok: true }];
+  if (f.starter) photos.push({ id: 'starter', label: 'Ton starter', img: monArt(f.starter), ok: true });
+  const frames = [{ id: 'base', label: 'Classique', col: '#f4f1e6', ok: true }];
+  for (const B of BADGE_LIST) {
+    if (!B.img) continue;
+    const ok = own(B.id), need = 'Badge ' + B.name;
+    photos.push({ id: 'badge:' + B.id, label: need, img: B.img, ok, need });
+    if (BADGE_MON[B.id]) photos.push({ id: 'mon:' + B.id, label: 'Type ' + B.type, img: monArt(BADGE_MON[B.id]), ok, need });
+    frames.push({ id: B.id, label: B.name, col: B.col, badge: B, ok, need });
+  }
+  frames.push({ id: 'wiwi', label: 'WiWi', col: '#c9a2ff', wiwi: true, ok: hasCharmeWiwi(p), need: 'Charme WiWi' });
+  return { photos, frames };
+}
+function profilCurrent(p) {
+  const pr = p.adv.profil || {}, { photos, frames } = profilChoices(p);
+  const photo = photos.find(x => x.id === pr.photo && x.ok) || photos.find(x => x.id === 'starter') || photos[0];
+  const frame = frames.find(x => x.id === pr.cadre && x.ok) || frames[0];
+  return { photo, frame };
+}
+function avatarFrom(photo, frame, cls = '') {
+  const d = el('div', 'pf-av' + (cls ? ' ' + cls : '') + (frame.wiwi ? ' wiwi' : '')); d.style.setProperty('--c', frame.col);
+  if (photo.img) { const i = el('img', 'pf-img' + (photo.id === 'dresseur' ? ' me' : '')); i.src = photo.img; i.alt = ''; i.draggable = false; d.append(i); } else d.append(el('span', 'pf-emo', photo.emoji));
+  if (frame.badge) d.append(badgeIcon(frame.badge, 'pf-pin'));
+  return d;
+}
+/** le médaillon de la carte de profil (en haut à gauche) montre la photo et le cadre choisis */
+function applyHudPhoto(p) {
+  const a = $('ahAva'); if (!a || !p || !p.adv) return;
+  const { photo, frame } = profilCurrent(p), me = photo.id === 'dresseur', url = me ? portraitURL : photo.img;
+  if (url) {
+    a.style.backgroundImage = `url(${url}), radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--bar1) 60%, #fff 40%), var(--bar2) 75%)`;
+    a.style.backgroundSize = me ? '115%, cover' : '84%, cover'; a.style.backgroundPosition = me ? 'center 30%, center' : 'center, center';
+    a.textContent = ''; a.classList.add('has-photo');
+  } else { a.classList.remove('has-photo'); a.style.backgroundImage = ''; a.textContent = (p.cfg.pseudo || '?').slice(0, 1).toUpperCase(); }
+  a.style.setProperty('--rc', frame.col); a.classList.toggle('ring', frame.id !== 'base'); a.classList.toggle('wiwi', !!frame.wiwi);
+}
+const avatarEl = (p, cls) => { const c = profilCurrent(p); return avatarFrom(c.photo, c.frame, cls); };
+/** le choix de la photo et du cadre (sur la carte de dresseur) */
+function profilPicker(p, refresh) {
+  const box = el('div', 'pf-pick'), { photos, frames } = profilChoices(p), cur0 = profilCurrent(p);
+  const pr = p.adv.profil || (p.adv.profil = {});
+  const section = (title, list, isFrame) => {
+    const n = list.filter(x => x.ok).length, h = el('h3', '', title); h.append(el('small', '', `${n}/${list.length} débloqués`));
+    const grid = el('div', 'pf-grid');
+    for (const o of list) {
+      const on = isFrame ? o.id === cur0.frame.id : o.id === cur0.photo.id;
+      const b = el('button', 'pf-opt' + (on ? ' on' : '') + (o.ok ? '' : ' lock'));
+      b.append(isFrame ? avatarFrom(cur0.photo, o, 'mini') : avatarFrom(o, cur0.frame, 'mini'), el('small', '', o.ok ? o.label : '🔒 ' + o.need));
+      b.title = o.ok ? o.label : `À débloquer : ${o.need}`;
+      b.addEventListener('click', () => {
+        if (!o.ok) { Sound.sfx('click', 0.5); toast(`🔒 Gagne d'abord : ${o.need} !`); return; }
+        if (isFrame) pr.cadre = o.id; else pr.photo = o.id;
+        Sound.blip(); applyHudPhoto(p); refresh();
+      });
+      grid.append(b);
+    }
+    box.append(h, grid);
+  };
+  section('🖼️ Photo de profil', photos, false);
+  section('✨ Cadre', frames, true);
+  box.append(el('p', 'pf-hint', "Chaque badge d'Arène débloque une photo du badge, un Pokémon de son type et un cadre à ses couleurs. Le WiWiDex complet offre le cadre arc-en-ciel ! (Pense à sauvegarder.)"));
+  return box;
+}
+function openTrainerCard(pick = false) {
+  const p = cur(), c = $('trainerCard'); c.innerHTML = '';
   c.append(el('button', 'close', '✕'));
   c.querySelector('.close').addEventListener('click', () => closeModal('cardModal'));
   c.append(el('h2', '', '🪪 Carte de dresseur'));
+  const top = el('div', 'tc-top'), side = el('div', 'tc-side'), av = avatarEl(p, 'big');
+  const edit = el('button', 'am-edit', pick ? '✔ Terminé' : '✏️ Modifier');
+  edit.addEventListener('click', () => { Sound.blip(); openTrainerCard(!pick); });
+  av.addEventListener('click', () => { Sound.blip(); openTrainerCard(!pick); });
+  side.append(av, edit);
   const info = el('div', 'tc-info');
-  info.append(el('div', 'tc-name', p.cfg.pseudo), el('div', '', `💰 ${fmt(p.money)}`), el('div', '', `📕 Pokédex : ${[...p.dexCaught].length} capturés · ${[...p.dexSeen].length} vus`), el('div', '', `⚔️ Dresseurs battus : ${p.adv.defeated.length}`));
-  c.appendChild(info);
+  info.append(el('div', 'tc-name', p.cfg.pseudo), el('div', '', `💰 ${fmt(p.money)}`), el('div', '', `📕 Pokédex : ${[...p.dexCaught].length} capturés · ${[...p.dexSeen].length} vus`), el('div', '', `⚔️ Dresseurs battus : ${p.adv.defeated.length}`)); if (hasCharmeWiwi(p)) { const c = el('div', 'tc-charme'); c.append(charmeImg(), el('span', '', 'Charme WiWi')); info.append(c); }
+  top.append(side, info); c.appendChild(top);
+  if (pick) c.appendChild(profilPicker(p, () => openTrainerCard(true)));
   const bg = el('div', 'tc-badges');
   BADGE_LIST.forEach((B, i) => { const own = p.adv.badges.includes(B.id); const b = el('div', 'tc-badge' + (own ? ' own' : '')); b.style.setProperty('--c', B.col); b.append(own ? badgeIcon(B, 'tc-bimg') : el('span', '', '·'), el('small', '', own ? 'Badge ' + B.name : 'Badge ' + (i + 1))); bg.appendChild(b); });
   c.appendChild(bg);
-  openModal('cardModal');
+  if ($('cardModal').classList.contains('hidden')) openModal('cardModal');
 }
 
 /* ---------- options ---------- */

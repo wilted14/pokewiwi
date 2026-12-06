@@ -10,7 +10,10 @@
    ===================================================================== */
 import { THREE, scene, camera, G, TAU, clamp, lerp, smooth, fbm, canvasTex, monTexture, glowTex, softTex, sparkTex, mulberry32 } from './core.js';
 import { Sound } from './audio.js';
-import { healAll } from './combat-ui.js';
+import { healAll, startBattle } from './combat-ui.js';
+import { makeWild, captureDone } from './wild.js';
+import { DEX } from './data/pokedex.js';
+import { legCinema } from './cinema.js';
 import { fancySign } from './enseignes.js';
 import { EXTRA_LANDS } from './world.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -280,6 +283,99 @@ function buildRuins(g) {
 }
 
 /* =====================================================================
+   LES TROIS STÈLES DES RUINES : du braille gravé dans la pierre.
+   En lire une réveille son gardien (Regice, Regirock ou Registeel) :
+   un petit texte, la vidéo d'apparition, puis le combat (niveau 50).
+   S'il s'enfuit ou si l'on refuse, on peut relire la stèle plus tard.
+   ===================================================================== */
+const BRAILLE = { A: [1], B: [1, 2], C: [1, 4], D: [1, 4, 5], E: [1, 5], G: [1, 2, 4, 5], H: [1, 2, 5], I: [2, 4], L: [1, 2, 3], O: [1, 3, 5], R: [1, 2, 3, 5] };
+const REGIS = {
+  378: { key: 'regice', word: 'GLACE', col: '#8fe4ff', at: [-15, -2], video: 'video/legendaire-regice.mp4',
+    read: '« Dans le froid qui ne finit jamais dort le gardien de glace. Que celui qui lit ces mots le réveille. »',
+    warn: 'Un vent glacé se lève et tourbillonne autour de vous… Le sable se couvre de givre. Attention, il apparaît !' },
+  377: { key: 'regirock', word: 'ROCHE', col: '#e89a4a', at: [15, -3], video: 'video/legendaire-regirock.mp4',
+    read: '« Sous le sable sommeille le gardien de pierre. Que celui qui lit ces mots le réveille. »',
+    warn: 'Le sol se met à trembler… Des rochers roulent entre les colonnes ! Attention, il apparaît !' },
+  379: { key: 'registeel', word: 'ACIER', col: '#c8d4e6', at: [1, -10.5], video: 'video/legendaire-registeel.mp4',
+    read: '« Plus dur que la pierre, plus froid que la glace, veille le gardien d\'acier. Que celui qui lit ces mots le réveille. »',
+    warn: 'Un grondement métallique résonne dans les ruines… L\'air vibre comme une cloche. Attention, il apparaît !' },
+};
+/** la face gravée d'une stèle : un cadre, le mot en braille, et les sept points du gardien */
+function steleTex(word, col) {
+  return canvasTex(256, 384, (c, W, H) => {
+    const gr = c.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, '#d8bc90'); gr.addColorStop(1, '#b8946a'); c.fillStyle = gr; c.fillRect(0, 0, W, H);
+    for (let i = 0; i < 260; i++) { c.fillStyle = `rgba(90,60,30,${Math.random() * 0.12})`; c.fillRect(Math.random() * W, Math.random() * H, 2 + Math.random() * 4, 1 + Math.random() * 3); }
+    c.strokeStyle = '#7a5634'; c.lineWidth = 7; c.strokeRect(14, 14, W - 28, H - 28); c.lineWidth = 2; c.strokeRect(26, 26, W - 52, H - 52);
+    const dot = (x, y, r, fill) => { c.beginPath(); c.arc(x, y, r, 0, TAU); c.fillStyle = fill; c.fill(); c.beginPath(); c.arc(x - r * 0.3, y - r * 0.3, r * 0.45, 0, TAU); c.fillStyle = 'rgba(255,240,210,.5)'; c.fill(); };
+    // le mot, une cellule braille par lettre (points 1-2-3 à gauche, 4-5-6 à droite)
+    const cw = 40, x0 = (W - word.length * cw) / 2 + 12;
+    [...word].forEach((ch, k) => { for (const n of BRAILLE[ch] || []) { const cx = x0 + k * cw + (n > 3 ? 14 : 0), cy = 78 + ((n - 1) % 3) * 15; dot(cx, cy, 5, '#5e3e22'); } });
+    c.fillStyle = '#7a5634'; c.fillRect(46, 140, W - 92, 4);
+    // les sept points du gardien (en couleur), et deux lignes de braille décoratives
+    const pts = [[0, -48], [-40, -16], [40, -16], [0, 0], [-40, 30], [40, 30], [0, 52]];
+    for (const [dx, dy] of pts) { c.shadowColor = col; c.shadowBlur = 16; dot(W / 2 + dx, 248 + dy, 11, col); }
+    c.shadowBlur = 0;
+    for (let row = 0; row < 2; row++) for (let k = 0; k < 7; k++) for (let n = 1; n <= 6; n++) if ((k * 7 + n * 3 + row * 5) % 4 === 0) dot(44 + k * 26 + (n > 3 ? 9 : 0), 326 + row * 22 + ((n - 1) % 3) * 6 - 6, 2.6, '#6a4a2a');
+  });
+}
+function buildRegis(g) {
+  const { x: rx, z: rz } = RUINS, stone = M('#c9a77a', { roughness: 0.95 }), stone2 = M('#a8865c', { roughness: 0.95 });
+  S7.regis = {};
+  for (const [dex, I] of Object.entries(REGIS)) {
+    const x = rx + I.at[0], z = rz + I.at[1], y = sableH(x, z) - 0.3, st = new THREE.Group();
+    st.position.set(x, y, z); st.rotation.y = Math.atan2(rx - x, rz + 1 - z); g.add(st);   // la face gravée regarde le cœur des ruines
+    bx(st, 3.4, 0.6, 1.6, stone2, 0, 0.3, 0); bx(st, 2.6, 3.8, 0.7, stone, 0, 2.5, 0);
+    const cap = bx(st, 3.0, 0.5, 1.0, stone2, 0, 4.6, 0); cap.rotation.z = 0.04;
+    const faceM = new THREE.MeshStandardMaterial({ map: steleTex(I.word, I.col), roughness: 0.9, emissive: I.col, emissiveIntensity: 0 });
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 3.45), faceM); face.position.set(0, 2.5, 0.36); st.add(face);
+    const gl = glow(g, x, y + 2.8, z, I.col, 5.5, 0.25);
+    colL(x, z, 1.4);
+    // le gardien, invisible tant qu'on ne l'a pas réveillé
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: monTexture(+dex, false), transparent: true, alphaTest: 0.08 })); sp.userData.noToon = true; sp.visible = false; g.add(sp);
+    const aura = glow(g, x, y + 3, z, I.col, 9, 0); aura.visible = false;
+    const fwd = V3(Math.sin(st.rotation.y), 0, Math.cos(st.rotation.y));
+    const R = S7.regis[dex] = { dex: +dex, I, x, z, y, gl, faceM, sp, aura, fwd, busy: false };
+    A.ADV.signs.push({ x: A.RX + x + fwd.x * 1.6, z: A.RZ + z + fwd.z * 1.6, prompt: 'Lire la stèle', act: () => regiStele(R) });
+    S7.fx.push((dt, t) => {
+      const f = A.F(), pris = f && f['regi_' + I.key];
+      const pulse = pris ? 0 : 0.5 + 0.5 * Math.sin(t * 1.6 + R.dex);
+      gl.material.opacity = pris ? 0.05 : 0.18 + pulse * 0.22; faceM.emissiveIntensity = pris ? 0 : 0.05 + pulse * 0.12;
+      if (sp.visible) { const k = 3.6; sp.position.set(x + fwd.x * 4.2, y + k * 0.5 + 0.2 + Math.sin(t * 1.4) * 0.12, z + fwd.z * 4.2); sp.scale.set(k, k, 1); aura.position.copy(sp.position); aura.material.opacity = 0.45 + Math.sin(t * 2.3) * 0.12; }
+    });
+  }
+}
+async function regiStele(R) {
+  const ADV = A.ADV, f = A.F(), I = R.I, name = (DEX[R.dex] || {}).name || I.key;
+  if (R.busy || inBattle()) return;
+  if (f['regi_' + I.key]) { ADV.lock = true; await A.say(null, `La stèle est silencieuse. Les points gravés ne brillent plus : ${name} voyage désormais avec toi.`); A.closeDialog(); ADV.lock = false; return; }
+  R.busy = true; ADV.lock = true;
+  await A.say(null, 'Des points en relief sont gravés dans la pierre… C\'est du {b}braille{/b}, une écriture très ancienne !');
+  await A.say(null, `Tu passes les doigts sur les points : ${I.read}`);
+  const go = await A.ask(null, 'Les sept points colorés se mettent à briller faiblement…', ['✋ Poser la main sur la stèle', 'Reculer doucement']);
+  if (go !== 0) { A.closeDialog(); ADV.lock = false; R.busy = false; return; }
+  Sound.sfx2 && Sound.sfx2('gong', 0.6);
+  await A.say(null, I.warn); A.closeDialog();
+  // la vidéo d'apparition, puis le gardien se tient devant sa stèle
+  const back = await legCinema(I.video); R.sp.visible = R.aura.visible = true; back(); await wait(700);
+  await A.say(null, `{b}${name}{/b} se dresse devant toi ! Ses sept yeux s'allument un à un…`);
+  const i = await A.ask(null, `Que fais-tu face à ${name} ?`, [`⚔️ Affronter ${name} et tenter de le capturer`, 'Le laisser se rendormir']);
+  A.closeDialog();
+  if (i !== 0) { R.sp.visible = R.aura.visible = false; ADV.lock = false; R.busy = false; A.X().toast(`${name} se fige… et retourne dans la pierre. La stèle t'attendra.`, 3200); return; }
+  // le combat : Pokémon sauvage légendaire, niveau 50, difficile à capturer
+  const pos = V3(A.RX + R.x + R.fwd.x * 4.2, R.y + 0.3, A.RZ + R.z + R.fwd.z * 4.2), spec = { dex: R.dex, name, types: DEX[R.dex].types, size: 'l', rarity: 'legend', w: 1, lv: [50, 50] };
+  const w = makeWild(A.REGION, spec, pos, true); w.hard = 0.3; w.noWander = true; w.temper = 'calm'; w.legendBoss = true;
+  const reveal = await legCinema(null); R.sp.visible = R.aura.visible = false;
+  ADV.lock = false; startBattle(w); setTimeout(reveal, 250);
+  await wait(400); while (inBattle()) await wait(250);
+  await wait(300);
+  if (!w.gone) captureDone(w);
+  ADV.lock = true;
+  if (w.caught) { f['regi_' + I.key] = true; A.X().saveGame(); await A.say(null, `Les points de la stèle s'éteignent doucement… ${name} a choisi de te suivre !`); }
+  else await A.say(null, `${name} recule vers sa stèle et se fond dans la pierre… Il t'attendra : relis la stèle quand tu seras prêt.`);
+  A.closeDialog(); ADV.lock = false; R.busy = false;
+}
+
+/* =====================================================================
    SABLES-D'OR : la porte, l'oasis, les maisons de terre, le marché, l'arène
    ===================================================================== */
 /** une maison de terre crue : murs ocre arrondis, toit-terrasse crénelé, poutres qui dépassent, auvent de toile */
@@ -540,7 +636,7 @@ export function sablePatches() {
    ===================================================================== */
 export function buildSable(group) {
   const g = new THREE.Group(); g.position.set(A.RX, 0, A.RZ); g.userData.noCull = true; group.add(g); S7.g = g;
-  buildTerrain7(g); buildFlora7(g); buildThaw(g, group); buildQuicksand(g); buildRuins(g); buildCity7(group, g); buildSpace(g);
+  buildTerrain7(g); buildFlora7(g); buildThaw(g, group); buildQuicksand(g); buildRuins(g); buildRegis(g); buildCity7(group, g); buildSpace(g);
   // le sable soulevé par le vent (autour de la caméra)
   { const N = 900, pos = new Float32Array(N * 3); for (let i = 0; i < N; i++) { pos[i * 3] = (Math.random() - 0.5) * 70; pos[i * 3 + 1] = Math.random() * 6; pos[i * 3 + 2] = (Math.random() - 0.5) * 70; }
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
