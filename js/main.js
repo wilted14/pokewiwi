@@ -2104,11 +2104,14 @@ function openTrainerCard(pick = false) {
   side.append(av, edit);
   const info = el('div', 'tc-info');
   info.append(el('div', 'tc-name', p.cfg.pseudo), el('div', '', `💰 ${fmt(p.money)}`), el('div', '', `📕 Pokédex : ${[...p.dexCaught].length} capturés · ${[...p.dexSeen].length} vus`), el('div', '', `⚔️ Dresseurs battus : ${p.adv.defeated.length}`)); if (hasCharmeWiwi(p)) { const c = el('div', 'tc-charme'); c.append(charmeImg(), el('span', '', 'Charme WiWi')); info.append(c); }
-  top.append(side, info); c.appendChild(top);
-  if (pick) c.appendChild(profilPicker(p, () => openTrainerCard(true)));
+  top.append(side, info);
+  // en mode « modifier » : le profil à gauche, le choix de la photo à droite (tout tient sans défiler)
+  c.classList.toggle('picking', pick);
+  const left = pick ? el('div', 'tc-left') : c; if (pick) { const cols = el('div', 'tc-cols'); cols.append(left, profilPicker(p, () => openTrainerCard(true))); c.appendChild(cols); }
+  left.appendChild(top);
   const bg = el('div', 'tc-badges');
   BADGE_LIST.forEach((B, i) => { const own = p.adv.badges.includes(B.id); const b = el('div', 'tc-badge' + (own ? ' own' : '')); b.style.setProperty('--c', B.col); b.append(own ? badgeIcon(B, 'tc-bimg') : el('span', '', '·'), el('small', '', own ? 'Badge ' + B.name : 'Badge ' + (i + 1))); bg.appendChild(b); });
-  c.appendChild(bg);
+  left.appendChild(bg);
   if ($('cardModal').classList.contains('hidden')) openModal('cardModal');
 }
 
