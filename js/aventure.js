@@ -2640,7 +2640,7 @@ export function advPrompt(p) {
   // portée normale 4,6 m ; derrière un comptoir (vendeurs, infirmières) on peut parler de plus loin
   for (const n of ADV.npcs) { if (!n.char.group.visible) continue; const g = n.char.group.position, r = n.reach || (/^(vendeur|joelle|soin|capa|rachat)/.test(n.id) ? 7.5 : 4.6), d = ((g.x - p.tpos.x) ** 2 + (g.z - p.tpos.z) ** 2) / (r * r); if (d < bd) { bd = d; best = n; } }
   if (best) { ADV.near = { npc: best }; return `<kbd>E</kbd> Parler à <b>${best.title ? best.title + ' ' : ''}${best.name}</b>`; }
-  for (const s of ADV.signs) if ((s.x - p.tpos.x) ** 2 + (s.z - p.tpos.z) ** 2 < 10) { ADV.near = { sign: s }; return s.prompt ? `<kbd>E</kbd> ${s.prompt}` : s.mon ? `<kbd>E</kbd> Regarder <b>${s.mon}</b>` : '<kbd>E</kbd> Lire le panneau'; }
+  for (const s of ADV.signs) if ((s.x - p.tpos.x) ** 2 + (s.z - p.tpos.z) ** 2 < (s.r ? s.r * s.r : 10)) { ADV.near = { sign: s }; return s.prompt ? `<kbd>E</kbd> ${s.prompt}` : s.mon ? `<kbd>E</kbd> Regarder <b>${s.mon}</b>` : '<kbd>E</kbd> Lire le panneau'; }
   return null;
 }
 export function advInteract() {

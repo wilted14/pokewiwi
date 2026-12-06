@@ -28,7 +28,7 @@ const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const M = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.75, ...o });
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const F = () => A.F();
-const QG = { g: null, fx: [], foreuse: null, owen: null, rooms: {}, pairs: [], busy: false, signs: [], workers: [] };
+const QG = { g: null, fx: [], foreuse: null, owen: null, rooms: {}, pairs: [], busy: false, signs: [], workers: [], guardPos: {} };
 
 /* ---------- repères (coordonnées locales de la région) ---------- */
 const PAD = { x: 684, z: 1846 };
@@ -280,15 +280,40 @@ function tube(g, room, x, z, dex, col = '#3affb0') {
 }
 function bunk(g, room, x, z, ry) { const fr = M('#5a616b', { metalness: 0.5 }), mat = M('#3a1460'); for (const y of [0.7, 2.4]) { bx(g, 2, 0.4, 4.2, mat, x, y, z, ry); bx(g, 2.1, 0.12, 4.3, fr, x, y - 0.25, z, ry); } for (const [a, b] of [[-0.95, -2], [0.95, -2], [-0.95, 2], [0.95, 2]]) bx(g, 0.12, 3.2, 0.12, fr, x + Math.cos(ry) * a + Math.sin(ry) * b, 1.6, z - Math.sin(ry) * a + Math.cos(ry) * b); const r = Math.abs(Math.sin(ry)) > 0.5; room.solid(x, z, r ? 4.4 : 2.3, r ? 2.3 : 4.4); }
 function pipes(g, x0, x1, z, y = 7) { for (let k = 0; k < 3; k++) { const p = cyl(g, 0.35, 0.35, x1 - x0, M(k === 1 ? '#8a2a2a' : '#5a616b', { metalness: 0.6 }), (x0 + x1) / 2, y + k * 0.9, z, 10); p.rotation.z = Math.PI / 2; } }
-function lift(g, room, x, z, label) {
+/** les équipes de garde postées devant un ascenseur */
+const LIFT_GUARDS = new Set(['q1c', 'q2d']);
+/** ascenseur du QG ; dir : côté de la salle (+1 : vers +z, -1 : vers -z) */
+const LIFT_POST = { dx: 4.8, dz: 2.4 };
+function lift(g, room, x, z, label, dir = 1) {
   const steel = M('#5a616b', { metalness: 0.7, roughness: 0.3 });
   for (const [sx, sz] of [[-3, -3], [3, -3], [-3, 3], [3, 3]]) bx(g, 0.4, 14, 0.4, steel, x + sx, 7, z + sz);
   bx(g, 6.6, 0.4, 6.6, steel, x, 14, z); bx(g, 6.2, 0.15, 6.2, M('#2a2d33', { metalness: 0.5 }), x, 0.08, z);
   const ring = new THREE.Mesh(new THREE.RingGeometry(2.2, 2.6, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#b6ff3a', transparent: true, opacity: 0.7 })); ring.position.set(x, 0.12, z); ring.userData.noToon = true; g.add(ring);
   const st = { ring, locked: true }; QG.fx.push((dt, t) => { ring.material.color.set(st.locked ? '#ff3a3a' : '#b6ff3a'); ring.material.opacity = 0.5 + Math.sin(t * 4) * 0.25; });
   const t = canvasTex(256, 64, (c, W, H) => { c.fillStyle = '#1a0a2e'; c.fillRect(0, 0, W, H); c.fillStyle = '#b6ff3a'; c.font = 'bold 30px sans-serif'; c.textAlign = 'center'; c.fillText(label, W / 2, 42); });
-  const s = new THREE.Mesh(new THREE.PlaneGeometry(6, 1.5), new THREE.MeshBasicMaterial({ map: t })); s.position.set(x, 12.6, z + 3.3); s.userData.noToon = true; g.add(s);
+  const s = new THREE.Mesh(new THREE.PlaneGeometry(6, 1.5), new THREE.MeshBasicMaterial({ map: t })); s.position.set(x, 12.6, z + 3.3 * dir); if (dir < 0) s.rotation.y = Math.PI; s.userData.noToon = true; g.add(s);
+  // la borne d'appel : un gros bouton lumineux et un panneau à hauteur des yeux, face à la salle
+  const up = label.startsWith('↑'), lvl = label.replace(/^[↑↓]\s*/, ''), cx = x + LIFT_POST.dx, cz = z + LIFT_POST.dz * dir, ry = dir < 0 ? Math.PI : 0;
+  const dark = M('#262a31', { metalness: 0.6, roughness: 0.35 });
+  bx(g, 1.1, 1.3, 1.1, dark, cx, 0.65, cz); bx(g, 0.2, 3.6, 0.2, dark, cx, 1.8, cz - 0.45 * dir);
+  const btnMat = new THREE.MeshBasicMaterial({ color: '#b6ff3a' }), btn = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.22, 24), btnMat);
+  btn.position.set(cx, 1.42, cz); btn.userData.noToon = true; g.add(btn);
+  const halo = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.75, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#b6ff3a', transparent: true, opacity: 0.6 })); halo.position.set(cx, 1.54, cz); halo.userData.noToon = true; g.add(halo);
+  const pt = canvasTex(512, 256, (c, W, H) => {
+    c.fillStyle = '#12081f'; c.fillRect(0, 0, W, H); c.strokeStyle = up ? '#5fd0ff' : '#b6ff3a'; c.lineWidth = 10; c.strokeRect(5, 5, W - 10, H - 10);
+    c.textAlign = 'center'; c.fillStyle = up ? '#5fd0ff' : '#b6ff3a'; c.font = 'bold 84px sans-serif'; c.fillText(up ? '▲ MONTER' : '▼ DESCENDRE', W / 2, 100);
+    c.fillStyle = '#ffffff'; c.font = 'bold 50px sans-serif'; c.fillText(lvl, W / 2, 166); c.fillStyle = '#ffd84a'; c.font = 'bold 38px sans-serif'; c.fillText('Appuie sur le bouton', W / 2, 222);
+  });
+  const panel = new THREE.Mesh(new THREE.PlaneGeometry(3, 1.5), new THREE.MeshBasicMaterial({ map: pt })); panel.position.set(cx, 3.1, cz - 0.33 * dir); panel.rotation.y = ry; panel.userData.noToon = true; g.add(panel);
+  room.solid(cx, cz, 1.2, 1.2);
+  QG.fx.push((dt, tt) => { const c = st.locked ? '#ff3a3a' : (up ? '#5fd0ff' : '#b6ff3a'); btnMat.color.set(c); halo.material.color.set(c); const k = 1 + Math.sin(tt * 5) * 0.12; halo.scale.set(k, 1, k); halo.material.opacity = 0.45 + Math.sin(tt * 5) * 0.25; });
   return st;
+}
+/** les deux points d'appel d'un ascenseur (dans la cabine et à la borne), avec une portée confortable */
+function liftSigns(rid, x, z, dir, o) {
+  const R = ROOMS[rid];
+  const mk = base => Object.defineProperties(base, Object.getOwnPropertyDescriptors(o));   // garde le « get prompt » dynamique
+  return [mk({ x: R.x + x, z: R.z + z, r: 4.6 }), mk({ x: R.x + x + LIFT_POST.dx, z: R.z + z + LIFT_POST.dz * dir, r: 3.4 })];
 }
 
 /* =====================================================================
@@ -724,7 +749,7 @@ function buildHQ() {
     spawn: [0, 34], yaw: Math.PI,
     lights: [[0, 12, 34, '#ffffff', 180], [-28, 11, 3, '#3affb0', 220], [28, 11, 3, '#3a8aff'], [28, 11, -25, '#ff2a3a'], [-28, 11, -25, '#3affb0'], [0, 12, -40, '#ff2a3a']],
     build: (g, room) => {
-      QG.lift2up = lift(g, room, 0, 40, '↑ NIVEAU -1'); QG.lift2up.locked = false;
+      QG.lift2up = lift(g, room, 0, 40, '↑ NIVEAU -1', -1); QG.lift2up.locked = false;
       // laboratoires (ouest) : cuves d'expérience, paillasses
       tube(g, room, -42, 10, 382); tube(g, room, -42, 2, 383, '#ff8a3a'); tube(g, room, -42, -5, 384, '#7dffb0');
       desk(g, room, -30, 10, 0, ['> SUJET: KYOGRE', '> ENERGIE: 87%', '> ORBE BLEU: OK']); desk(g, room, -22, 10, 0, ['> SUJET: GROUDON', '> ENERGIE: 91%', '> ORBE ROUGE: OK']);
@@ -750,7 +775,7 @@ function buildHQ() {
     spawn: [0, 40], yaw: Math.PI,
     lights: [[0, 18, 0, '#ff2a3a', 320], [-22, 10, -14, '#3a8aff'], [22, 10, -14, '#3a8aff'], [0, 10, 38, '#ffffff', 140]],
     build: (g, room) => {
-      QG.lift3up = lift(g, room, 0, 44, '↑ NIVEAU -2'); QG.lift3up.locked = false;
+      QG.lift3up = lift(g, room, 0, 44, '↑ NIVEAU -2', -1); QG.lift3up.locked = false;
       // le dôme : nervures lumineuses
       { const dm = new THREE.Mesh(new THREE.SphereGeometry(34, 24, 10, 0, TAU, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#1a1424', emissive: '#3a0a1a', emissiveIntensity: 0.6, wireframe: true, transparent: true, opacity: 0.55 })); dm.scale.y = 0.75; dm.userData.noToon = true; g.add(dm); QG.dome = dm;
         for (let k = 0; k < 12; k++) { const a = k / 12 * TAU, arc = new THREE.Mesh(new THREE.TorusGeometry(34, 0.25, 6, 40, Math.PI / 2), neon(k % 2 ? '#ff2a3a' : '#3a8aff')); arc.rotation.y = a; arc.scale.y = 0.75; arc.userData.noToon = true; g.add(arc); } }
@@ -873,6 +898,8 @@ export function qgNpcs(C) {
     const fw = [Math.sin(P.yaw), Math.cos(P.yaw)], rt = [fw[1], -fw[0]];
     for (const [k, t] of [[0, P.a], [1, P.b]]) {
       const s = k ? 1 : -1, lx = P.C[0] + fw[0] * 10.5 + rt[0] * s * 1.9, lz = P.C[1] + fw[1] * 10.5 + rt[1] * s * 1.9;
+      // les gardes d'un ascenseur : une fois battus, ils se rangent sur le côté pour libérer la cabine et la borne
+      if (LIFT_GUARDS.has(P.id)) QG.guardPos[t.id] = { room: P.room, at: [lx, lz], aside: [P.C[0] + fw[0] * 6.5 + rt[0] * s * 10, P.C[1] + fw[1] * 6.5 + rt[1] * s * 10], flag: P.flag };
       defs.push({ id: t.id, name: t.name, title: t.title, look: t.look, room: P.room, at: [lx, lz, P.yaw + Math.PI], when: f => !f.qgBoss, pair: P.id,
         talk: n => F()[P.flag] ? A.talk(n, [P.lose[k][1]]) : pairFight(P) });
     }
@@ -1425,10 +1452,10 @@ export function buildQG(group) {
     { x: ROOMS.qg0.x - 3, z: ROOMS.qg0.z + 39, prompt: 'Remonter à la surface (foreuse)', act: async () => { if (F().qgBoss) return; A.closeDialog(); await A.fade(true); await shortRide(false); } },
     { x: ROOMS.qg0.x, z: ROOMS.qg0.z - 47, prompt: 'Entrer dans le QG de la Team Flichte', act: async () => { A.closeDialog(); Sound.sfx && Sound.sfx('door', 0.6); await A.fade(true); goRoom('qg1', 0, 36, Math.PI); await wait(300); await A.fade(false); } },
     { x: ROOMS.qg1.x, z: ROOMS.qg1.z + 38.5, prompt: 'Sortir du QG (vers la foreuse)', act: async () => { A.closeDialog(); Sound.sfx && Sound.sfx('door', 0.6); await A.fade(true); goRoom('qg0', 0, -44, 0); await wait(300); await A.fade(false); } },
-    { x: ROOMS.qg1.x, z: ROOMS.qg1.z - 41, get prompt() { return QG.lift1.locked ? 'Ascenseur (verrouillé)' : 'Ascenseur → niveau -2'; }, act: () => useLift('qg1', 'qg2', 0, 34, Math.PI) },
-    { x: ROOMS.qg2.x, z: ROOMS.qg2.z + 40, prompt: 'Ascenseur → niveau -1', act: () => useLift('qg2', 'qg1', 0, -35, 0) },
-    { x: ROOMS.qg2.x, z: ROOMS.qg2.z - 44, get prompt() { return QG.lift2.locked ? 'Ascenseur (verrouillé)' : 'Ascenseur → niveau -3'; }, act: () => useLift('qg2', 'qg3', 0, 40, Math.PI) },
-    { x: ROOMS.qg3.x, z: ROOMS.qg3.z + 44, prompt: 'Ascenseur → niveau -2', act: () => useLift('qg3', 'qg2', 0, -38, 0) },
+    ...liftSigns('qg1', 0, -41, 1, { get prompt() { return QG.lift1 && QG.lift1.locked ? '🔒 Ascenseur verrouillé (bats les gardes de l\'étage)' : '▼ <b>Descendre</b> au niveau -2'; }, act: () => useLift('qg1', 'qg2', 0, 34, Math.PI) }),
+    ...liftSigns('qg2', 0, 40, -1, { prompt: '▲ <b>Monter</b> au niveau -1', act: () => useLift('qg2', 'qg1', 0, -35, 0) }),
+    ...liftSigns('qg2', 0, -44, 1, { get prompt() { return QG.lift2 && QG.lift2.locked ? '🔒 Ascenseur verrouillé (bats les gardes de l\'étage)' : '▼ <b>Descendre</b> au niveau -3'; }, act: () => useLift('qg2', 'qg3', 0, 40, Math.PI) }),
+    ...liftSigns('qg3', 0, 44, -1, { prompt: '▲ <b>Monter</b> au niveau -2', act: () => useLift('qg3', 'qg2', 0, -38, 0) }),
     { x: A.RX + RAMP.x, z: A.RZ + RAMP.z, get prompt() { return F().qgFin ? 'Monter à bord de la LUMI-1' : 'Regarder la fusée'; }, act: async () => {
       if (!F().qgFin) return line(null, 'La LUMI-1. Le personnel s\'affaire tout autour : le décollage n\'est pas pour tout de suite.');
       await line(null, '🚀 La LUMI-1 est prête à décoller. Les moteurs sont chauds, le compte à rebours n\'attend plus que toi.');
@@ -1452,6 +1479,7 @@ export function qgSync(f) {
   if (QG.board) QG.board.material.map = QG.boardT[f.qgFin ? 1 : 0];
   if (QG.foreuse && !QG.busy) placeForeuseSurface(!!f.qgIntro && !f.qgFin);
   if (QG.foreuse && f.qgFin && !QG.busy) { QG.foreuse.visible = true; QG.foreuse.position.set(RAMP.x - 14, Y(RAMP.x - 14, RAMP.z + 12), RAMP.z + 12); QG.foreuse.rotation.set(0, Math.PI / 2, 0); }
+  if (ADV.byId) for (const [id, g] of Object.entries(QG.guardPos)) { const n = ADV.byId[id], Rm = ROOMS[g.room]; if (!n || !Rm) continue; const [x, z] = f[g.flag] ? g.aside : g.at; n.char.group.position.x = Rm.x + x; n.char.group.position.z = Rm.z + z; }
   if (QG.lift1) QG.lift1.locked = PAIRS.some(q => q.room === 'qg1' && !f[q.flag]);
   if (QG.lift2) QG.lift2.locked = PAIRS.some(q => q.room === 'qg2' && !f[q.flag]);
 }
