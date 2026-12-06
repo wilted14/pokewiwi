@@ -111,6 +111,22 @@ function toBlue(r, g, b) {
   const k = n => (n + h2 / 30) % 12, A = s2 * Math.min(l, 1 - l), f = n => l - A * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1));
   return [f(0) * 255, f(8) * 255, f(4) * 255];
 }
+/** Ferme une pièce modélisée : murs montés jusqu'au plafond, plafond, façade avec la porte, et une coque sombre tout autour.
+    Les pièces flottent au-dessus de la carte : sans tout ça, on voyait la plage et la mer par-dessus les murs ou par la porte. */
+function encloseModelRoom(g, room, M0, { x0, x1, z0, z1, gap }) {
+  const wh = M0.wallH || 12, C = M0.enclose, wallM = M(C.wall), lowM = M(C.low), cxm = (x0 + x1) / 2, W = x1 - x0;
+  const add = (par, w, h, d, mat, x, y, z) => { const b = box(par, w, h, d, mat, x, y, z); b.castShadow = false; b.userData.wall = true; return b; };
+  // le haut des murs (le modèle s'arrête à 6 m) : fond, gauche, droite
+  add(g, W + 2, wh, 1, wallM, cxm, wh / 2, z0 - 0.5);
+  for (const x of [x0 - 0.5, x1 + 0.5]) add(g, 1, wh, z1 - z0 + 1, wallM, x, wh / 2, (z0 + z1) / 2);
+  // plafond (visible seulement d'en dessous)
+  { const c = new THREE.Mesh(new THREE.PlaneGeometry(W + 2, z1 - z0 + 3).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: C.ceil, roughness: 0.9 })); c.position.set(cxm, wh, (z0 + z1) / 2 + 0.8); g.add(c); }
+  // façade avec l'ouverture de la porte : visible quand on se retourne, cachée quand la caméra passe dehors
+  for (const s of [-1, 1]) { const xa = s < 0 ? x0 - 1 : gap / 2, xb = s < 0 ? -gap / 2 : x1 + 1, fw = xb - xa; add(room.front, fw, wh, 1, wallM, (xa + xb) / 2, wh / 2, z1 + 1); add(room.front, fw, 1.6, 1.1, lowM, (xa + xb) / 2, 0.8, z1 + 0.95); }
+  add(room.front, gap + 0.2, wh - 5, 1, wallM, 0, 5 + (wh - 5) / 2, z1 + 1); add(room.front, gap + 0.8, 0.4, 1.3, lowM, 0, 5.1, z1 + 1);
+  // la coque : quoi qu'il arrive, autour de la pièce il n'y a que du noir (jamais la plage ni la mer)
+  { const sh = new THREE.Mesh(new THREE.BoxGeometry(W + 8, 60, z1 - z0 + 30), new THREE.MeshBasicMaterial({ color: '#07070b', side: THREE.BackSide })); sh.position.set(cxm, 20, (z0 + z1) / 2 + 11); sh.userData.noToon = true; g.add(sh); }
+}
 async function buildModelRoom(id, def, ox, oz, oy, g) {
   const M0 = def.model;
   if (!modelCache.has(M0.src)) modelCache.set(M0.src, loader.loadAsync(M0.src).then(x => x.scene).catch(e => { console.warn('Pièce 3D', M0.src, e); return null; }));
@@ -168,6 +184,8 @@ async function buildModelRoom(id, def, ox, oz, oy, g) {
   // lumière douce de Centre Pokémon
   { const [sky, ground] = M0.hemi || ['#fff6f0', '#e8b8b8']; g.add(new THREE.HemisphereLight(sky, ground, 0.55)); }
   room.lampColor = M0.lampColor || '#fff1e6'; room.lampI = def.lampI || 220;
+  if (M0.enclose) encloseModelRoom(g, room, M0, { x0, x1, z0, z1, xl, xr, gap });
+  { const side = (def.art && def.art.side) || M0.posters; if (side && M0.enclose) side.slice(0, 2).forEach((p, i) => frame(g, i ? xr - 0.08 : xl + 0.08, 3.6, -2, i ? -Math.PI / 2 : Math.PI / 2, p, 2.4, 3.2)); }   // deux affiches simples, une par mur
   if (M0.extra) M0.extra(g, room, src);
   EXTRA_LANDS.push(room); ROOMS[id] = room;
   return room;
@@ -596,12 +614,12 @@ const gymExtra = (T = ROCK) => (g, room) => {
   }
 };
 DEFS.arene = { name: 'Arène de Galetville', w: 52, d: 76, floor: ['pierre'], wall: '#7d7264', low: '#5a5046', wallH: 14, windows: 0, door: 8, music: 'tropical', extra: gymExtra(ROCK) };
-DEFS.centre.model = { src: 'assets/pokecenter-rse/scene.gltf', depth: 26, closeRight: 'Wall', closeW: 3.6, wallT: 1.7, hide: ['TY_Chansey', 'Occlusion'],
+DEFS.centre.model = { src: 'assets/pokecenter-rse/scene.gltf', depth: 26, closeRight: 'Wall', closeW: 3.6, wallT: 1.7, enclose: { wall: '#f6ecdf', low: '#e07a2e', ceil: '#fbf6ee' }, posters: [CARTE('pika'), CARTE('meganium')], hide: ['TY_Chansey', 'Occlusion'],
   npcAt: { joelle: [1.9, -9.6, 0], capa: [-8.2, -9.4, 0.25] },   // derrière le comptoir : l'infirmière entre la machine de soin et le PC, Mémoria dans l'aile gauche
   solid: [['Balcony'], ['Bookshelf'], ['HealingMachine'], ['PC_02'], ['Tree'], ['Table'], ['Chair_01'], ['Chair_02'], ['Chair_03'], ['Chair_04'], ['Chair_05'], ['Chair_06'], ['Escalator', 0.4]] };
 // les Boutiques : le même bâtiment, tout en bleu ; plus de machine de soin ni de Leuphorie, les sièges passent à gauche (l'escalator à droite)
 DEFS.boutique.model = { ...DEFS.centre.model, recolor: toBlue, hide: ['TY_Chansey', 'Occlusion', 'HealingMachine_GRP'], mirror: ['TableChair_GRP', 'Escalator'],
-  hemi: ['#f2f7ff', '#b8cde8'], lampColor: '#eef5ff',
+  hemi: ['#f2f7ff', '#b8cde8'], lampColor: '#eef5ff', enclose: { wall: '#e9f1fb', low: '#2a6fc4', ceil: '#f4f8fd' }, posters: [CARTE('pika'), CARTE('arcanin')],
   npcAt: { vendeur: [-3.4, -9.6, 0], soin: [3.2, -9.6, 0], rachat: [-19.5, -7.6, 0] },   // Poké Balls à gauche du comptoir, soins à droite, rachat dans l'aile gauche
   solid: [['Balcony'], ['Bookshelf'], ['PC_02'], ['Tree'], ['Table'], ['Chair_01'], ['Chair_02'], ['Chair_03'], ['Chair_04'], ['Chair_05'], ['Chair_06'], ['Escalator', 0.4]],
   extra: shopModelExtra };
