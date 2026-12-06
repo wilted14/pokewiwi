@@ -391,9 +391,12 @@ export class Battle {
     return null;
   }
   /** pourquoi une capacité ne peut pas être choisie (ou null) */
-  cantUse(i, idx) {
+  /** pourquoi la capacité ne peut pas être choisie (null = elle peut) ; during : on est en train de jouer le tour */
+  cantUse(i, idx, during = false) {
     const v = this.sides[i].vol, mv = this.movesOf(i)[idx]; if (!mv) return null; const M = MOVES[mv.id] || {};
     if (mv.pp <= 0) return "Il n'y a plus de PP pour cette capacité !";
+    // Bluff / Escarmouche : seulement au 1er tour du Pokémon sur le terrain, on ne la propose plus ensuite (au lieu de gâcher le tour)
+    if (!during && (mv.id === 'fake-out' || mv.id === 'first-impression') && v.enterTurn !== this.turn + 1) return `${UPF(M.name || mv.id)} ne marche qu'au premier tour où ${this.name(i)} arrive au combat !`;
     const it = this.item(i);
     if (it && CHOICE[it] && v.choice != null && v.choice !== idx && this.movesOf(i)[v.choice] && this.movesOf(i)[v.choice].pp > 0) return `${this.name(i)} est bloqué sur ${MOVES[this.movesOf(i)[v.choice].id]?.name || 'sa capacité'} par son ${HELD[it][0]} !`;
     if (it === 'veste_combat' && M.cat === 'sta') return `La Veste de Combat empêche ${this.name(i)} d'utiliser des capacités de statut !`;
@@ -772,7 +775,7 @@ export class Battle {
     }
     if (vol.attract) { ev.push({ t: 'msg', text: `${this.name(i)} est amoureux de ${this.name(j)} !` }); if (this.rand() < 0.5) { ev.push({ t: 'msg', text: `${this.name(i)} est trop amoureux pour attaquer !` }); stop(); return; } }
     // capacité interdite (Provoc, Entrave, Tourmente…) : le PP n'est pas dépensé
-    if (mv && !locked) { const why = this.cantUse(i, idx); if (why && !(vol.encore && vol.encore.idx === idx)) { ev.push({ t: 'msg', text: why }); stop(); return; } }
+    if (mv && !locked) { const why = this.cantUse(i, idx, true); if (why && !(vol.encore && vol.encore.idx === idx)) { ev.push({ t: 'msg', text: why }); stop(); return; } }
     if (id === 'focus-punch' && vol.hitThisTurn) { ev.push({ t: 'msg', text: `${this.name(i)} perd sa concentration et n'attaque pas !` }); stop(); return; }
     // PP (pas pour le 2e tour d'une attaque en deux temps, ni pendant Colère / Roulade)
     if (mv && !locked) { mv.pp = Math.max(0, mv.pp - 1); if (this.ab(j) === 'pressure' && mv.pp > 0) mv.pp--; }

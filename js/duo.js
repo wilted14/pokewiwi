@@ -265,10 +265,11 @@ function askSlot(slot, other) {
         const eff = foesUp.map(t => effTag(B, slot, t, M, x.id)).filter(Boolean).join(' ');
         const zone = tg === 'all' ? ' · 🌐 tous' : tg === 'foes' ? ' · 🎯🎯 les 2' : '';
         return `<button class="dz-b ${why ? 'off' : ''}" data-k="${k}" style="--c:${tcol(M.type)}" title="${esc(M.desc || '')}">${esc(M.name)}${eff ? `<em>${eff}</em>` : ''}<small>${M.cat === 'phy' ? 'Physique' : M.cat === 'spe' ? 'Spéciale' : 'Statut'}${M.pow > 1 ? ' · ' + M.pow : ''}${M.prio ? ` · prio ${M.prio > 0 ? '+' : ''}${M.prio}` : ''}${zone} · PP ${x.pp}</small></button>`;
-      }).join('');
+      }).join('') + (B.movesOf(slot).every((x, k) => x.pp <= 0 || B.cantUse(slot, k)) ? `<button class="dz-b" data-lutte="1" style="--c:#7a7a7a">Lutte<small>Plus aucune capacité utilisable</small></button>` : '');
       cmd.innerHTML = `<div class="dz-q">Que doit faire ${esc(m.name)} ?</div><div class="dz-mv">${mv}</div>
         <div class="dz-row"><button class="dz-b alt" data-a="sw">🔁 Pokémon</button><button class="dz-b alt" data-a="bag">🎒 Sac</button>${slot === 2 && other ? '<button class="dz-b alt" data-a="back">↩ Retour</button>' : ''}</div>`;
       cmd.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { X.Sound.blip && X.Sound.blip(); pickMove(+b.dataset.k); });
+      { const lu = cmd.querySelector('[data-lutte]'); if (lu) lu.onclick = () => { X.Sound.blip && X.Sound.blip(); done({ type: 'move', idx: -1, target: foesUp[0] }); }; }
       const sw = cmd.querySelector('[data-a=sw]'); sw.onclick = () => { X.Sound.blip && X.Sound.blip(); switchMenu(); };
       cmd.querySelector('[data-a=bag]').onclick = () => { X.Sound.blip && X.Sound.blip(); bagMenu(); };
       const bk = cmd.querySelector('[data-a=back]'); if (bk) bk.onclick = () => { cmd.classList.add('hidden'); res({ back: true }); };
