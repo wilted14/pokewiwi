@@ -3,6 +3,7 @@
    ===================================================================== */
 import { THREE, scene, G, TAU, clamp, lerp, lum, shade, roundRect, canvasTex, loadImage, glowTex, waveH, onNight, maxAniso } from './core.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BALLS, MEDAILLONS, FRESQUES } from './config.js';
 import { buildTrainerModel } from './trainers.js';
 
@@ -253,7 +254,7 @@ export function buildFigurehead(type) {
    ACCESSOIRES
    ===================================================================== */
 function addCannons(body) {
-  const barrel = PM('#2f7fd8', { metalness: 0.5, roughness: 0.25 }), ring = PM('#bde3ff', { metalness: 0.4 }), tank = PM('#5cc8ff', { roughness: 0.1, transmission: 0.4, thickness: 0.5 });
+  const barrel = PM('#2f7fd8', { metalness: 0.5, roughness: 0.25 }), ring = PM('#bde3ff', { metalness: 0.4 }), tank = PM('#5cc8ff', { roughness: 0.1, transparent: true, opacity: 0.62 });   // (plus de « transmission » : elle forçait three.js à redessiner toute la scène une 2e fois)
   for (const s of [-1, 1]) for (const z of [-1.8, 2.6]) {
     const w = hullWidthAt(z), y = deckYAt(z) - 0.6;
     body.add(mesh(new RoundedBoxGeometry(0.7, 0.6, 0.9, 2, 0.1), metal, s * (w - 0.15), y, z));
@@ -404,8 +405,40 @@ export function buildShipParts(ship) {
   if (A.wings) addWings(body);
   if (A.spyglass) addSpyglass(body, MAIN);
   ship.flames = []; body.traverse(o => { if (o.userData.flame) ship.flames.push(o); });
-  ship.label = makeLabel((ship.visitor ? '🌐 ' : '') + cfg.pseudo, cfg.shipName, cfg.hullColor);
+  mergeShipBody(ship);
+  ship.label =makeLabel((ship.visitor ? '🌐 ' : '') + cfg.pseudo, cfg.shipName, cfg.hullColor);
   ship.label.position.set(0, 22, 0); ship.root.add(ship.label);
+}
+/** performance : un navire compte ~170 pièces (coque, rambardes, lanternes, tonneaux, bouées…) qui ne bougent jamais
+ *  les unes par rapport aux autres. On les fusionne par matériau : quelques dizaines de dessins au lieu de ~170
+ *  (×2 avec le reflet de l'océan). Restent à part : voiles, drapeau et flammes (animés), sprites, cordages, transparents. */
+function mergeShipBody(ship) {
+  const body = ship.body, keep = new Set([...ship.sails, ship.flag, ...ship.flames]), by = new Map();
+  body.updateMatrixWorld(true);
+  const inv = body.matrixWorld.clone().invert();
+  body.traverse(o => {
+    if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || keep.has(o) || Array.isArray(o.material) || o.material.transparent) return;
+    for (let q = o; q && q !== body; q = q.parent) if (keep.has(q)) return;
+    const k = o.material.uuid; if (!by.has(k)) by.set(k, []); by.get(k).push(o);
+  });
+  for (const list of by.values()) {
+    if (list.length < 2) continue;
+    const geos = list.map(m => {
+      const g = m.geometry.clone(); g.applyMatrix4(inv.clone().multiply(m.matrixWorld));
+      for (const n of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(n)) g.deleteAttribute(n);
+      if (!g.attributes.normal) g.computeVertexNormals();
+      if (!g.attributes.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
+      if (!g.index) { const n = g.attributes.position.count, idx = new (n > 65535 ? Uint32Array : Uint16Array)(n); for (let i = 0; i < n; i++) idx[i] = i; g.setIndex(new THREE.BufferAttribute(idx, 1)); }
+      g.morphAttributes = {}; g.clearGroups(); return g;
+    });
+    const merged = mergeGeometries(geos, false); geos.forEach(g => g.dispose());
+    if (!merged) continue;
+    merged.userData.own = true;
+    const mm = new THREE.Mesh(merged, list[0].material); mm.castShadow = list.some(m => m.castShadow); mm.receiveShadow = true; body.add(mm);
+    for (const m of list) { m.parent.remove(m); if (m.geometry.userData.own) m.geometry.dispose(); }
+  }
+  // groupes vidés (bouées, gouvernail, statue…)
+  for (const g of [...body.children]) if (g.isGroup && !g.children.length) body.remove(g);
 }
 export function createShip(cfg, visitor = false) {
   const root = new THREE.Group(), body = new THREE.Group(), crew = new THREE.Group(); root.add(body, crew);

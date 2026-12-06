@@ -664,7 +664,7 @@ DEFS.centre.model = { src: 'assets/pokecenter-rse/scene.gltf', depth: 26, closeR
 // les Boutiques : le même bâtiment, tout en bleu ; plus de machine de soin ni de Leuphorie, les sièges passent à gauche (l'escalator à droite)
 DEFS.boutique.model = { ...DEFS.centre.model, recolor: toBlue, hide: ['TY_Chansey', 'Occlusion', 'HealingMachine_GRP'], mirror: ['TableChair_GRP', 'Escalator'],
   hemi: ['#f2f7ff', '#b8cde8'], lampColor: '#eef5ff', enclose: { wall: '#e9f1fb', low: '#2a6fc4', ceil: '#d9e5f4' }, posters: [CARTE('pika'), CARTE('arcanin')],
-  npcAt: { vendeur: [-3.4, -9.6, 0], soin: [3.2, -9.6, 0], rachat: [-19.5, -7.6, 0] },   // Poké Balls à gauche du comptoir, soins à droite, rachat dans l'aile gauche
+  npcAt: { vendeur: [-3.4, -9.6, 0], soin: [1.2, -9.6, 0], rachat: [-19.5, -7.6, 0] },   // Poké Balls à gauche du comptoir, soins à droite, rachat dans l'aile gauche
   solid: [['Balcony'], ['Bookshelf'], ['PC_02'], ['Tree'], ['Table'], ['Chair_01'], ['Chair_02'], ['Chair_03'], ['Chair_04'], ['Chair_05'], ['Chair_06'], ['Escalator', 0.4]],
   extra: shopModelExtra };
 /** le comptoir de rachat (aile gauche) et la vitrine de Poké Balls derrière le vendeur */

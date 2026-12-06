@@ -57,7 +57,7 @@ function mats() {
   MATS.seawall = M({ color: '#8d8a84', roughness: 0.95, map: tex(256, 128, (g, W, H) => { g.fillStyle = '#8d8a84'; g.fillRect(0, 0, W, H); for (let y = 0; y < H; y += 32) for (let x = (y / 32 % 2) * 32; x < W; x += 64) { g.strokeStyle = 'rgba(0,0,0,0.3)'; g.lineWidth = 3; g.strokeRect(x, y, 64, 32); } }, 30, 1) });
   MATS.post = M({ color: '#5a3d22', roughness: 0.9 }); MATS.dark = M({ color: '#2b2f38', roughness: 0.5, metalness: 0.6 });
   MATS.crate = M({ color: '#b0804a', roughness: 0.85 }); MATS.barrel = M({ color: '#7a4f2c', roughness: 0.8 }); MATS.rope = M({ color: '#c9a66b', roughness: 1 });
-  MATS.glass = new THREE.MeshPhysicalMaterial({ color: '#9fd6ff', roughness: 0.05, metalness: 0.1, transmission: 0.3, transparent: true, opacity: 0.85, emissive: '#5ab0ff', emissiveIntensity: 0.1 });
+  MATS.glass = new THREE.MeshPhysicalMaterial({ color: '#9fd6ff', roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.7, emissive: '#5ab0ff', emissiveIntensity: 0.1 });
   MATS.window = M({ color: '#ffe9b0', emissive: '#ffb850', emissiveIntensity: 0.1, roughness: 0.3 });
   MATS.frame = M({ color: '#f4f1ea', roughness: 0.6 }); MATS.door = M({ color: '#6b4428', roughness: 0.7 });
   onNight(n => { MATS.window.emissiveIntensity = 0.1 + 2.4 * n; MATS.glass.emissiveIntensity = 0.1 + 1.4 * n; });
@@ -97,7 +97,7 @@ function pokemonCenter(g, x, z) {
   b.add(mk(new RoundedBoxGeometry(W * 0.6, 2.2, D * 0.6, 3, 0.6), new THREE.MeshPhysicalMaterial({ color: '#e0392e', roughness: 0.35, clearcoat: 0.8 }), 0, H + 2.1, 0));
   b.add(mk(new RoundedBoxGeometry(W * 0.7, 4.2, 0.3, 2, 0.1), MATS.glass, 0, 2.6, D / 2 + 0.1));
   b.add(mk(new RoundedBoxGeometry(5, 4.4, 0.35, 2, 0.1), MATS.frame, 0, 2.5, D / 2 + 0.05));
-  b.add(mk(new RoundedBoxGeometry(3.6, 3.8, 0.4, 2, 0.1), new THREE.MeshPhysicalMaterial({ color: '#bfe6ff', transmission: 0.5, roughness: 0.05, transparent: true, opacity: 0.8 }), 0, 2.2, D / 2 + 0.12));
+  b.add(mk(new RoundedBoxGeometry(3.6, 3.8, 0.4, 2, 0.1), new THREE.MeshPhysicalMaterial({ color: '#bfe6ff', roughness: 0.05, transparent: true, opacity: 0.6 }), 0, 2.2, D / 2 + 0.12));
   const logo = canvasTex(256, 256, (c) => { c.fillStyle = '#e0392e'; c.beginPath(); c.arc(128, 128, 120, Math.PI, 0); c.fill(); c.fillStyle = '#ffffff'; c.beginPath(); c.arc(128, 128, 120, 0, Math.PI); c.fill(); c.fillStyle = '#1d1d22'; c.fillRect(8, 118, 240, 20); c.lineWidth = 14; c.strokeStyle = '#1d1d22'; c.beginPath(); c.arc(128, 128, 120, 0, TAU); c.stroke(); c.beginPath(); c.arc(128, 128, 38, 0, TAU); c.fill(); c.fillStyle = '#fff'; c.beginPath(); c.arc(128, 128, 24, 0, TAU); c.fill(); });
   b.add(mk(new THREE.CircleGeometry(2.4, 48), M({ map: logo, transparent: true, roughness: 0.4 }), 0, H + 2.1, D * 0.3 + 0.02));
   const sign = makeLabel('CENTRE POKÉMON', null, '#e0392e', 1.3); sign.position.set(0, H - 0.6, D / 2 + 0.6); b.add(sign);
@@ -154,7 +154,7 @@ function critter(dex, x, z, mode, size = 2.2, path = null) {
    ===================================================================== */
 export function buildPort() {
   mats();
-  const g = new THREE.Group(); scene.add(g); PORT.group = g;
+  const g = new THREE.Group(); g.userData.cullKids = true; scene.add(g); PORT.group = g;   // cullKids : chaque pièce est masquée au loin selon sa taille (core.js)
   const Z = PORT_ZONES;
   // quai pavé + mur de quai
   const [qx0, qx1, qz0, qz1] = Z.quay, qw = qx1 - qx0, qd = qz1 - qz0;

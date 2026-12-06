@@ -305,7 +305,7 @@ function buildMaterials() {
   MAT.fern = windMat({ side: THREE.DoubleSide }, 0.06);
   for (const k of ['tree', 'palm', 'fern']) MAT[k].userData.foliage = true;
   MAT.solid = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 });
-  MAT.ice = new THREE.MeshPhysicalMaterial({ color: '#cdefff', roughness: 0.08, transmission: 0.75, thickness: 2, ior: 1.31, emissive: '#3aa8ff', emissiveIntensity: 0.05 });
+  MAT.ice = new THREE.MeshPhysicalMaterial({ color: '#cdefff', roughness: 0.08, clearcoat: 1, emissive: '#3aa8ff', emissiveIntensity: 0.12 });   // sans « transmission » (coûteux : toute la scène redessinée une 2e fois)
   MAT.crystals = ['#7ff3ff', '#ff8ae0', '#c9a2ff'].map(c => new THREE.MeshPhysicalMaterial({ color: c, roughness: 0.1, metalness: 0.1, iridescence: 1, iridescenceIOR: 1.6, emissive: c, emissiveIntensity: 0.3, clearcoat: 1 }));
   MAT.mush = new THREE.MeshStandardMaterial({ vertexColors: true, emissive: '#3ee8d0', emissiveIntensity: 0.4, roughness: 0.5 });
   MAT.lavaRock = new THREE.MeshStandardMaterial({ color: '#2a2020', emissive: '#ff4a10', emissiveIntensity: 0.6, roughness: 0.8 });

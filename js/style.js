@@ -64,12 +64,30 @@ function walk(o, kind) {
 }
 export const STYLE = { on: true };
 let timer = 0;
+/* performance : la scène compte ~60 000 objets ; tout parcourir d'un coup coûtait ~7 ms toutes les 0,7 s (un à-coup régulier).
+   Le parcours est maintenant étalé sur plusieurs images (au plus WALK_BUDGET objets par image), puis recommence. */
+const WALK_BUDGET = 4000, stackO = [], stackK = [];
+let walking = false;
 /** À appeler à chaque image : convertit au fil de l'eau les nouveaux objets */
 export function updateStyle(dt) {
   if (!STYLE.on) return;
-  timer -= dt; if (timer > 0) return; timer = 0.7;
-  walk(scene, 'env');
-  updateClouds();
+  if (!walking) {
+    timer -= dt; if (timer > 0) return; timer = 0.7;
+    stackO.length = stackK.length = 0; stackO.push(scene); stackK.push('env'); walking = true;
+    updateClouds();
+  }
+  let budget = WALK_BUDGET;
+  while (stackO.length && budget-- > 0) {
+    const o = stackO.pop(); let kind = stackK.pop();
+    if (o.userData.noToon || o.userData.styledTree) continue;
+    kind = kindOf(o, kind);
+    if (o.isMesh && !o.isOutline && o.material) {
+      if (Array.isArray(o.material)) o.material = o.material.map(m => toToon(m, kind));
+      else if (!o.material.userData.toon) o.material = toToon(o.material, o.material.userData.foliage ? 'foliage' : kind);
+    }
+    for (const c of o.children) { stackO.push(c); stackK.push(kind); }
+  }
+  if (!stackO.length) walking = false;
 }
 export function stylizeNow(obj) { if (STYLE.on) walk(obj || scene, 'env'); }
 /** Convertit un grand décor statique une fois pour toutes, puis le saute lors des passages suivants */

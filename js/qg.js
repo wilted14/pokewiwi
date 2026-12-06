@@ -187,10 +187,13 @@ const OY = 300;
 function hqRoom(id, name, ox, oz, def) {
   const g = new THREE.Group(); g.position.set(ox, OY, oz); g.visible = false; scene.add(g);
   const rects = def.rects, circ = def.circle;
-  const walk = (lx, lz) => {
-    if (circ) { const r = Math.hypot(lx - circ[0], lz - circ[1]); if (r < circ[2] - 0.6 && r > (circ[3] || 0) + 0.6) return true; }
-    return rects.some(([x0, x1, z0, z1]) => lx > x0 + 0.4 && lx < x1 - 0.4 && lz > z0 + 0.4 && lz < z1 - 0.4);
+  // marchable = le point ET ses quatre voisins à 0,4 m sont sur une dalle (n'importe laquelle) :
+  // la marge ne s'applique qu'aux bords qui donnent sur le vide, pas aux raccords passerelle ↔ plateforme
+  const inAny = (lx, lz) => {
+    if (circ) { const r = Math.hypot(lx - circ[0], lz - circ[1]); if (r < circ[2] - 0.2 && r > (circ[3] || 0) + 0.2) return true; }
+    return rects.some(([x0, x1, z0, z1]) => lx >= x0 && lx <= x1 && lz >= z0 && lz <= z1);
   };
+  const walk = (lx, lz) => inAny(lx, lz) && inAny(lx + 0.4, lz) && inAny(lx - 0.4, lz) && inAny(lx, lz + 0.4) && inAny(lx, lz - 0.4);
   const room = {
     id, name, interior: true, dark: true, noFrontExit: true, music: 'entrepot', biome: 'interieur', x: ox, z: oz, y: OY, w: 160, d: 160, limX: 90, limZ: 90, group: g,
     colliders: [], boxes: [], islets: [], shape: {}, spawns: [], noItems: true, patches: [], camPitch: 0.62, camDist: 15,

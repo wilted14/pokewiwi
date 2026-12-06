@@ -457,6 +457,6 @@ export function buildTrainerModel(id, look) {
   if (ex.includes('rod')) { const rod = new THREE.Group(); rod.position.set(0, -0.86, 0.05); armR.add(rod); mk(rod, cyl(0.02, 0.035, 3.2), MAT('std', '#5a3d22'), 0, 1.2, 0.9, 0.6); mk(rod, cyl(0.05, 0.05, 0.08), MAT('metal', '#9aa0a8'), 0, 0.1, 0.12, Math.PI / 2); }
   if (ex.includes('beltpouch')) { mk(g, cyl(0.34, 0.34, 0.05), cloth('#2a2e3a'), 0, 1.13, 0, 0, 0, 0, 1, 1, 0.76); mk(g, rbox(0.14, 0.14, 0.08, 0.03), cloth('#2a2e3a'), 0.22, 1.05, 0.15); mk(g, rbox(0.1, 0.01, 0.01, 0.004), MAT('neon', '#2fb8ff'), 0.22, 1.08, 0.2); }
   root.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
-  root.userData.char = true; addOutlines(root);
+  root.userData.char = true; root.userData.farLim = 350; addOutlines(root);   // au-delà de ~380 m : plus dessiné (quelques pixels), comme les persos 3D
   return { group: root, hipL, hipR, armL, armR, head };
 }

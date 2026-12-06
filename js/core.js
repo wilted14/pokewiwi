@@ -385,32 +385,40 @@ export function addGradePass(shader) { gradePass.pass = new ShaderPass(shader); 
  *  le moteur ne dessine que si want && !far. Sphère englobante calculée une fois, recalculée si l'objet bouge (bateaux). */
 const FAR_CULL = 2000, _cb = new THREE.Box3(), _cs = new THREE.Sphere(), _cp = new THREE.Vector3();
 let farTick = 0; const _cp2 = new THREE.Vector3(), _lastCull = new THREE.Vector3(1e9, 0, 0);
+let budget = 0;
+/** kid : enfant d'un grand groupe marqué cullKids (port…) → limite selon sa taille (une caisse disparaît vers 400 m, une maison vers 1 800 m) */
+function cullOne(c, kid) {
+  let u = c.userData.__cull;
+  if (!u) {
+    u = c.userData.__cull = { want: c.visible, far: false, ok: false, x: 0, y: 0, z: 0, r: 0, px: NaN, pz: NaN, at: -1e9 };
+    // réapparition (intérieur, île) : affichée tout de suite, sans attendre le prochain tri
+    Object.defineProperty(c, 'visible', { get() { return u.want && !u.far; }, set(v) { if (v && !u.want) u.far = false; u.want = v; }, configurable: true });
+  }
+  const moved = c.position.x !== u.px || c.position.z !== u.pz;
+  if ((!u.ok || (moved && farTick - u.at > 30)) && budget > 0) {
+    budget--; u.at = farTick; u.px = c.position.x; u.pz = c.position.z;
+    _cb.setFromObject(c);
+    if (_cb.isEmpty()) { u.ok = 'never'; return u; }
+    _cb.getBoundingSphere(_cs);
+    if (!isFinite(_cs.radius) || !isFinite(_cs.center.x)) { u.ok = 'never'; return u; }
+    // personnages animés (os) : la boîte calculée est absurde (des centaines de km) → ils n'étaient jamais masqués au loin
+    // et les ~70 habitants des îles lointaines s'animaient à chaque image. On prend leur position, avec une petite marge.
+    if (_cs.radius > 1500 && c.position.lengthSq() > 0) { c.getWorldPosition(_cs.center); _cs.radius = 30; }
+    u.ok = true; u.x = _cs.center.x; u.y = _cs.center.y; u.z = _cs.center.z; u.r = _cs.radius;
+  }
+  if (u.ok !== true) { u.far = false; return u; }
+  const dx = u.x - _cp.x, dy = u.y - _cp.y, dz = u.z - _cp.z, lim = (c.userData.farLim || (kid ? 250 + u.r * 160 : FAR_CULL)) + u.r;
+  u.far = dx * dx + dy * dy + dz * dz > lim * lim;
+  return u;
+}
 function farCull(skip) {
   camera.getWorldPosition(_cp);
-  let budget = 40;   // sphères recalculées au plus 40 par passage (pas d'à-coup au chargement)
+  budget = 40;   // sphères recalculées au plus 40 par passage (pas d'à-coup au chargement)
   for (const c of scene.children) {
     if (c.isLight || c.isCamera || c.isSprite || c.isPoints || skip.includes(c)) continue;
-    let u = c.userData.__cull;
-    if (!u) {
-      u = c.userData.__cull = { want: c.visible, far: false, ok: false, x: 0, y: 0, z: 0, r: 0, px: NaN, pz: NaN, at: -1e9 };
-      // réapparition (intérieur, île) : affichée tout de suite, sans attendre le prochain tri
-      Object.defineProperty(c, 'visible', { get() { return u.want && !u.far; }, set(v) { if (v && !u.want) u.far = false; u.want = v; }, configurable: true });
-    }
-    const moved = c.position.x !== u.px || c.position.z !== u.pz;
-    if ((!u.ok || (moved && farTick - u.at > 30)) && budget > 0) {
-      budget--; u.at = farTick; u.px = c.position.x; u.pz = c.position.z;
-      _cb.setFromObject(c);
-      if (_cb.isEmpty()) { u.ok = 'never'; continue; }
-      _cb.getBoundingSphere(_cs);
-      if (!isFinite(_cs.radius) || !isFinite(_cs.center.x)) { u.ok = 'never'; continue; }
-      // personnages animés (os) : la boîte calculée est absurde (des centaines de km) → ils n'étaient jamais masqués au loin
-      // et les ~70 habitants des îles lointaines s'animaient à chaque image. On prend leur position, avec une petite marge.
-      if (_cs.radius > 1500 && c.position.lengthSq() > 0) { _cs.center.copy(c.position); _cs.radius = 30; }
-      u.ok = true; u.x = _cs.center.x; u.y = _cs.center.y; u.z = _cs.center.z; u.r = _cs.radius;
-    }
-    if (u.ok !== true) { u.far = false; continue; }
-    const dx = u.x - _cp.x, dy = u.y - _cp.y, dz = u.z - _cp.z, lim = (c.userData.farLim || FAR_CULL) + u.r;
-    u.far = dx * dx + dy * dy + dz * dz > lim * lim;
+    const u = cullOne(c, false);
+    // performance : vu de la mer, le port de l'archipel dessinait ~1 000 pièces (caisses, PNJ, lampes…) à 1 300 m
+    if (c.userData.cullKids && !u.far && u.want) for (const k of c.children) if (!k.isLight) cullOne(k, true);
   }
 }
 export function skipHiddenMatrices(groups) {
