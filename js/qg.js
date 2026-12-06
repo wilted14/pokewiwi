@@ -857,7 +857,7 @@ export function qgNpcs(C) {
     // ---------- l'interception ----------
     { id: 'sbireFusee', name: 'Dieter', title: 'Sbire Flichte', look: LOOK.sbire, at: [664, 1834, -Math.PI / 2], when: f => f.badge7 && !f.qgIntro, talk: n => A.talk(n, ['Halt ! Personne ne s\'approche de la navette.']) },
     // ---------- Toji : au quai du QG (il garde la foreuse), puis au pied de la fusée ----------
-    { id: 'tojiQG', name: 'Toji', title: 'Champion', look: C.maelle, room: 'qg0', at: [-1.5, 30, Math.PI * 0.9], when: up, talk: n => A.talk(n, f().qg1a && f().qg1b && f().qg1c ? ['Owen et moi, on garde la foreuse. Toi, descends : Brook doit être tout en bas, au niveau -3.', 'Si ça tourne mal, tu remontes ici, d\'accord ? La foreuse peut nous ramener à la surface en deux minutes.'] : ['Ici, les sbires se battent en {b}Duo{/b} : tu commandes deux Pokémon à la fois, comme les pros.', 'Tes deux premiers Pokémon ouvrent le combat, alors range bien ton équipe. Pense à Abri, au Bluff, aux attaques de zone… et à ta vitesse !', 'Owen et moi, on garde la foreuse. File !']).then(() => tojiHeal()) },
+    { id: 'tojiQG', name: 'Toji', title: 'Champion', look: C.maelle, room: 'qg0', at: [-1.5, 30, Math.PI * 0.9], when: up, talk: n => tojiTalk(n, f()) },
     { id: 'tojiPad', name: 'Toji', title: 'Champion', look: C.maelle, at: [RAMP.x - 6, RAMP.z - 6, 0.6], when: f => !!f.qgFin, talk: n => A.talk(n, ['La LUMI-1 est prête à décoller, et ton billet pour la 8e Arène t\'attend là-haut.', 'Owen refuse de mettre une combinaison spatiale. On négocie. Avec des croquettes.']) },
     // ---------- les Champions, à la sortie de la foreuse ----------
     { id: 'chMerguez', name: 'Merguez', title: 'Champion', look: C.merguez, at: [664, 1830, -2.2], when: f => f.qgBoss && !f.champsGone, talk: n => A.talk(n, ['Un sacré feu d\'artifice sous terre !']) },
@@ -1189,9 +1189,22 @@ async function shortRide(down) {
 /* --- les combats Duo du QG --- */
 /** l'équipe d'un dresseur, au niveau voulu par rapport au plafond actuel du joueur (cap + lv) */
 const leveled = (tr, lv, tier) => ({ ...tr, tier, team: tr.team.map(x => ({ ...x, level: Math.max(5, Math.min(100, levelCap(A.P()) + lv)) })) });
-/** Toji soigne l'équipe quand on vient lui parler au quai (pas de Centre Pokémon sous terre !) */
+/** l'équipe a-t-elle besoin de soins (PV, K.O., statut, PP) ? */
+const teamHurt = () => teamOf(A.P()).some(m => m.hp < maxHpOf(m) || m.status || m.moves.some(x => x.pp < ppMax(x)));
+/** Toji, au quai devant le QG : il soigne l'équipe (pas de Centre Pokémon sous terre, inutile de remonter à la surface !) */
+async function tojiTalk(n, fl) {
+  if (teamHurt()) {
+    const ko = teamOf(A.P()).some(m => m.hp <= 0);
+    await A.talk(n, [ko ? 'Aïe, certains de tes Pokémon sont K.O. ! Pas besoin de remonter à la surface : ma trousse de Champion fait des miracles.' : 'Tes Pokémon ont pris des coups ! Bouge pas, ma trousse de Champion fait des miracles…']);
+    await tojiHeal();
+    return A.talk(n, ['Et voilà : toute ton équipe est en pleine forme, PP compris !', 'Reviens me voir chaque fois que ça chauffe en bas. Owen et moi, on ne bouge pas de ce quai.']);
+  }
+  return A.talk(n, fl.qg1a && fl.qg1b && fl.qg1c
+    ? ['Owen et moi, on garde la foreuse. Toi, descends : Brook doit être tout en bas, au niveau -3.', 'Si tes Pokémon sont K.O., reviens me voir ici : je les soigne. Pas besoin de remonter à la surface !']
+    : ['Ici, les sbires se battent en {b}Duo{/b} : tu commandes deux Pokémon à la fois, comme les pros.', 'Tes deux premiers Pokémon ouvrent le combat, alors range bien ton équipe. Pense à Abri, au Bluff, aux attaques de zone… et à ta vitesse !', 'Et si tes Pokémon sont K.O., reviens me voir ici : je les soigne avec ma trousse de Champion. Owen et moi, on garde la foreuse. File !']);
+}
 async function tojiHeal() {
-  const p = A.P(), team = teamOf(p); if (!team.some(m => m.hp < maxHpOf(m) || m.status || m.moves.some(x => x.pp < ppMax(x)))) return;
+  const p = A.P(); if (!teamHurt()) return;
   healAll(p); Sound.heal && Sound.heal(); A.X().toast('💚 Toji a soigné toute ton équipe avec sa trousse de Champion.', 3200); A.X().saveGame();
 }
 const maxHpOf = m => { try { return maxHpFn(m); } catch { return m.hp; } };
