@@ -460,3 +460,11 @@ body.tm-dragging,body.tm-dragging *{cursor:grabbing!important}
 .bt.held.gone{color:#4a5566;background:#d5dde5;text-decoration:line-through;opacity:.8}
 .bt.held.pop{animation:heldPop .6s cubic-bezier(.3,1.6,.5,1)}
 @keyframes heldPop{0%{transform:scale(0) rotate(-12deg)}60%{transform:scale(1.35) rotate(4deg)}100%{transform:scale(1)}}
+/* fiche du Pokémon : capacités triables à la souris */
+.td-sort-hint{font-size:13px;color:#cfd8ff;opacity:.85;margin:-4px 0 4px}
+.td-moves.sortable .lm-move{position:relative;cursor:grab;padding-right:38px;transition:transform .12s,box-shadow .12s,opacity .12s}
+.td-moves.sortable .lm-move:active{cursor:grabbing}
+.td-moves .td-grip{position:absolute;right:12px;top:50%;transform:translateY(-50%);font-size:22px;opacity:.75;pointer-events:none}
+.td-moves .lm-move.dragging{opacity:.75;transition:none;z-index:3;box-shadow:0 10px 24px rgba(0,0,0,.5)}
+.td-moves.sortable .lm-move{touch-action:none;user-select:none}
+.td-moves .lm-move.drop-over{box-shadow:0 0 0 3px #ffd84a,0 0 18px rgba(255,216,74,.5);transform:scale(1.02)}

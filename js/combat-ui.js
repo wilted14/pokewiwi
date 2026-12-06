@@ -1260,6 +1260,29 @@ function renderTeam() {
     coll.appendChild(d);
   }
 }
+/** fiche du Pokémon : glisser une capacité sur une autre pour changer l'ordre (souris ou doigt) */
+function mvDragStart(e, node, list, m) {
+  if (e.button !== 0) return;
+  e.preventDefault();
+  const from = +node.dataset.k, x0 = e.clientX, y0 = e.clientY; let on = false, over = null;
+  const clear = () => list.querySelectorAll('.drop-over').forEach(n => n.classList.remove('drop-over'));
+  const move = ev => {
+    if (!on && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 6) return;
+    on = true; node.classList.add('dragging'); node.style.transform = `translateY(${ev.clientY - y0}px)`;
+    node.style.pointerEvents = 'none'; const t = document.elementFromPoint(ev.clientX, ev.clientY); node.style.pointerEvents = '';
+    const tg = t && t.closest('.lm-move'); over = tg && tg !== node && list.contains(tg) ? tg : null;
+    clear(); if (over) over.classList.add('drop-over');
+  };
+  const up = () => {
+    window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up);
+    node.classList.remove('dragging'); node.style.transform = ''; clear();
+    if (!on || !over) return;
+    const to = +over.dataset.k; if (Number.isNaN(to) || to === from) return;
+    const [mv] = m.moves.splice(from, 1); m.moves.splice(to, 0, mv);
+    X.Sound.blip(); X.saveGame(); renderTeamDetail();
+  };
+  window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
+}
 function renderTeamDetail() {
   const p = X.cur(), box = $('tmDetail'), m = tmSel; box.innerHTML = '';
   if (!m) { box.appendChild(el('p', 'empty', 'Capture des Pokémon sur les îles pour former ton équipe de 6 !')); return; }
@@ -1326,7 +1349,17 @@ function renderTeamDetail() {
   const cols = el('div', 'td-cols');
   const left = el('div'); left.appendChild(el('h4', '', 'Statistiques')); left.appendChild(statBars(m)); cols.appendChild(left);
   const right = el('div'); right.appendChild(el('h4', '', 'Capacités'));
-  const mvs = el('div', 'td-moves'); m.moves.forEach(x => { const d = moveInfo(x.id); d.querySelector('.lm-stats').textContent += ` · reste ${x.pp}`; mvs.appendChild(d); }); right.appendChild(mvs);
+  // capacités : on les réordonne en les glissant à la souris (hors combat : les numéros de capacité servent pendant un combat)
+  const canSort = !S && !document.body.classList.contains('in-battle') && m.moves.length > 1;
+  if (canSort) right.appendChild(el('div', 'td-sort-hint', '✋ Glisse une capacité pour changer son ordre'));
+  const mvs = el('div', 'td-moves' + (canSort ? ' sortable' : ''));
+  m.moves.forEach((x, k) => {
+    const d = moveInfo(x.id); d.querySelector('.lm-stats').textContent += ` · reste ${x.pp}`; mvs.appendChild(d);
+    if (!canSort) return;
+    d.dataset.k = k; d.prepend(el('span', 'td-grip', '⠿'));
+    d.addEventListener('pointerdown', e => mvDragStart(e, d, mvs, m));
+  });
+  right.appendChild(mvs);
   const next = sp ? sp.learn.filter(([l, id]) => l > m.level && MOVES[id] && !m.moves.some(x => x.id === id)).slice(0, 4) : [];
   if (next.length) right.appendChild(el('div', 'td-next', 'Prochaines capacités : ' + next.map(([l, id]) => `Niv. ${l} ${MOVES[id].name}`).join(' · ')));
   cols.appendChild(right); box.appendChild(cols);

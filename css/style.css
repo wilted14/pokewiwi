@@ -328,3 +328,7 @@ textarea{resize:vertical;min-height:64px;font-size:12px;font-family:ui-monospace
 .ct-card .ct-star{background:rgba(255,216,74,.18);color:#ffd84a}
 .ct-card.star{border-color:rgba(255,216,74,.45)}
 .ct-card .ct-own{font-weight:700;color:#7fe0a0;margin-bottom:10px}
+.ct-learn{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:4px 0 10px}
+.ct-learn .ct-learn-t{flex-basis:100%;font-weight:700;font-size:13px;color:#cfd8ff}
+.ct-learn .btn{padding:5px 10px;font-size:13px}
+.ct-learn .ds{flex-basis:100%}

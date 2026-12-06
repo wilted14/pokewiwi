@@ -23,7 +23,7 @@ import { DLG, dialogKey } from './dialogue.js';
 import { openWorldMap, preloadMap } from './carte.js';
 import { MER, destinations, setCourse, clearCourse, currentAt, updateMer, onCapButton } from './mer.js';
 import { loadFrames, withFx, plateHTML } from './hud-types.js';
-import { openRelearn } from './combat-ui.js';
+import { openRelearn, askLearn } from './combat-ui.js';
 import { initCombat, startBattle, battleKey, battleCamera, updateBattle, renderHudTeam, openTeam, openDex, prepPlayer, healAll, teamOf, inTeam, toggleTeam, HEAL_SHOP } from './combat-ui.js';
 import { monValue, fmt, STARS, RARITY_NAME, SIZE, rankOf, ballById } from './economy.js';
 import { Sound } from './audio.js';
@@ -572,6 +572,24 @@ function toggleBag() { Sound.sfx('cloth', 0.5); if (openModals.has('bagModal')) 
 function card(cls) { return el('div', 'slot ' + (cls || '')); }
 function priceBar(v, label = 'Prix de vente') { const d = el('div', 'price'); d.append(el('span', '', label), el('b', '', fmt(v))); return d; }
 function itemsList(p) { return Object.entries(p.items).filter(([, n]) => n > 0).map(([id, n]) => ({ id, n, ...ITEMS[id] })).sort((a, b) => b.price - a.price); }
+/** boutons « Apprendre à … » d'une CT (réutilisable : autant de Pokémon qu'on veut) */
+function ctLearnRow(p, itemId, redraw) {
+  const mv = ITEMS[itemId] && ITEMS[itemId].ct, box = el('div', 'ct-learn'); if (!mv || !MOVES[mv]) return box;
+  const team = teamOf(p);
+  if (!team.length) { box.appendChild(el('div', 'ds', 'Ajoute des Pokémon à ton équipe pour leur apprendre cette CT.')); return box; }
+  box.appendChild(el('div', 'ct-learn-t', '💿 Apprendre à :'));
+  let any = false;
+  for (const m of team) {
+    const knows = m.moves.some(x => x.id === mv), ok = ctCompatible(m, mv);
+    if (!ok && !knows) continue; any = true;
+    const b = el('button', 'btn small' + (knows ? '' : ' btn-primary'), knows ? `✔ ${m.name}` : m.name);
+    b.disabled = knows; b.title = knows ? `${m.name} connaît déjà ${MOVES[mv].name}` : `Apprendre ${MOVES[mv].name} à ${m.name}`;
+    b.addEventListener('click', async () => { if (await askLearn(m, mv)) { toast(`💿 ${m.name} a appris ${MOVES[mv].name} !`); saveGame(); } redraw(); });
+    box.appendChild(b);
+  }
+  if (!any) box.appendChild(el('div', 'ds', '✖ Aucun Pokémon de ton équipe ne peut l’apprendre.'));
+  return box;
+}
 function renderBag() {
   const p = cur(), grid = $('bagGrid'); grid.innerHTML = ''; prepPlayer(p);
   $('bagTitle').textContent = `🎒 Sac à dos de ${p.cfg.pseudo}`;
@@ -596,7 +614,8 @@ function renderBag() {
     const list = itemsList(p);
     if (p.adv && hasCharmeWiwi(p)) { const d = card('item charme'); mk(d, 'em').appendChild(charmeImg('charme-ic')); mk(d, 'nm', 'Charme WiWi'); mk(d, 'qty', 'Objet clé'); mk(d, 'ds', 'La preuve que ton WiWiDex est complet : 20 Pokémon de chaque génération !'); grid.appendChild(d); }
     if (!list.length && !(p.adv && hasCharmeWiwi(p))) grid.appendChild(el('p', 'empty', 'Aucun objet. Sur les îles, marche sur les Poké Balls qui brillent pour ramasser des trésors !'));
-    for (const it of list) { const d = card('item'); mk(d, 'em', it.emoji); mk(d, 'nm', it.name); mk(d, 'qty', '×' + it.n); mk(d, 'ds', it.desc); d.appendChild(priceBar(it.price * it.n, it.n > 1 ? `${it.n} × ${fmt(it.price)}` : 'Prix de vente')); grid.appendChild(d); }
+    for (const it of list) { if (it.ct) { const d = card('item ct-card'), hd = el('div', 'ct-hd'); hd.append(el('div', 'em', '💿'), el('div', 'nm', MOVES[it.ct] ? MOVES[it.ct].name : it.name)); d.append(hd, el('div', 'ct-tags'), el('div', 'ds', it.desc)); d.querySelector('.ct-tags').appendChild(el('span', 'ct-chip', 'CT réutilisable')); d.appendChild(ctLearnRow(p, it.id, renderBag)); grid.appendChild(d); continue; }
+      const d = card('item'); mk(d, 'em', it.emoji); mk(d, 'nm', it.name); mk(d, 'qty', '×' + it.n); mk(d, 'ds', it.desc); d.appendChild(priceBar(it.price * it.n, it.n > 1 ? `${it.n} × ${fmt(it.price)}` : 'Prix de vente')); grid.appendChild(d); }
   } else if (bagTab === 'balls') {
     for (const b of BALLS) { const n = p.balls[b.id] || 0; if (!n) continue; const d = card('ball'); const im = el('img', 'bimg'); im.src = b.img; d.appendChild(im); mk(d, 'nm', b.name); mk(d, 'qty', '×' + n); mk(d, 'ds', b.desc); d.appendChild(priceBar(b.price, 'Prix en boutique')); grid.appendChild(d); }
     if (!totalBalls(p)) grid.appendChild(el('p', 'empty', 'Ton sac est vide ! Achète des balls chez Gaston, au Port de Départ.'));
@@ -729,7 +748,7 @@ function renderCtShop(v, p, body) {
   const mine = el('label', 'ct-mine'); const cb = el('input'); cb.type = 'checkbox'; cb.checked = !!CTV.mine; cb.addEventListener('change', () => { CTV.mine = cb.checked; fill(); }); mine.append(cb, document.createTextNode(' Seulement pour mon équipe'));
   const row = el('div', 'ct-filters'); row.append(sel, q, mine);
   head.append(tabs, row); body.appendChild(head);
-  body.appendChild(el('div', 'ds', 'Chaque CT s’achète une seule fois et sert à volonté. Pour l’apprendre : touche P → fiche du Pokémon. Un Pokémon peut apprendre les capacités de sa liste et celles de son type.'));
+  body.appendChild(el('div', 'ds', 'Chaque CT s’achète une seule fois et sert à volonté : apprends-la à autant de Pokémon que tu veux, ici, depuis le Sac (onglet Objets) ou depuis la fiche du Pokémon (touche P). Un Pokémon peut apprendre les capacités de sa liste et celles de son type.'));
   const list = el('div', 'ct-list'); body.appendChild(list);
   const norm = t => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
   function fill() {
@@ -748,7 +767,7 @@ function renderCtShop(v, p, body) {
       if (x.star) tags.appendChild(el('span', 'ct-chip ct-star', '⭐ Conseillée Duo'));
       d.append(hd, tags, el('div', 'ds', it.desc));
       d.appendChild(el('div', 'ds', ok.length ? '✔ Pour : ' + ok.map(m => m.name).join(', ') : '✖ Aucun Pokémon de ton équipe ne peut l’apprendre'));
-      if (owned) d.appendChild(el('div', 'ct-own', '✅ Déjà possédée'));
+      if (owned) { d.appendChild(el('div', 'ct-own', '✅ Possédée · réutilisable')); d.appendChild(ctLearnRow(p, x.id, () => { const sc = scrollerOf(body), y = sc && sc.scrollTop; fill(); if (sc) sc.scrollTop = y; })); }
       else { const r2 = el('div', 'buyrow'), bt = el('button', 'btn small btn-primary', 'Acheter'); bt.disabled = p.money < x.price; bt.title = fmt(x.price); bt.addEventListener('click', () => { const sc = scrollerOf(body), y = sc && sc.scrollTop; buyHeal(x, 1); if (sc) sc.scrollTop = y; }); r2.appendChild(bt); d.appendChild(r2); }
       d.appendChild(priceBar(x.price, 'Prix')); list.appendChild(d);
     }
