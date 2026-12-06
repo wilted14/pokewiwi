@@ -229,7 +229,7 @@ async function buildModelRoom(id, def, ox, oz, oy, g) {
     const walls = []; const wo = src.getObjectByName(M0.closeRight || 'Wall'); if (wo) wo.traverse(o => { if (o.isMesh && !walls.length) walls.push(o); }); if (rightWall) walls.push(rightWall);
     if (walls.length) encloseModelRoom(g, room, M0, { x0, x1, z0, z1, xl, xr, gap, walls });
   }
-  { const side = (def.art && def.art.side) || M0.posters; if (side && M0.enclose) side.slice(0, 2).forEach((p, i) => frame(g, i ? xr - 0.08 : xl + 0.08, 3.6, -2, i ? -Math.PI / 2 : Math.PI / 2, p, 2.4, 3.2)); }   // deux affiches simples, une par mur
+  { const side = (def.art && def.art.side) || M0.posters; if (side && M0.enclose) side.slice(0, 2).forEach((p, i) => frame(g, i ? xr - 0.08 : xl + 0.08, 3.6, i && M0.posterZr != null ? M0.posterZr : -2, i ? -Math.PI / 2 : Math.PI / 2, p, 2.4, 3.2)); }   // deux affiches simples, une par mur
   if (M0.extra) M0.extra(g, room, src);
   EXTRA_LANDS.push(room); ROOMS[id] = room;
   return room;
@@ -314,7 +314,7 @@ function sign(g, text, x, y, z, w = 8, bg = '#e0392e', fg = '#fff') {
     c.fillText(text, W / 2 + 60, H / 2 + 6); t.needsUpdate = true;
   };
   draw(); if (document.fonts) document.fonts.load('600 100px Fredoka').then(draw).catch(() => {});
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, w * H / W), new THREE.MeshBasicMaterial({ map: t, transparent: true })); m.position.set(x, y, z); m.userData.noToon = true; g.add(m);
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, w * H / W), new THREE.MeshBasicMaterial({ map: t, transparent: true })); m.position.set(x, y, z); m.userData.noToon = true; g.add(m); return m;
 }
 function shelfItems(g, x, z, rows = 3, w = 6) {
   box(g, w, 5.6, 1.4, M('#b98a5e'), x, 2.8, z);
@@ -662,15 +662,19 @@ DEFS.centre.model = { src: 'assets/pokecenter-rse/scene.gltf', depth: 26, closeR
   npcAt: { joelle: [1.9, -9.6, 0], capa: [-8.2, -9.4, 0.25] },   // derrière le comptoir : l'infirmière entre la machine de soin et le PC, Mémoria dans l'aile gauche
   solid: [['Balcony'], ['Bookshelf'], ['HealingMachine'], ['PC_02'], ['Tree'], ['Table'], ['Chair_01'], ['Chair_02'], ['Chair_03'], ['Chair_04'], ['Chair_05'], ['Chair_06'], ['Escalator', 0.4]] };
 // les Boutiques : le même bâtiment, tout en bleu ; plus de machine de soin ni de Leuphorie, les sièges passent à gauche (l'escalator à droite)
-DEFS.boutique.model = { ...DEFS.centre.model, recolor: toBlue, hide: ['TY_Chansey', 'Occlusion', 'HealingMachine_GRP'], mirror: ['TableChair_GRP', 'Escalator'],
+DEFS.boutique.model = { ...DEFS.centre.model, posterZr: -6.6, recolor: toBlue, hide: ['TY_Chansey', 'Occlusion', 'HealingMachine_GRP'], mirror: ['TableChair_GRP', 'Escalator'],
   hemi: ['#f2f7ff', '#b8cde8'], lampColor: '#eef5ff', enclose: { wall: '#e9f1fb', low: '#2a6fc4', ceil: '#d9e5f4' }, posters: [CARTE('pika'), CARTE('arcanin')],
-  npcAt: { vendeur: [-3.4, -9.6, 0], soin: [1.2, -9.6, 0], rachat: [-19.5, -7.6, 0] },   // Poké Balls à gauche du comptoir, soins à droite, rachat dans l'aile gauche
+  npcAt: { vendeur: [-3.4, -9.6, 0], soin: [1.2, -9.6, 0], rachat: [-19.5, -7.6, 0], ctv: [21.4, -1, -Math.PI / 2] },   // Poké Balls à gauche du comptoir, soins à droite, rachat dans l'aile gauche
   solid: [['Balcony'], ['Bookshelf'], ['PC_02'], ['Tree'], ['Table'], ['Chair_01'], ['Chair_02'], ['Chair_03'], ['Chair_04'], ['Chair_05'], ['Chair_06'], ['Escalator', 0.4]],
   extra: shopModelExtra };
 /** le comptoir de rachat (aile gauche) et la vitrine de Poké Balls derrière le vendeur */
 function shopModelExtra(g, room) {
   counter(g, room, -19.5, -5.2, 6, '#ffffff', '#2a75bb');
   sign(g, 'Rachat', -19.5, 4.2, -6.3, 5, '#2a75bb');
+  // le comptoir des CT stratégiques (aile droite, entre les chaises et l'escalator) : le vendeur arrive avec le 6e badge
+  box(g, 2, 1.5, 5, M('#ffffff'), 19.3, 0.75, -1); box(g, 2.4, 0.25, 5.4, M('#7b3fd6', { roughness: 0.4 }), 19.3, 1.62, -1);
+  room.boxes.push({ x0: room.x + 18.1, x1: room.x + 20.5, z0: room.z - 3.7, z1: room.z + 1.7 });
+  { const s = sign(g, 'CT stratégiques', 22.42, 4.3, -1, 5.6, '#7b3fd6'); s.rotation.y = -Math.PI / 2; }   // à plat sur le mur de droite, au-dessus du vendeur
   const art = DEFS[room.id] && DEFS[room.id].art;
   if (art && art.balls) art.balls.forEach((b, i) => { const col = i % 5, row = Math.floor(i / 5); const m = new THREE.Mesh(new THREE.CircleGeometry(0.6, 24), new THREE.MeshBasicMaterial({ map: img(BALL(b)), transparent: true, alphaTest: 0.25 })); m.position.set(-3.5 + (col - 2) * 1.35, 4.5 - row * 1.3, -11.2); m.userData.noToon = true; g.add(m); });
 }

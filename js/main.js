@@ -18,7 +18,7 @@ import { BRUME, brumeLanding, RZ, RZ_OLD } from './aventure.js';
 import { ADV, REGION, groundKind, buildRegion, spawnNPCs, updateAdventure, advPrompt, advInteract, startPosition, introScene, healPlaceName, healSpot, placeStart, placeHeal, restoreRoom } from './aventure.js';
 import { makeChar } from './persos.js';
 import { floorAt } from './sol.js';
-import { maxHp as calcMaxHp, TYPE_INFO, STATUS_NAME, expProgress } from './combat.js';
+import { maxHp as calcMaxHp, TYPE_INFO, STATUS_NAME, expProgress, MOVES } from './combat.js';
 import { DLG, dialogKey } from './dialogue.js';
 import { openWorldMap, preloadMap } from './carte.js';
 import { MER, destinations, setCourse, clearCourse, currentAt, updateMer, onCapButton } from './mer.js';
@@ -29,6 +29,8 @@ import { monValue, fmt, STARS, RARITY_NAME, SIZE, rankOf, ballById } from './eco
 import { Sound } from './audio.js';
 import { actOf, HELD, boundFromDefault, ACTIONS, BIND, RESERVED, keyName, keyOf, setKey, resetKeys, refreshKeyLabels } from './touches.js';
 import { CFG, ECO, ITEMS, LOTS, BALLS, ISLANDS, FIGUREHEADS, ACCESSORIES, HULL_PATTERNS, HULL_FINISHES, TRAINERS, LOOK_PARTS, STRAT_SHOP } from './config.js';
+import { CT_CATS, ctInCat } from './cts.js';
+import { ctCompatible } from './strategie.js';
 import { badgeCount } from './regles.js';
 import { BADGES as BADGE_LIST, badgeIcon } from './badges.js';
 import { wiwidexProgress, checkWiwidex, hasCharmeWiwi, ligueBattue, celestesOuvertes, WIWI_GOAL, charmeImg, charmeAward } from './wiwidex.js';
@@ -632,6 +634,7 @@ function renderShop() {
   $('shopMoney').textContent = fmt(p.money);
   const r = rankOf(p.xp); $('shopRank').textContent = `Rang ${r.level} · ${r.name}`;
   const actions = $('shopActions'); actions.innerHTML = '';
+  if (v.role === 'ct') { renderCtShop(v, p, body); return; }
   if (v.role === 'balls') {
     if (v.only !== 'heal') for (const b of [...BALLS].sort((a, c) => a.rank - c.rank || a.price - c.price)) {
       const locked = r.level < b.rank, d = el('div', 'slot ball' + (locked ? ' locked' : ''));
@@ -710,6 +713,49 @@ function renderShop() {
       body.appendChild(d);
     }
   }
+}
+/** le vendeur de CT : onglets (conseillées, offensif, zone, défensif, stratégique), filtre par type, recherche */
+const scrollerOf = e => { for (let n = e; n && n !== document.body; n = n.parentElement) { const o = getComputedStyle(n).overflowY; if ((o === 'auto' || o === 'scroll') && n.scrollHeight > n.clientHeight) return n; } return null; };
+const CTV = { tab: 'star', type: '', q: '' };
+function renderCtShop(v, p, body) {
+  const team = teamOf(p);
+  const head = el('div', 'ct-head');
+  const tabs = el('div', 'ct-tabs');
+  for (const c of CT_CATS) { const b = el('button', 'btn small' + (CTV.tab === c.id ? ' btn-primary' : ''), `${c.icon} ${c.name} (${ctInCat(c.id).length})`); b.addEventListener('click', () => { CTV.tab = c.id; renderShop(); }); tabs.appendChild(b); }
+  const types = [...new Set(ctInCat(CTV.tab).map(x => x.type))].sort((x, y) => x.localeCompare(y, 'fr'));
+  const sel = el('select', 'ct-type'); sel.appendChild(new Option('Tous les types', '')); for (const t of types) sel.appendChild(new Option(t, t)); sel.value = types.includes(CTV.type) ? CTV.type : '';
+  sel.addEventListener('change', () => { CTV.type = sel.value; fill(); });
+  const q = el('input', 'ct-q'); q.type = 'search'; q.placeholder = '🔎 Chercher une capacité…'; q.value = CTV.q; q.addEventListener('input', () => { CTV.q = q.value; fill(); });
+  const mine = el('label', 'ct-mine'); const cb = el('input'); cb.type = 'checkbox'; cb.checked = !!CTV.mine; cb.addEventListener('change', () => { CTV.mine = cb.checked; fill(); }); mine.append(cb, document.createTextNode(' Seulement pour mon équipe'));
+  const row = el('div', 'ct-filters'); row.append(sel, q, mine);
+  head.append(tabs, row); body.appendChild(head);
+  body.appendChild(el('div', 'ds', 'Chaque CT s’achète une seule fois et sert à volonté. Pour l’apprendre : touche P → fiche du Pokémon. Un Pokémon peut apprendre les capacités de sa liste et celles de son type.'));
+  const list = el('div', 'ct-list'); body.appendChild(list);
+  const norm = t => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  function fill() {
+    list.innerHTML = ''; const nq = norm(CTV.q.trim()); let n = 0;
+    for (const x of ctInCat(CTV.tab)) {
+      const it = ITEMS[x.id], M = MOVES[x.move]; if (!it || !M) continue;
+      if (CTV.type && x.type !== CTV.type) continue;
+      if (nq && !norm(M.name).includes(nq)) continue;
+      const ok = team.filter(m => ctCompatible(m, x.move) && !m.moves.some(y => y.id === x.move));
+      if (CTV.mine && !ok.length) continue;
+      if (++n > 160) break;
+      const owned = (p.items[x.id] || 0) > 0, d = el('div', 'slot item ct-card' + (x.star ? ' star' : ''));
+      const info = M.cat === 'sta' ? 'Statut' : `${M.cat === 'phy' ? 'Physique' : 'Spéciale'} · ${M.pow || '—'}`;
+      const hd = el('div', 'ct-hd'); hd.append(el('div', 'em', '💿'), el('div', 'nm', M.name));
+      const tags = el('div', 'ct-tags'); tags.append(el('span', 'ct-chip', 'CT · ' + x.type), el('span', 'ct-chip', info + (M.prio ? ` · prio ${M.prio > 0 ? '+' : ''}${M.prio}` : '')));
+      if (x.star) tags.appendChild(el('span', 'ct-chip ct-star', '⭐ Conseillée Duo'));
+      d.append(hd, tags, el('div', 'ds', it.desc));
+      d.appendChild(el('div', 'ds', ok.length ? '✔ Pour : ' + ok.map(m => m.name).join(', ') : '✖ Aucun Pokémon de ton équipe ne peut l’apprendre'));
+      if (owned) d.appendChild(el('div', 'ct-own', '✅ Déjà possédée'));
+      else { const r2 = el('div', 'buyrow'), bt = el('button', 'btn small btn-primary', 'Acheter'); bt.disabled = p.money < x.price; bt.title = fmt(x.price); bt.addEventListener('click', () => { const sc = scrollerOf(body), y = sc && sc.scrollTop; buyHeal(x, 1); if (sc) sc.scrollTop = y; }); r2.appendChild(bt); d.appendChild(r2); }
+      d.appendChild(priceBar(x.price, 'Prix')); list.appendChild(d);
+    }
+    if (!n) list.appendChild(el('div', 'ds', 'Aucune CT ne correspond.'));
+    else if (n > 160) list.appendChild(el('div', 'ds', 'Liste raccourcie : affine avec le type ou la recherche.'));
+  }
+  fill();
 }
 function buyHeal(h, n) {
   const p = cur(), cost = h.price * n; if (p.money < cost) { toast("💸 Pas assez d'argent !"); return; }
@@ -1034,7 +1080,7 @@ addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 const camLook = new THREE.Vector3().copy(controls.target);
 let dragging = false, lastDragT = -10;
 canvas.addEventListener('pointerdown', e => {
-  if (state !== 'play' || enc) return; dragging = true; lastDragT = G.time;
+  if (state !== 'play' || uiBlocked()) return; dragging = true; lastDragT = G.time;
   const p = cur(); if (p.mode === 'foot' && !document.pointerLockElement && e.button === 0) lockMouse();
 });
 /* Souris : on demande le mouvement « brut » (sans l'accélération de Windows, qui rend la caméra
@@ -1683,6 +1729,8 @@ function loop(now) {
   perfWatch(now - last);
   const dt = Math.min((now - last) / 1000, 0.05); last = now; G.time += dt; G.uTime.value = G.time;
   pollPad(dt);   // manette
+  // dès qu'un dialogue, un menu, un combat ou une cinématique s'ouvre, on rend la souris (plus besoin d'Échap pour cliquer)
+  if (document.pointerLockElement && (state !== 'play' || uiBlocked())) document.exitPointerLock();
   if (canvas.clientWidth !== lastW || canvas.clientHeight !== lastH) { lastW = canvas.clientWidth; lastH = canvas.clientHeight; if (lastW && lastH) onResize(); }
   if (!lastW || !lastH) return;
   const covered = titleCovers(); if (covered) coverRT -= dt;

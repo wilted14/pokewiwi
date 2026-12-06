@@ -309,3 +309,22 @@ textarea{resize:vertical;min-height:64px;font-size:12px;font-family:ui-monospace
 .look-sw .sw.orig{background:rgba(255,255,255,.1);color:#fff;font-size:12px;line-height:1}
 .look-sw input[type=color]{width:26px;height:24px;border:none;background:none;padding:0;cursor:pointer}
 .look-btns{margin-top:4px}
+/* vendeur de CT : onglets, filtres (la liste reprend la grille de la boutique) */
+.ct-head{grid-column:1/-1;display:flex;flex-direction:column;gap:8px;margin-top:4px}
+.ct-tabs{display:flex;flex-wrap:wrap;gap:6px}
+.ct-filters{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.ct-q{flex:1;min-width:180px;padding:7px 11px;border-radius:9px;border:1px solid rgba(0,0,0,.18);font:inherit}
+.ct-type{padding:7px 9px;border-radius:9px;border:1px solid rgba(0,0,0,.18);font:inherit}
+.ct-mine{display:flex;align-items:center;gap:4px;font-size:14px;cursor:pointer}
+.ct-list{display:contents}
+#shopBody>.ds{grid-column:1/-1}
+.ct-list>.ds{grid-column:1/-1}
+
+.ct-card .ct-hd{display:flex;align-items:center;gap:10px;margin-right:0}
+.ct-card .ct-hd .em{font-size:36px;line-height:1;flex:none}
+.ct-card .ct-hd .nm{font-size:19px;font-weight:800;line-height:1.15;color:#fff;letter-spacing:.2px;text-shadow:0 1px 2px rgba(0,0,0,.5)}
+.ct-card .ct-tags{display:flex;flex-wrap:wrap;gap:5px;margin:2px 0}
+.ct-card .ct-chip{font-size:12px;font-weight:700;padding:2px 8px;border-radius:999px;background:rgba(255,255,255,.1);color:#dfe6ff}
+.ct-card .ct-star{background:rgba(255,216,74,.18);color:#ffd84a}
+.ct-card.star{border-color:rgba(255,216,74,.45)}
+.ct-card .ct-own{font-weight:700;color:#7fe0a0;margin-bottom:10px}

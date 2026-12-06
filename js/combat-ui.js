@@ -39,7 +39,7 @@ export const ppMax = x => { const b = (MOVES[x.id] || { pp: 10 }).pp; return b +
 /** Huile, Huile Max, PP Plus : il faut choisir une capacité */
 export const needsMove = id => !!(HEAL[id] && (HEAL[id].pp || HEAL[id].ppup));
 const canMove = (x, h) => h.ppup ? (x.ppUp || 0) < 3 : x.pp < ppMax(x);
-function canHeal(m, id) {
+export function canHeal(m, id) {
   const h = HEAL[id]; if (!h) return false;
   if (h.pp || h.ppup) return m.moves.some(x => canMove(x, h));
   if (h.revive) return m.hp <= 0;
@@ -48,7 +48,7 @@ function canHeal(m, id) {
   if (h.cure) return h.cure === 'all' ? !!m.status : m.status === h.cure;
   return m.hp < maxHp(m);
 }
-function applyHeal(m, id, k = 0) {
+export function applyHeal(m, id, k = 0) {
   const h = HEAL[id], mh = maxHp(m);
   if (h.pp || h.ppup) {
     const x = m.moves[k], nm = (MOVES[x.id] || { name: '?' }).name;

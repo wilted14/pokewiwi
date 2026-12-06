@@ -10,6 +10,8 @@ import { DEX, MOVES } from './data/pokedex.js';
 import { TALENTS, DEX_TALENTS } from './data/talents.js';
 import './data/ajouts.js';   // Meloetta, Sylveroy, Pamo / Pamoss / Pohmarmotte
 export { DEX, MOVES, TALENTS };
+// Eau Revoir : absente du Pokédex généré (le moteur la connaît déjà comme capacité de relais)
+if (!MOVES['flip-turn']) MOVES['flip-turn'] = { name: 'Eau Revoir', type: 'Eau', cat: 'phy', pow: 60, acc: 100, pp: 20, prio: 0, desc: 'Le lanceur attaque, puis revient à toute vitesse à côté de son Dresseur pour laisser la place à un allié.' };
 
 /* ---------- Types ---------- */
 export const TYPE_INFO = {
@@ -1042,8 +1044,10 @@ export class Battle {
   }
   /** Demi-Tour, Change Éclair, Relais… : le lanceur retourne vers son dresseur */
   pivot(i, ev, keep) {
-    const s = this.sides[i], opts = s.mons.map((m, k) => k).filter(k => k !== s.active && s.mons[k].hp > 0);
+    const s = this.sides[i], al = this.duo ? this.sides[i ^ 2] : null;
+    const opts = s.mons.map((m, k) => k).filter(k => k !== s.active && s.mons[k].hp > 0 && !(al && al.mons === s.mons && al.active === k));   // en Duo : jamais le Pokémon déjà sur le terrain à côté
     if (!opts.length || this.over) return false;
+    if (this.duo && !(i & 1)) { (this.pendingSw || (this.pendingSw = [])).push({ side: i, keep: !!keep }); return true; }   // Duo : le joueur choisit le remplaçant de chacun de ses Pokémon
     if (i === 0) { this.pendingSwitch = { side: 0, keep: !!keep }; return true; }   // le joueur choisira son remplaçant
     if (s.wild) return false;
     this.switchIn(i, this.aiReplace ? this.aiReplace(i, opts) : opts[Math.floor(this.rand() * opts.length)], ev, keep); return true;

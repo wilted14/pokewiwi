@@ -200,12 +200,24 @@ Battle.prototype.aiReplace = function (i, opts) {
 };
 
 /* ---------- CT de pièges : qui peut les apprendre ? ---------- */
-const CT_TYPES = { 'stealth-rock': ['Roche', 'Sol', 'Acier', 'Dragon'], spikes: ['Sol', 'Insecte', 'Acier', 'Poison', 'Plante'], 'toxic-spikes': ['Poison', 'Insecte', 'Plante'], 'sticky-web': ['Insecte'] };
+const CT_TYPES = { 'stealth-rock': ['Roche', 'Sol', 'Acier', 'Dragon'], spikes: ['Sol', 'Insecte', 'Acier', 'Poison', 'Plante'], 'toxic-spikes': ['Poison', 'Insecte', 'Plante'], 'sticky-web': ['Insecte'],
+  // CT stratégiques du Duo : la capacité de la liste d'apprentissage, ou un type qui « colle »
+  tailwind: ['Vol', 'Dragon'], 'trick-room': ['Psy', 'Spectre', 'Fée'], 'u-turn': ['Insecte', 'Vol', 'Ténèbres', 'Combat'], 'volt-switch': ['Électrik'], 'flip-turn': ['Eau'],
+  taunt: ['Ténèbres', 'Combat', 'Vol', 'Spectre'], 'will-o-wisp': ['Feu', 'Spectre', 'Psy'], 'thunder-wave': ['Électrik', 'Normal', 'Psy', 'Fée'], 'knock-off': ['Ténèbres', 'Combat', 'Poison', 'Insecte'],
+  'rock-slide': ['Roche', 'Sol', 'Combat', 'Acier', 'Dragon'], 'dazzling-gleam': ['Fée', 'Psy'], earthquake: ['Sol', 'Roche', 'Combat', 'Dragon', 'Acier'], 'ice-beam': ['Glace', 'Eau'],
+  thunderbolt: ['Électrik'], flamethrower: ['Feu', 'Dragon'], 'shadow-ball': ['Spectre', 'Psy', 'Ténèbres'], 'close-combat': ['Combat'], 'dragon-dance': ['Dragon'], 'calm-mind': ['Psy', 'Fée'],
+  'swords-dance': ['Acier', 'Combat', 'Plante', 'Insecte', 'Ténèbres', 'Normal'], 'nasty-plot': ['Ténèbres', 'Psy', 'Spectre', 'Feu'],
+  'fake-out': ['Normal', 'Combat', 'Ténèbres'], 'follow-me': ['Normal', 'Fée'], 'rage-powder': ['Insecte', 'Plante'], 'ally-switch': ['Psy', 'Fée', 'Spectre'], 'iron-defense': ['Acier', 'Roche'], 'wide-guard': ['Roche', 'Combat', 'Acier'] };
+const CT_ALL = new Set(['protect', 'helping-hand', 'endure', 'rest', 'substitute', 'sleep-talk', 'facade']);   // tout le monde peut les apprendre
 export function ctCompatible(m, id) {
   const sp = species(m.dex); if (!sp || !MOVES[id]) return false;
+  if (CT_ALL.has(id)) return true;
   if (sp.learn.some(([, x]) => x === id)) return true;
-  return sp.types.some(t => (CT_TYPES[id] || []).includes(t));
+  if (sp.types.some(t => (CT_TYPES[id] || []).includes(t))) return true;
+  // les CT du vendeur : un Pokémon apprend les capacités de son propre type
+  return !CT_TRAPS.has(id) && sp.types.includes(MOVES[id].type);
 }
+const CT_TRAPS = new Set(['stealth-rock', 'spikes', 'toxic-spikes', 'sticky-web']);   // les pièges gardent leurs règles à eux
 
 /* ---------- 3. équipes de dresseurs ---------- */
 const NAT = { physFast: 'jovial', physSlow: 'rigide', specFast: 'timide', specSlow: 'modeste', wallDef: 'malin', wallSpd: 'prudent' };

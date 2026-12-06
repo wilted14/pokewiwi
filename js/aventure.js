@@ -1984,6 +1984,14 @@ NPC_DEFS.push(...fossileNpcs());   // le Maître des fossiles, dans chaque ville
 // le comptoir de rachat, à gauche dans chaque Boutique : on y vend ses Pokémon et les trouvailles des îles
 for (const [room, name, f] of [['boutique', 'Gaëlle', 1], ['boutique2', 'Yannick', 0], ['boutique3', 'Ohmine', 1], ['boutique5', 'Hiro', 0], ['boutique6', 'Sigrid', 1], ['boutique7', 'Karim', 0]])
   NPC_DEFS.push({ id: 'rachat' + room.slice(8), name, title: f ? 'Acheteuse' : 'Acheteur', look: f ? { model: 'woman3', colors: { Shirt: '#f2b632' } } : { model: 'man', colors: { Shirt: '#f2b632', Pants: '#1d3f6e', Hair: '#2b1d14' } }, room, at: [-19.5, -7.6, 0], talk: talkRachat });
+// le vendeur de CT stratégiques, tout à droite dans chaque Boutique : il arrive avec le 6e badge
+for (const [room, name] of [['boutique', 'Silvère'], ['boutique2', 'Maëlys'], ['boutique3', 'Volt'], ['boutique5', 'Ren'], ['boutique6', 'Ingrid'], ['boutique7', 'Tarik']])
+  NPC_DEFS.push({ id: 'ctv' + room.slice(8), ctv: true, name, title: 'Vendeur de CT', look: { model: 'man', colors: { Shirt: '#7b3fd6', Pants: '#22223a', Hair: '#1a1a1a' } }, room, at: [21.4, -1, -Math.PI / 2], reach: 6, when: f => !!f.badge6, talk: talkCT });
+async function talkCT(npc) {
+  const first = !F()['vu_' + npc.id]; F()['vu_' + npc.id] = true;
+  await talk(npc, first ? ['Six badges ? Alors tu es prêt pour les vrais combats Duo.', 'Vent Arrière, Distorsion, Abri, Demi-Tour… Mes CT sont réutilisables : achète-la une fois, apprends-la à toute ton équipe !'] : ['Une CT pour ton équipe Duo ?']);
+  X.openShop({ role: 'ct', name: npc.name, title: 'CT stratégiques', icon: '💿', line: 'Contrôle de vitesse, protection, relais : tout ce qu’il faut pour gagner en Duo !' });
+}
 async function talkRachat(npc) {
   const first = !F()['vu_' + npc.id]; F()['vu_' + npc.id] = true;
   await talk(npc, first ? ['Bienvenue au comptoir de rachat ! Moi, je ne vends rien : j\'achète.', 'Tes Pokémon en trop, les objets et les trésors que tu ramènes des îles… Je te reprends tout, cash !'] : ['Re-bonjour ! Qu\'est-ce que tu m\'apportes aujourd\'hui ?']);
@@ -2434,6 +2442,7 @@ export function zoneAt(x, z) {
 let bumpT = 0, popT = 0;
 export function updateAdventure(dt, p) {
   if (ADV.active && p) {
+    { const b6 = !!(F() && F().badge6); for (const n of ADV.npcs) if (n.ctv && !n.camHid) n.char.group.visible = b6; }   // le vendeur de CT apparaît avec le 6e badge
     const area = p.island && p.island.interior ? p.island : null;
     for (const n of ADV.npcs) { const g = n.char.group.position; setCharActive(n.char, (n.room ? ROOMS[n.room] : null) === area && (area || (g.x - p.tpos.x) ** 2 + (g.z - p.tpos.z) ** 2 < (n.villager ? 140 * 140 : 230 * 230))); }
     for (const c of ADV.crowd || []) setCharActive(c, c.room === area);

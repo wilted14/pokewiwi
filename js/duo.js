@@ -10,7 +10,8 @@
 import { THREE, scene, G, monTexture, shadowTex } from './core.js';
 import { inkSprite, liftSprite } from './style.js';
 import { Battle, DEX, MOVES, TYPE_INFO, STATUS_NAME, maxHp, ensureBattleData, monHeight, typeEff, talentName, HELD, addExp, expYield, evolutionFor } from './combat.js';
-import { askLearn, evolveFlow } from './combat-ui.js';
+import { askLearn, evolveFlow, HEAL, canHeal, applyHeal } from './combat-ui.js';
+import { ITEMS } from './config.js';
 import { levelCap } from './regles.js';
 import { buildTrainerMon, benchOf } from './strategie.js';
 import { SPREAD, SPREAD_ALL } from './combat.js';
@@ -124,24 +125,25 @@ function css() {
   st.textContent = `
 #duo{position:fixed;inset:0;z-index:40;pointer-events:none;font-family:'Barlow Condensed','Fredoka',system-ui,sans-serif;color:#fff;letter-spacing:.3px}
 #duo>*{pointer-events:auto}
-#duo .dz-top,#duo .dz-bot{position:absolute;left:0;right:0;display:flex;justify-content:space-between;padding:0 18px;gap:14px;pointer-events:none}
-#duo .dz-top{top:14px}#duo .dz-bot{bottom:200px;justify-content:flex-start}
-.dz-p{pointer-events:auto;width:min(300px,40vw);background:rgba(12,16,28,.78);backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.13);border-radius:14px;padding:8px 12px 9px;box-shadow:0 8px 22px rgba(0,0,0,.4);position:relative;transition:transform .2s,box-shadow .2s,opacity .3s}
+#duo .dz-top,#duo .dz-bot{position:absolute;left:0;right:0;display:flex;justify-content:center;padding:0 20px;gap:clamp(18px,7vw,150px);pointer-events:none}
+#duo .dz-top{top:clamp(16px,4vh,40px)}#duo .dz-bot{bottom:122px;right:min(460px,46vw)}#duo .dz-bot .dz-p{width:auto;flex:0 1 390px;min-width:0}
+.dz-p{pointer-events:auto;width:min(390px,44vw);background:rgba(12,16,28,.78);backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.13);border-radius:16px;padding:11px 16px 12px;box-shadow:0 8px 22px rgba(0,0,0,.4);position:relative;transition:transform .2s,box-shadow .2s,opacity .3s}
 .dz-p::before{content:'';position:absolute;left:12px;right:12px;top:0;height:2px;border-radius:2px;background:linear-gradient(90deg,var(--a,#ff6a5a),transparent)}
 .dz-p.mine{--a:#5ab4ff}.dz-p.cur{box-shadow:0 0 0 2px #ffd84a,0 8px 22px rgba(0,0,0,.45);transform:translateY(-3px)}
 .dz-p.ko{opacity:.35}.dz-p.empty{opacity:0}
-.dz-p .tr{font-size:11px;color:#9fb0c3;text-transform:uppercase;letter-spacing:1.4px;font-weight:700}
-.dz-p .nm{display:flex;align-items:baseline;gap:6px;font-size:19px;font-weight:700}.dz-p .nm i{margin-left:auto;font-style:normal;font-size:13px;color:#b9c6d2}
-.dz-hp{display:flex;align-items:center;gap:7px;margin-top:4px}.dz-hp b{font-size:10px;color:#9fe8b8;width:20px}
-.dz-bar{flex:1;height:8px;background:rgba(255,255,255,.1);border-radius:9px;overflow:hidden}.dz-bar>div{height:100%;width:100%;border-radius:9px;background:linear-gradient(90deg,#3ee08a,#9cf5bf);transition:width .45s cubic-bezier(.3,.8,.3,1)}
-.dz-bar>div.mid{background:linear-gradient(90deg,#f2b829,#ffe07a)}.dz-bar>div.low{background:linear-gradient(90deg,#ff4f4f,#ff9a8a)}
-.dz-hpn{font-size:13px;font-weight:700;min-width:58px;text-align:right;color:#dfe7ef}
-.dz-tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px;min-height:4px}.dz-tags span{font-size:11px;font-weight:700;padding:1px 6px;border-radius:6px;background:rgba(255,255,255,.12)}
+.dz-p .tr{font-size:13px;color:#9fb0c3;text-transform:uppercase;letter-spacing:1.4px;font-weight:700}
+.dz-p .nm{display:flex;align-items:baseline;gap:6px;font-size:25px;font-weight:700}.dz-p .nm i{margin-left:auto;font-style:normal;font-size:16px;color:#b9c6d2}
+.dz-hp{display:flex;align-items:center;gap:8px;margin-top:6px}.dz-hp b{font-size:12px;color:#9fe8b8;width:22px}
+.dz-bar{flex:1;height:13px;background:rgba(255,255,255,.1);border-radius:9px;overflow:hidden;position:relative}.dz-bar>div{position:absolute;left:0;top:0;bottom:0;border-radius:9px}
+.dz-bar>.gh{background:linear-gradient(90deg,#ff3b3b,#ff8a6a)}.dz-bar>.f{background:linear-gradient(90deg,#3ee08a,#9cf5bf);transition:background .3s}
+.dz-bar>.f.mid{background:linear-gradient(90deg,#f2b829,#ffe07a)}.dz-bar>.f.low{background:linear-gradient(90deg,#ff4f4f,#ff9a8a)}
+.dz-hpn{font-size:17px;font-weight:700;min-width:78px;text-align:right;color:#dfe7ef}
+.dz-tags{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px;min-height:4px}.dz-tags span{font-size:13px;font-weight:700;padding:1px 6px;border-radius:6px;background:rgba(255,255,255,.12)}
 .dz-tags .up{background:rgba(90,220,140,.28)}.dz-tags .dn{background:rgba(255,90,90,.3)}.dz-tags .st{background:#a33ea1}
 .dz-tags .st.BRN{background:#e0582a}.dz-tags .st.PSN,.dz-tags .st.TOX{background:#8e3ec4}.dz-tags .st.PAR{background:#c9a400;color:#222}.dz-tags .st.FRZ{background:#3fa6d8}.dz-tags .st.SLP{background:#6b7486}
 .dz-tags .it{background:rgba(255,216,74,.2);border:1px solid rgba(255,216,74,.45)}.dz-tags .semi{background:#5a4630}
-.dz-balls{float:right;display:flex;gap:3px;margin-top:2px}.dz-balls i{width:10px;height:10px;border-radius:50%;background:linear-gradient(#ff4a4a 45%,#222 45% 55%,#fff 55%);box-shadow:0 0 0 1px rgba(0,0,0,.5)}.dz-balls i.ko{filter:grayscale(1) brightness(.5)}
-.dz-field{position:absolute;top:96px;left:50%;transform:translateX(-50%);display:flex;gap:6px;pointer-events:none}.dz-field span{background:rgba(12,16,28,.75);border:1px solid rgba(255,255,255,.15);border-radius:9px;padding:3px 9px;font-size:13px;font-weight:700}
+.dz-balls{float:right;display:flex;gap:3px;margin-top:2px}.dz-balls i{width:12px;height:12px;border-radius:50%;background:linear-gradient(#ff4a4a 45%,#222 45% 55%,#fff 55%);box-shadow:0 0 0 1px rgba(0,0,0,.5)}.dz-balls i.ko{filter:grayscale(1) brightness(.5)}
+.dz-field{position:absolute;top:calc(clamp(16px,4vh,40px) + 128px);left:50%;transform:translateX(-50%);display:flex;gap:6px;pointer-events:none}.dz-field span{background:rgba(12,16,28,.75);border:1px solid rgba(255,255,255,.15);border-radius:9px;padding:3px 9px;font-size:13px;font-weight:700}
 .dz-log{position:absolute;left:18px;right:min(460px,46vw);bottom:18px;min-height:64px;background:rgba(10,14,24,.85);border:1px solid rgba(255,255,255,.14);border-radius:14px;padding:12px 16px;font-size:20px;font-weight:600;line-height:1.3}
 .dz-cmd{position:absolute;right:18px;bottom:18px;width:min(430px,44vw);background:rgba(10,14,24,.9);border:1px solid rgba(255,255,255,.14);border-radius:16px;padding:10px;display:flex;flex-direction:column;gap:7px}
 .dz-cmd.hidden,.dz-pick.hidden,#duo.hidden{display:none}
@@ -199,10 +201,28 @@ function panel(slot) {
   // les Poké Balls restantes du dresseur (on ne voit pas QUI reste, seulement combien)
   const balls = slot & 1 ? s.mons.map(x => `<i class="${x.hp > 0 ? '' : 'ko'}"></i>`).join('') : '';
   box.innerHTML = `<div class="tr">${esc(slot & 1 ? s.name : (slot === 0 ? 'Gauche' : 'Droite'))}${balls ? `<span class="dz-balls">${balls}</span>` : ''}</div><div class="nm">${esc(m.name)}<i>N.${m.level}</i></div>
-    <div class="dz-hp"><b>PV</b><div class="dz-bar"><div class="${hpCls(r)}" style="width:${(r * 100).toFixed(1)}%"></div></div><span class="dz-hpn">${own ? `${Math.max(0, sh.hp)}/${mh}` : Math.ceil(r * 100) + ' %'}</span></div>
+    <div class="dz-hp"><b>PV</b><div class="dz-bar"><div class="gh" style="width:${(Math.max(r, Math.max(0, sh.gh ?? sh.hp) / mh) * 100).toFixed(1)}%"></div><div class="f ${hpCls(r)}" style="width:${(r * 100).toFixed(1)}%"></div></div><span class="dz-hpn">${own ? `${Math.max(0, Math.round(sh.hp))}/${mh}` : Math.ceil(r * 100) + ' %'}</span></div>
     <div class="dz-tags">${tags.join('')}</div>`;
 }
 function panels() { for (const k of [0, 1, 2, 3]) panel(k); field(); }
+/** met à jour seulement la barre et le nombre (sans tout redessiner) */
+function hpOnly(slot) {
+  const sh = D && D.show[slot], box = $('dzP' + slot); if (!sh || !box) return;
+  const mh = maxHp(sh.m), r = Math.max(0, sh.hp) / mh, g = Math.max(r, Math.max(0, sh.gh ?? sh.hp) / mh);
+  const f = box.querySelector('.dz-bar>.f'), gh = box.querySelector('.dz-bar>.gh'), n = box.querySelector('.dz-hpn'); if (!f) return panel(slot);
+  f.style.width = (r * 100).toFixed(2) + '%'; f.className = 'f ' + hpCls(r); gh.style.width = (g * 100).toFixed(2) + '%';
+  n.textContent = slot & 1 ? Math.ceil(r * 100) + ' %' : `${Math.max(0, Math.round(sh.hp))}/${mh}`;
+}
+/** les PV descendent (ou remontent) petit à petit, comme dans les jeux ; la traînée rouge rattrape la barre */
+async function drainHp(slot, to) {
+  const sh = D && D.show[slot]; if (!sh) return;
+  const from = sh.hp, mh = maxHp(sh.m); to = Math.max(0, to);
+  if (from === to) { sh.gh = null; panel(slot); return; }
+  panel(slot);
+  const dur = Math.min(1600, 500 + 1200 * Math.abs(to - from) / mh), down = to < from;
+  await tween(dur, k => { if (!D || D.show[slot] !== sh) return; const e = 1 - (1 - k) * (1 - k); sh.hp = from + (to - from) * e; sh.gh = down ? from + (to - from) * k * k * k : null; hpOnly(slot); });
+  sh.hp = to; sh.gh = null; if (D && D.show[slot] === sh) panel(slot);
+}
 function field() {
   const B = D.B, f = B.field, out = [];
   const W = { sun: '☀️ Soleil', rain: '🌧️ Pluie', sand: '🌪️ Sable', hail: '🌨️ Grêle', snow: '❄️ Neige' }, T = { electric: '⚡ Champ Électrifié', grassy: '🌿 Champ Herbu', misty: '🌫️ Champ Brumeux', psychic: '🔮 Champ Psychique' };
@@ -247,9 +267,10 @@ function askSlot(slot, other) {
         return `<button class="dz-b ${why ? 'off' : ''}" data-k="${k}" style="--c:${tcol(M.type)}" title="${esc(M.desc || '')}">${esc(M.name)}${eff ? `<em>${eff}</em>` : ''}<small>${M.cat === 'phy' ? 'Physique' : M.cat === 'spe' ? 'Spéciale' : 'Statut'}${M.pow > 1 ? ' · ' + M.pow : ''}${M.prio ? ` · prio ${M.prio > 0 ? '+' : ''}${M.prio}` : ''}${zone} · PP ${x.pp}</small></button>`;
       }).join('');
       cmd.innerHTML = `<div class="dz-q">Que doit faire ${esc(m.name)} ?</div><div class="dz-mv">${mv}</div>
-        <div class="dz-row"><button class="dz-b alt" data-a="sw">🔁 Pokémon</button>${slot === 2 && other ? '<button class="dz-b alt" data-a="back">↩ Retour</button>' : ''}</div>`;
+        <div class="dz-row"><button class="dz-b alt" data-a="sw">🔁 Pokémon</button><button class="dz-b alt" data-a="bag">🎒 Sac</button>${slot === 2 && other ? '<button class="dz-b alt" data-a="back">↩ Retour</button>' : ''}</div>`;
       cmd.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { X.Sound.blip && X.Sound.blip(); pickMove(+b.dataset.k); });
       const sw = cmd.querySelector('[data-a=sw]'); sw.onclick = () => { X.Sound.blip && X.Sound.blip(); switchMenu(); };
+      cmd.querySelector('[data-a=bag]').onclick = () => { X.Sound.blip && X.Sound.blip(); bagMenu(); };
       const bk = cmd.querySelector('[data-a=back]'); if (bk) bk.onclick = () => { cmd.classList.add('hidden'); res({ back: true }); };
     };
     const pickMove = k => {
@@ -266,17 +287,33 @@ function askSlot(slot, other) {
       cmd.querySelectorAll('[data-s]').forEach(b => b.onclick = () => done({ type: 'switch', idx: +b.dataset.s }));
       cmd.querySelector('[data-a=back]').onclick = main;
     };
+    // le Sac : potions, soins de statut, Rappels (l'objet est utilisé au début du tour, à la place de l'action)
+    const bagMenu = () => {
+      const p = X.cur(), team = B.sides[slot].mons, items = p.items || {};
+      const left = id => (items[id] || 0) - (other && other.type === 'item' && other.id === id ? 1 : 0);
+      const ids = Object.keys(HEAL).filter(id => !HEAL[id].pp && !HEAL[id].ppup && left(id) > 0);
+      const btn = id => { const ok = team.some(x => canHeal(x, id)); return `<button class="dz-b ${ok ? '' : 'off'}" data-i="${id}" style="--c:#2f5a4a">${esc((ITEMS[id] || { name: id }).name)}<small>× ${left(id)}${ok ? '' : ' · inutile pour l’instant'}</small></button>`; };
+      cmd.innerHTML = `<div class="dz-q">🎒 Sac : quel objet ?</div><div class="dz-mv">${ids.map(btn).join('') || '<div class="dz-q" style="color:#b9c6d2">Aucun objet de soin dans ton sac.</div>'}</div><div class="dz-row"><button class="dz-b alt" data-a="back">↩ Retour</button></div>`;
+      cmd.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { X.Sound.blip && X.Sound.blip(); targetMenu(b.dataset.i); });
+      cmd.querySelector('[data-a=back]').onclick = main;
+    };
+    const targetMenu = id => {
+      const team = B.sides[slot].mons, nm = (ITEMS[id] || { name: id }).name;
+      cmd.innerHTML = `<div class="dz-q">${esc(nm)} : sur quel Pokémon ?</div><div class="dz-mv">${team.map((x, k) => { const ok = canHeal(x, id) && !(other && other.type === 'item' && other.mon === k) && !(x.hp <= 0 && (B.act(0) === x || B.act(2) === x)); return `<button class="dz-b ${ok ? '' : 'off'}" data-m="${k}" style="--c:${tcol(x.types[0])}">${esc(x.name)}<small>PV ${Math.max(0, x.hp)}/${maxHp(x)}${x.status && x.status !== 'KO' ? ' · ' + (STATUS_NAME[x.status] || x.status) : ''}${x.hp <= 0 ? ' · K.O.' : ''}</small></button>`; }).join('')}</div><div class="dz-row"><button class="dz-b alt" data-a="back">↩ Retour</button></div>`;
+      cmd.querySelectorAll('[data-m]').forEach(b => b.onclick = () => done({ type: 'item', id, mon: +b.dataset.m }));
+      cmd.querySelector('[data-a=back]').onclick = bagMenu;
+    };
     const done = a => { cmd.classList.add('hidden'); res(a); };
     main();
   });
 }
 /** remplacement forcé après un K.O. */
-function askReplace(slot) {
+function askReplace(slot, pivot) {
   return new Promise(res => {
     const B = D.B, cmd = $('dzCmd'), bench = benchOf(B, slot).filter(k => !(D.pendingRep && D.pendingRep === k));
     if (!bench.length) return res(-1);
     D.curSlot = slot; panels(); cmd.classList.remove('hidden');
-    cmd.innerHTML = `<div class="dz-q">Qui remplace ${slot === 0 ? 'à gauche' : 'à droite'} ?</div><div class="dz-mv">${bench.map(k => { const x = B.sides[slot].mons[k]; return `<button class="dz-b" data-s="${k}" style="--c:${tcol(x.types[0])}">${esc(x.name)}<small>PV ${x.hp}/${maxHp(x)} · ${x.types.join('/')}</small></button>`; }).join('')}</div>`;
+    cmd.innerHTML = `<div class="dz-q">${pivot ? `${esc(B.act(slot).name)} revient : qui le remplace ?` : `Qui remplace ${slot === 0 ? 'à gauche' : 'à droite'} ?`}</div><div class="dz-mv">${bench.map(k => { const x = B.sides[slot].mons[k]; return `<button class="dz-b" data-s="${k}" style="--c:${tcol(x.types[0])}">${esc(x.name)}<small>PV ${x.hp}/${maxHp(x)} · ${x.types.join('/')}</small></button>`; }).join('')}</div>`;
     cmd.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { cmd.classList.add('hidden'); res(+b.dataset.s); });
   });
 }
@@ -295,15 +332,14 @@ async function play(ev, before) {
         break;
       }
       case 'dmg': {
-        const sh = D.show[s]; if (sh) sh.hp = e.hp;
         if (e.amount > 0) await animHit(s, D.lastType, e.eff);
-        panel(s);
+        await drainHp(s, e.hp);
         if (e.eff > 1) await log("C'est super efficace !", 300); else if (e.eff > 0 && e.eff < 1) await log("Ce n'est pas très efficace…", 300);
         if (e.text) await log(e.text, 380);
         break;
       }
-      case 'heal': { const sh = D.show[s]; if (sh) sh.hp = e.hp; panel(s); sparkle(center(s), 0.7, '#7dffb0', 14, 2); if (e.text) await log(e.text, 380); break; }
-      case 'faint': { const sh = D.show[s], fm = sh && sh.m; if (sh) sh.hp = 0; panel(s); await log(e.text, 200); await animFaint(s); D.show[s] = null; panel(s); if (s & 1 && fm) await awardExp(fm); break; }
+      case 'heal': { sparkle(center(s), 0.7, '#7dffb0', 14, 2); await drainHp(s, e.hp); if (e.text) await log(e.text, 380); break; }
+      case 'faint': { const sh = D.show[s], fm = sh && sh.m; await drainHp(s, 0); await log(e.text, 200); await animFaint(s); D.show[s] = null; panel(s); if (s & 1 && fm) await awardExp(fm); break; }
       case 'recall': await log(e.text, 200); await animOut(s); D.show[s] = null; panel(s); break;
       case 'send': { const m = B.sides[s].mons[e.idx]; D.show[s] = { m, hp: before.get(m) ?? m.hp }; if (!(s & 1)) D.parts.add(m); panel(s); await log(e.text, 200); await animIn(s, m); break; }
       case 'stat': panel(s); if (e.text) { sparkle(center(s), 0.6, e.n > 0 ? '#7dc8ff' : '#ff7d7d', 10, 2); await log(e.text, 360); } break;
@@ -387,11 +423,26 @@ export async function startDuoBattle(o) {
         acts[s] = a; if (a.type === 'move') D.lastTarget[s] = a.target;
       }
       D.curSlot = null; D.busy = true; $('dzCmd').classList.add('hidden'); panels();
+      for (const s of [0, 2]) {
+        const a = acts[s]; if (!a || a.type !== 'item') continue;
+        acts[s] = { type: 'pass' };
+        const p = X.cur(), m = B.sides[s].mons[a.mon];
+        if (!m || !(p.items[a.id] > 0) || !canHeal(m, a.id) || (m.hp <= 0 && (B.act(0) === m || B.act(2) === m))) continue;
+        p.items[a.id]--; if (!p.items[a.id]) delete p.items[a.id];
+        await log(`${B.sides[s].name} utilise ${(ITEMS[a.id] || { name: a.id }).name} !`, 250);
+        const txt = applyHeal(m, a.id); X.Sound.heal && X.Sound.heal();
+        const sl = [0, 2].find(q => D.show[q] && D.show[q].m === m);
+        if (sl != null) { sparkle(center(sl), 0.8, '#7dffb0', 16, 3); await drainHp(sl, m.hp); }
+        await log(txt, 450); if (!D) return false;
+      }
       // l'IA : 1 puis 3 (le second sait ce que le premier a choisi)
       for (const s of [1, 3]) { acts[s] = B.act(s).hp > 0 ? B.duoChoice(s) : { type: 'pass' }; if (acts[s].type === 'move') D.lastTarget[s] = acts[s].target; }
       const before = snap(B), ev = B.resolve(acts);
       await play(ev, before); if (!D) return false;
       if (B.over) break;
+      // Demi-Tour, Change-Éclair, Eau Revoir, Relais… : le joueur choisit qui entre
+      if (B.pendingSw && B.pendingSw.length) { const list = B.pendingSw; B.pendingSw = null; D.pendingRep = null;
+        for (const ps of list) { const s = ps.side; if (B.act(s).hp <= 0 || !benchOf(B, s).length) continue; D.busy = false; const k = await askReplace(s, true); D.busy = true; if (k >= 0) { const ev2 = [], b2 = snap(B); B.switchIn(s, k, ev2, ps.keep); await play(ev2, b2); if (!D) return false; } } }
       // remplacements après K.O.
       D.pendingRep = null;
       for (const s of [0, 2]) if (B.act(s).hp <= 0 && benchOf(B, s).length) { D.busy = false; const k = await askReplace(s); D.busy = true; if (k >= 0) { const ev2 = [], b2 = snap(B); B.replace(s, k, ev2); D.pendingRep = k; await play(ev2, b2); } }
