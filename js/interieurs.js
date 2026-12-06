@@ -86,13 +86,38 @@ async function buildRoom(id, idx, def) {
    le sol à y = 0 ; les meubles nommés deviennent des obstacles. Les murs du modèle n'ont qu'une face (vers
    l'intérieur) : vus de dehors ils disparaissent, la caméra voit donc toujours dans la pièce. */
 const modelCache = new Map();
+/** recolore une texture pixel par pixel (en HSL) ; mise en cache, partagée par toutes les pièces qui l'utilisent */
+const recolorCache = new Map();
+function recolorTex(tex, fn) {
+  const ck = tex.uuid + fn.name; if (recolorCache.has(ck)) return recolorCache.get(ck);
+  const im = tex.image; if (!im || !im.width) return tex;
+  const cv = document.createElement('canvas'); cv.width = im.width; cv.height = im.height;
+  const c = cv.getContext('2d'); c.drawImage(im, 0, 0); const D = c.getImageData(0, 0, cv.width, cv.height), a = D.data;
+  for (let i = 0; i < a.length; i += 4) { const o = fn(a[i], a[i + 1], a[i + 2]); a[i] = o[0]; a[i + 1] = o[1]; a[i + 2] = o[2]; }
+  c.putImageData(D, 0, 0);
+  const t = new THREE.CanvasTexture(cv); t.flipY = tex.flipY; t.colorSpace = tex.colorSpace; t.wrapS = tex.wrapS; t.wrapT = tex.wrapT; t.channel = tex.channel;
+  t.magFilter = THREE.NearestFilter; t.minFilter = tex.minFilter; t.generateMipmaps = tex.generateMipmaps;
+  recolorCache.set(ck, t); return t;
+}
+/** les rouges, oranges, roses et crèmes deviennent des bleus (même clarté) : la Boutique en bleu */
+function toBlue(r, g, b) {
+  r /= 255; g /= 255; b /= 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, dd = mx - mn;
+  if (dd < 0.02) return [r * 255, g * 255, b * 255];
+  const s = l > 0.5 ? dd / (2 - mx - mn) : dd / (mx + mn);
+  let h = mx === r ? (g - b) / dd + (g < b ? 6 : 0) : mx === g ? (b - r) / dd + 2 : (r - g) / dd + 4; h *= 60;
+  if (s < 0.1 || (h > 75 && h < 315)) return [r * 255, g * 255, b * 255];   // les verts (plante), gris et bleus restent tels quels
+  const h2 = 198 + ((h + 45) % 360) * 0.33, s2 = Math.min(1, s * 1.05);
+  const k = n => (n + h2 / 30) % 12, A = s2 * Math.min(l, 1 - l), f = n => l - A * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1));
+  return [f(0) * 255, f(8) * 255, f(4) * 255];
+}
 async function buildModelRoom(id, def, ox, oz, oy, g) {
   const M0 = def.model;
   if (!modelCache.has(M0.src)) modelCache.set(M0.src, loader.loadAsync(M0.src).then(x => x.scene).catch(e => { console.warn('Pièce 3D', M0.src, e); return null; }));
   const base = await modelCache.get(M0.src); if (!base) return null;
   const src = base.clone(true);
   for (const n of M0.hide || []) { const o = src.getObjectByName(n); if (o) o.visible = false; }
-  src.traverse(m => { if (!m.isMesh) return; m.castShadow = m.receiveShadow = true; const mt = m.material = m.material.clone(); mt.side = THREE.FrontSide; mt.roughness = 0.85; mt.metalness = 0; if (mt.map) { mt.map.magFilter = THREE.NearestFilter; mt.map.needsUpdate = true; } });
+  src.traverse(m => { if (!m.isMesh) return; m.castShadow = m.receiveShadow = true; const mt = m.material = m.material.clone(); mt.side = THREE.FrontSide; mt.roughness = 0.85; mt.metalness = 0; if (mt.map) { mt.map.magFilter = THREE.NearestFilter; mt.map.needsUpdate = true; if (M0.recolor) mt.map = recolorTex(mt.map, M0.recolor); } });
   src.updateMatrixWorld(true);
   const bbOf = name => { const o = src.getObjectByName(name); return o ? new THREE.Box3().setFromObject(o) : null; };
   const floorB = bbOf(M0.floor || 'Floor') || new THREE.Box3().setFromObject(src), doorB = bbOf(M0.door || 'Carpet');
@@ -100,14 +125,38 @@ async function buildModelRoom(id, def, ox, oz, oy, g) {
   const holder = new THREE.Group(); holder.add(src); holder.scale.setScalar(k);
   const cx = doorB ? (doorB.min.x + doorB.max.x) / 2 : (floorB.min.x + floorB.max.x) / 2, cz = (floorB.min.z + floorB.max.z) / 2;
   holder.position.set(-cx * k, -floorB.max.y * k, -cz * k); g.add(holder); g.updateMatrixWorld(true);
+  // meubles passés de l'autre côté de la pièce (symétrie par rapport à l'axe de la porte)
+  if (M0.mirror) {
+    const px = new THREE.Vector3(); g.getWorldPosition(px);
+    const R = new THREE.Matrix4().makeTranslation(px.x, 0, 0).multiply(new THREE.Matrix4().makeScale(-1, 1, 1)).multiply(new THREE.Matrix4().makeTranslation(-px.x, 0, 0));
+    for (const n of M0.mirror) { const o = src.getObjectByName(n); if (!o) continue; const L = o.parent.matrixWorld.clone().invert().multiply(R.clone().multiply(o.matrixWorld)); L.decompose(o.position, o.quaternion, o.scale); }
+    g.updateMatrixWorld(true);
+  }
+  // le modèle n'a pas de mur à droite (on voyait la mer) : on recopie le mur de gauche, en miroir, de l'autre côté
+  if (M0.closeRight) {
+    let wm = null; const wo = src.getObjectByName(M0.closeRight); if (wo) wo.traverse(o => { if (o.isMesh && !wm) wm = o; });
+    if (wm) {
+      const gi = g.matrixWorld.clone().invert(), toG = gi.multiply(wm.matrixWorld), geo = wm.geometry, idx = geo.index, P = geo.attributes.position, v = new THREE.Vector3();
+      const nTri = (idx ? idx.count : P.count) / 3, vi = i => idx ? idx.getX(i) : i, keep = [];
+      const lx0 = (floorB.min.x - cx) * k;
+      for (let t = 0; t < nTri; t++) { let ok = true; for (let j = 0; j < 3; j++) { v.fromBufferAttribute(P, vi(t * 3 + j)).applyMatrix4(toG); if (v.x > lx0 + (M0.closeW || 0.8)) { ok = false; break; } } if (ok) keep.push(t); }
+      if (keep.length) {
+        const ng = new THREE.BufferGeometry(), get = ['getX', 'getY', 'getZ', 'getW'];
+        for (const nm in geo.attributes) { const a = geo.attributes[nm], is = a.itemSize, arr = new Float32Array(keep.length * 3 * is); let o = 0; for (const t of keep) for (let j = 0; j < 3; j++) { const q = vi(t * 3 + j); for (let c = 0; c < is; c++) arr[o++] = a[get[c]](q); } ng.setAttribute(nm, new THREE.BufferAttribute(arr, is)); }
+        const lx1 = (floorB.max.x - cx) * k, R = new THREE.Matrix4().makeTranslation(lx0 + lx1, 0, 0).multiply(new THREE.Matrix4().makeScale(-1, 1, 1));
+        const wmat = wm.material.clone(); wmat.side = THREE.DoubleSide; const wr = new THREE.Mesh(ng, wmat); wr.matrixAutoUpdate = false; wr.matrix.copy(R.multiply(toG)); wr.castShadow = wr.receiveShadow = true; g.add(wr); g.updateMatrixWorld(true);
+      }
+    }
+  }
   const x0 = (floorB.min.x - cx) * k, x1 = (floorB.max.x - cx) * k, z0 = (floorB.min.z - cz) * k, z1 = (floorB.max.z - cz) * k, w = x1 - x0, d = z1 - z0;
+  const xl = M0.wallT ? x0 + M0.wallT : x0, xr = M0.wallT && M0.closeRight ? x1 - M0.wallT : x1;   // murs épais : on bute contre leur face intérieure
   const gap = doorB ? (doorB.max.x - doorB.min.x) * k : 5, m = M0.margin ?? 1.1;
   const room = {
     id, name: def.name, interior: true, floor: def.floor || ['carreaux'], music: def.music || 'menu', x: ox, z: oz, y: oy, limX: Math.max(-x0, x1) + 6, limZ: d / 2 + 6, biome: 'interieur', group: g,
     colliders: [], boxes: [], islets: [], shape: {}, spawns: [], noItems: true, model: true,
     heightFn: () => oy,
     walkable: (x, z) => !room.blocked(x, z),
-    blocked: (x, z) => { const lx = x - ox, lz = z - oz; if (lx < x0 + m || lx > x1 - m) return true; if (lz < z0 + m) return true; if (lz > z1 - 0.4 && Math.abs(lx) > gap / 2 - 0.4) return true; if (lz > z1 + 0.8) return true; return room.boxes.some(b => x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1); },
+    blocked: (x, z) => { const lx = x - ox, lz = z - oz; if (lx < xl + m || lx > xr - m) return true; if (lz < z0 + m) return true; if (lz > z1 - 0.4 && Math.abs(lx) > gap / 2 - 0.4) return true; if (lz > z1 + 0.8) return true; return room.boxes.some(b => x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1); },
     exit: { x: ox, z: oz + z1 - 0.2 }, entry: { x: ox, z: oz + z1 - 3.5 }, w, d, front: new THREE.Group(), npcAt: M0.npcAt || null,
     toWorld: (lx, lz) => new THREE.Vector3(ox + lx, oy, oz + lz),
   };
@@ -117,8 +166,8 @@ async function buildModelRoom(id, def, ox, oz, oy, g) {
   { const lt = canvasTex(64, 128, (c, W, H) => { const gr = c.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, '#000000'); gr.addColorStop(1, '#14141c'); c.fillStyle = gr; c.fillRect(0, 0, W, H); });
     const dl = new THREE.Mesh(new THREE.PlaneGeometry(gap, 5), new THREE.MeshBasicMaterial({ map: lt })); dl.position.set(0, 2.5, z1 + 0.25); dl.rotation.y = Math.PI; dl.userData.noToon = true; g.add(dl); }
   // lumière douce de Centre Pokémon
-  { const h = new THREE.HemisphereLight('#fff6f0', '#e8b8b8', 0.55); g.add(h); }
-  room.lampColor = '#fff1e6'; room.lampI = def.lampI || 220;
+  { const [sky, ground] = M0.hemi || ['#fff6f0', '#e8b8b8']; g.add(new THREE.HemisphereLight(sky, ground, 0.55)); }
+  room.lampColor = M0.lampColor || '#fff1e6'; room.lampI = def.lampI || 220;
   if (M0.extra) M0.extra(g, room, src);
   EXTRA_LANDS.push(room); ROOMS[id] = room;
   return room;
@@ -547,9 +596,22 @@ const gymExtra = (T = ROCK) => (g, room) => {
   }
 };
 DEFS.arene = { name: 'Arène de Galetville', w: 52, d: 76, floor: ['pierre'], wall: '#7d7264', low: '#5a5046', wallH: 14, windows: 0, door: 8, music: 'tropical', extra: gymExtra(ROCK) };
-DEFS.centre.model = { src: 'assets/pokecenter-rse/scene.gltf', depth: 26, hide: ['TY_Chansey', 'Occlusion'],
+DEFS.centre.model = { src: 'assets/pokecenter-rse/scene.gltf', depth: 26, closeRight: 'Wall', closeW: 3.6, wallT: 1.7, hide: ['TY_Chansey', 'Occlusion'],
   npcAt: { joelle: [1.9, -9.6, 0], capa: [-8.2, -9.4, 0.25] },   // derrière le comptoir : l'infirmière entre la machine de soin et le PC, Mémoria dans l'aile gauche
   solid: [['Balcony'], ['Bookshelf'], ['HealingMachine'], ['PC_02'], ['Tree'], ['Table'], ['Chair_01'], ['Chair_02'], ['Chair_03'], ['Chair_04'], ['Chair_05'], ['Chair_06'], ['Escalator', 0.4]] };
+// les Boutiques : le même bâtiment, tout en bleu ; plus de machine de soin ni de Leuphorie, les sièges passent à gauche (l'escalator à droite)
+DEFS.boutique.model = { ...DEFS.centre.model, recolor: toBlue, hide: ['TY_Chansey', 'Occlusion', 'HealingMachine_GRP'], mirror: ['TableChair_GRP', 'Escalator'],
+  hemi: ['#f2f7ff', '#b8cde8'], lampColor: '#eef5ff',
+  npcAt: { vendeur: [-3.4, -9.6, 0], soin: [3.2, -9.6, 0], rachat: [-19.5, -7.6, 0] },   // Poké Balls à gauche du comptoir, soins à droite, rachat dans l'aile gauche
+  solid: [['Balcony'], ['Bookshelf'], ['PC_02'], ['Tree'], ['Table'], ['Chair_01'], ['Chair_02'], ['Chair_03'], ['Chair_04'], ['Chair_05'], ['Chair_06'], ['Escalator', 0.4]],
+  extra: shopModelExtra };
+/** le comptoir de rachat (aile gauche) et la vitrine de Poké Balls derrière le vendeur */
+function shopModelExtra(g, room) {
+  counter(g, room, -19.5, -5.2, 6, '#ffffff', '#2a75bb');
+  sign(g, 'Rachat', -19.5, 4.2, -6.3, 5, '#2a75bb');
+  const art = DEFS[room.id] && DEFS[room.id].art;
+  if (art && art.balls) art.balls.forEach((b, i) => { const col = i % 5, row = Math.floor(i / 5); const m = new THREE.Mesh(new THREE.CircleGeometry(0.6, 24), new THREE.MeshBasicMaterial({ map: img(BALL(b)), transparent: true, alphaTest: 0.25 })); m.position.set(-3.5 + (col - 2) * 1.35, 4.5 - row * 1.3, -11.2); m.userData.noToon = true; g.add(m); });
+}
 DEFS.centre2 = { ...DEFS.centre, name: 'Centre Pokémon de Port-Brume' };
 DEFS.centre3 = { ...DEFS.centre, name: 'Centre Pokémon du Mont-Éclair' };
 DEFS.boutique3 = { ...DEFS.boutique, name: 'Boutique du Mont-Éclair' };

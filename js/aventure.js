@@ -1981,6 +1981,16 @@ initQG({ RX, RZ, REGION, ADV, L, heightLocal, addFloor, solid, addDoor, mon, tal
 NPC_DEFS.push(...qgNpcs(C)); WALKERS.push(...qgWalkers());
 initFossiles({ RX, RZ, REGION, ADV, heightLocal, talk, say, ask, closeDialog, P, F, X: () => X });
 NPC_DEFS.push(...fossileNpcs());   // le Maître des fossiles, dans chaque ville
+// le comptoir de rachat, à gauche dans chaque Boutique : on y vend ses Pokémon et les trouvailles des îles
+for (const [room, name, f] of [['boutique', 'Gaëlle', 1], ['boutique2', 'Yannick', 0], ['boutique3', 'Ohmine', 1], ['boutique5', 'Hiro', 0], ['boutique6', 'Sigrid', 1], ['boutique7', 'Karim', 0]])
+  NPC_DEFS.push({ id: 'rachat' + room.slice(8), name, title: f ? 'Acheteuse' : 'Acheteur', look: f ? { model: 'woman3', colors: { Shirt: '#f2b632' } } : { model: 'man', colors: { Shirt: '#f2b632', Pants: '#1d3f6e', Hair: '#2b1d14' } }, room, at: [-19.5, -7.6, 0], talk: talkRachat });
+async function talkRachat(npc) {
+  const first = !F()['vu_' + npc.id]; F()['vu_' + npc.id] = true;
+  await talk(npc, first ? ['Bienvenue au comptoir de rachat ! Moi, je ne vends rien : j\'achète.', 'Tes Pokémon en trop, les objets et les trésors que tu ramènes des îles… Je te reprends tout, cash !'] : ['Re-bonjour ! Qu\'est-ce que tu m\'apportes aujourd\'hui ?']);
+  const i = await ask(`${npc.title} ${npc.name}`, 'Qu\'est-ce que tu veux me vendre ?', ['Des Pokémon', 'Des objets et trésors', 'Rien pour l\'instant']); closeDialog();
+  if (i === 0) X.openShop({ role: 'mons', name: npc.name, title: 'Rachat de Pokémon', icon: '💰', line: 'Je rachète tous tes Pokémon (sauf ton équipe) !' });
+  else if (i === 1) X.openShop({ role: 'items', name: npc.name, title: 'Rachat d\'objets', icon: '🏺', line: 'Des trésors des îles ? Je te les rachète au meilleur prix !' });
+}
 const healOf = () => HEALS[P().adv.heal] || HEALS.maison;
 export function healSpot() { const id = healOf()[0]; return id === 'maison_joueur' ? ROOMS.maison_joueur.toWorld(-1, 3) : ROOMS[id].toWorld(0, 1); }
 /** Réveil après K.O. : dans le Centre Pokémon, ou à la maison */
@@ -2619,7 +2629,7 @@ export function advPrompt(p) {
   ADV.near = null;
   let best = null, bd = 1;
   // portée normale 4,6 m ; derrière un comptoir (vendeurs, infirmières) on peut parler de plus loin
-  for (const n of ADV.npcs) { if (!n.char.group.visible) continue; const g = n.char.group.position, r = n.reach || (/^(vendeur|joelle|soin|capa)/.test(n.id) ? 7.5 : 4.6), d = ((g.x - p.tpos.x) ** 2 + (g.z - p.tpos.z) ** 2) / (r * r); if (d < bd) { bd = d; best = n; } }
+  for (const n of ADV.npcs) { if (!n.char.group.visible) continue; const g = n.char.group.position, r = n.reach || (/^(vendeur|joelle|soin|capa|rachat)/.test(n.id) ? 7.5 : 4.6), d = ((g.x - p.tpos.x) ** 2 + (g.z - p.tpos.z) ** 2) / (r * r); if (d < bd) { bd = d; best = n; } }
   if (best) { ADV.near = { npc: best }; return `<kbd>E</kbd> Parler à <b>${best.title ? best.title + ' ' : ''}${best.name}</b>`; }
   for (const s of ADV.signs) if ((s.x - p.tpos.x) ** 2 + (s.z - p.tpos.z) ** 2 < 10) { ADV.near = { sign: s }; return s.prompt ? `<kbd>E</kbd> ${s.prompt}` : s.mon ? `<kbd>E</kbd> Regarder <b>${s.mon}</b>` : '<kbd>E</kbd> Lire le panneau'; }
   return null;
