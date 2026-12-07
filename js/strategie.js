@@ -143,6 +143,10 @@ function smartChoice(B, i) {
       else if (id === 'leech-seed') sc = 42;
       else if (['reflect', 'light-screen', 'aurora-veil'].includes(id)) sc = theirs.dmg > 0 && myHp > 0.5 ? 34 : 4;
       else if (['taunt'].includes(id)) sc = 18;
+      else if (id === 'trick-room') {   // Distorsion : seulement si notre équipe est plus lente que le Pokémon d'en face (et jamais pour l'annuler)
+        if (B.field.room) sc = 0.5;
+        else { const alive = s.mons.filter(m => m.hp > 0), avg = alive.reduce((a, m) => a + calcStats(m).spe, 0) / Math.max(1, alive.length); sc = avg < calcStats(foe).spe ? (willDie ? 10 : 72) : 4; }
+      }
       else if (['roar', 'whirlwind'].includes(id)) sc = Object.values(B.sides[j].vol.st || {}).some(x => x >= 2) ? 70 : 6;
       else if (['haze', 'clear-smog'].includes(id)) sc = Object.values(B.sides[j].vol.st || {}).some(x => x >= 2) ? 65 : 2;
       else sc = 12;
