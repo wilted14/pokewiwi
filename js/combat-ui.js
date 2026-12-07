@@ -1312,7 +1312,7 @@ function renderTeamDetail() {
     f.append(inp, ok, no); nm.replaceWith(f); inp.focus(); inp.select();
   });
   hi.appendChild(nm);
-  hi.appendChild(el('div', 'muted', `N° ${String(m.dex).padStart(3, '0')} · Niveau ${m.level} · capturé ${m.island ? 'à ' + m.island : ''}`));
+  hi.appendChild(el('div', 'muted', `N° ${String((sp && sp.num) || m.dex).padStart(3, '0')} · Niveau ${m.level} · capturé ${m.island ? 'à ' + m.island : ''}`));
   const types = el('div', 'td-types'); (sp ? sp.types : m.types).forEach(t => { const c = el('span', 'mv-type', `${typeIcon(t)} ${t}`); c.style.background = typeColor(t); types.appendChild(c); }); hi.appendChild(types);
   const tags = el('div', 'tags'); X.monTags(m, tags); hi.appendChild(tags);
   // talent : on choisit parmi ceux de l'espèce (✨ = talent caché)
@@ -1425,7 +1425,8 @@ function renderTeamDetail() {
    POKÉDEX
    ===================================================================== */
 let dexFilter = 'all', dexSel = null;
-const DEX_IDS = Object.keys(DEX).map(Number).sort((a, b) => a - b);
+const dexNum = d => (DEX[d] && DEX[d].num) || d;   // formes régionales : rangées et numérotées comme l'espèce d'origine
+const DEX_IDS = Object.keys(DEX).map(Number).sort((a, b) => dexNum(a) - dexNum(b) || a - b);
 function habitat(dex) { return ISLANDS.filter(i => i.spawns.some(s => s.dex === dex) || i.legend.dex === dex || (i.legend.alt && i.legend.alt.dex === dex)).map(i => i.name); }
 export function openDex() {
   const p = X.cur(); prepPlayer(p);
@@ -1444,7 +1445,7 @@ function renderDex() {
     const cell = el('div', 'dx' + (c ? ' caught' : s ? ' seen' : ' unknown') + (dexSel === d ? ' sel' : ''));
     const im = el('img'); im.loading = 'lazy'; im.src = monImg(d, false); im.onerror = () => { im.onerror = null; im.src = monArt(d, false); };
     const n = p.mons.filter(m => m.dex === d).length;
-    cell.append(el('span', 'dx-n', '#' + String(d).padStart(3, '0')), im, el('b', '', s ? DEX[d].name : '???'));
+    cell.append(el('span', 'dx-n', '#' + String(dexNum(d)).padStart(3, '0')), im, el('b', '', s ? DEX[d].name : '???'));
     if (c) cell.appendChild(el('span', 'dx-own', n ? `●×${n}` : '●'));
     cell.addEventListener('click', () => { dexSel = d; renderDex(); });
     grid.appendChild(cell);
@@ -1456,7 +1457,7 @@ function renderDexDetail() {
   const d = dexSel; if (!d || !DEX[d]) { box.appendChild(el('p', 'empty', 'Clique sur un Pokémon pour voir sa fiche.')); return; }
   const sp = DEX[d], c = p.dexCaught.has(d), s = p.dexSeen.has(d) || c;
   const im = el('img', 'dd-art' + (s ? '' : ' sil')); im.src = monArt(d, false); box.appendChild(im);
-  box.appendChild(el('h3', '', `#${String(d).padStart(3, '0')} ${s ? sp.name : '???'}`));
+  box.appendChild(el('h3', '', `#${String(dexNum(d)).padStart(3, '0')} ${s ? sp.name : '???'}`));
   if (!s) { box.appendChild(el('p', 'muted', 'Pokémon jamais rencontré.' + (habitat(d).length ? ` On le dit présent : ${habitat(d).join(', ')}.` : ''))); return; }
   const types = el('div', 'td-types'); sp.types.forEach(t => { const x = el('span', 'mv-type', `${typeIcon(t)} ${t}`); x.style.background = typeColor(t); types.appendChild(x); }); box.appendChild(types);
   const hab = habitat(d); box.appendChild(el('p', 'muted', hab.length ? `📍 ${hab.join(', ')}` : '📍 Obtenu par évolution'));

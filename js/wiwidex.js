@@ -11,7 +11,7 @@ import { DEX } from './data/pokedex.js';
 export const WIWI_GOAL = 20;
 /** dernier numéro de chaque génération */
 const GEN_END = [151, 251, 386, 493, 649, 721, 809, 905, 1025];
-export const genOf = dex => GEN_END.findIndex(m => dex <= m) + 1;
+export const genOf = dex => (DEX[dex] && DEX[dex].gen) || GEN_END.findIndex(m => dex <= m) + 1;   // gen : formes régionales (Axoloto de Paldea → Paldea)
 
 /** progression : [{ gen, n, goal }] pour les générations 1 à 9 */
 export function wiwidexProgress(p) {

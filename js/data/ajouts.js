@@ -87,5 +87,14 @@ Object.assign(TAL, {
   928: { n: ['early-bird'], h: 'harvest' }, 929: { n: ['early-bird'], h: 'harvest' }, 930: { n: ['early-bird'], h: 'harvest' },
 });
 for (const [ids, tal] of [[[650, 651, 652], { n: ['overgrow'], h: 'bulletproof' }], [[653, 654, 655], { n: ['blaze'] }], [[656, 657, 658], { n: ['torrent'], h: 'protean' }], [[810, 811, 812], { n: ['overgrow'] }], [[813, 814, 815], { n: ['blaze'] }], [[816, 817, 818], { n: ['torrent'], h: 'sniper' }]]) for (const id of ids) TAL[id] = tal;
+/* Axoloto de Paldea : la forme régionale d'Axoloto (Poison / Sol), la seule qui évolue en Terraiste.
+   Clé 10253 = son numéro chez PokeAPI (images) ; num = 194 pour l'affichage ; gen = 9 : il compte pour Paldea dans le WiWiDex. */
+ADD[10253] = SP('Axoloto de Paldea', ['Poison', 'Sol'], [55, 45, 45, 25, 25, 15], 42, 0.4, 11, 'moyen', 255, 4,
+  [[1, 'tail-whip'], [1, 'mud-shot'], [4, 'poison-tail'], [8, 'toxic-spikes'], [12, 'slam'], [16, 'yawn'], [21, 'poison-jab'], [24, 'sludge-wave'], [28, 'amnesia'], [32, 'toxic'], [40, 'earthquake']],
+  { evo: [{ to: 980, level: 20 }], num: 194, gen: 9 });
+TAL[10253] = { n: ['poison-point', 'water-absorb'], h: 'unaware' };
 for (const [k, v] of Object.entries(ADD)) if (!DEX[k]) DEX[k] = v;
+// l'Axoloto « normal » (Eau / Sol) évolue seulement en Maraiste ; Terraiste vient de l'Axoloto de Paldea
+if (DEX[194] && DEX[194].evo) DEX[194].evo = DEX[194].evo.filter(e => e.to !== 980);
+if (DEX[980]) DEX[980].from = 10253;
 for (const [k, v] of Object.entries(TAL)) if (!DEX_TALENTS[k]) DEX_TALENTS[k] = v;

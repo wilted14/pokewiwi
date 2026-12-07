@@ -38,6 +38,7 @@ import { badgeCount } from './regles.js';
 import { BADGES as BADGE_LIST, badgeIcon } from './badges.js';
 import { wiwidexProgress, checkWiwidex, hasCharmeWiwi, ligueBattue, celestesOuvertes, WIWI_GOAL, charmeImg, charmeAward } from './wiwidex.js';
 import { genList, GEN_NAMES } from './wiwilieux.js';
+import { DEX } from './data/pokedex.js';
 
 window.__moduleLoaded = true;
 const $ = id => document.getElementById(id);
@@ -2242,7 +2243,7 @@ function wqdCard(m) {
   im.loading = 'lazy'; im.alt = m.name; im.src = monImg(m.dex); im.onerror = () => { im.onerror = null; im.src = monArt(m.dex); };
   pic.append(im); if (m.caught) pic.append(el('i', 'wqd-ok', '✔'));
   const body = el('div', 'wqd-body'), top = el('div', 'wqd-name');
-  top.append(el('small', '', '#' + String(m.dex).padStart(3, '0')), el('b', '', m.name), el('span', 'wqd-tag' + (m.caught ? ' got' : m.seen ? ' seen' : ''), m.caught ? 'Attrapé' : m.seen ? 'Déjà vu' : 'À trouver'));
+  top.append(el('small', '', '#' + String((DEX[m.dex] && DEX[m.dex].num) || m.dex).padStart(3, '0')), el('b', '', m.name), el('span', 'wqd-tag' + (m.caught ? ' got' : m.seen ? ' seen' : ''), m.caught ? 'Attrapé' : m.seen ? 'Déjà vu' : 'À trouver'));
   const ul = el('ul', 'wqd-how'), how = m.how.length ? m.how : [{ ic: '📕', where: 'Déjà dans ton Pokédex', info: '' }];
   how.forEach((h, i) => { const li = el('li', i >= 2 ? 'x' : ''); li.append(el('span', '', h.ic), el('b', '', h.where)); if (h.info) li.append(el('em', '', h.info)); ul.append(li); });
   if (how.length > 2) {
