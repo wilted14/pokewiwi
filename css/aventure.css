@@ -331,6 +331,10 @@ body.in-battle #mintShout{display:none}
 .ah-team{gap:0!important;width:auto!important}
 .ah-slot{cursor:pointer;transition:transform .15s;margin-bottom:-4px}
 .ah-slot:hover{transform:translateX(6px) scale(1.02)}
+.ah-slot{touch-action:none;user-select:none}
+body.ah-sorting, body.ah-sorting .ah-slot{cursor:grabbing!important}
+body.ah-sorting .ah-slot{transition:transform .18s cubic-bezier(.3,1.4,.5,1)}
+.ah-slot.ah-dragging{transition:none!important;position:relative;z-index:5;filter:drop-shadow(0 10px 14px rgba(0,0,0,.45)) brightness(1.08)}
 .ah-slot .np{--npw:262px}
 .ah-slot .np-img{right:auto;left:-6%;top:-14%;width:22%}
 .ah-slot .np-name{left:15%}

@@ -1281,7 +1281,8 @@ async function pairFight(P) {
 
 /* --- le cœur de commande : Brook et Khiele --- */
 async function bossIntro() {
-  const ADV = A.ADV, f = F(), room = ROOMS.qg3; QG.busy = true; ADV.lock = true;
+  const ADV = A.ADV, f = F(), room = ROOMS.qg3; if (QG.busy || f.qgBossVu || f.qgBoss) return;
+  QG.busy = true; ADV.lock = true;
   try {
     const br = npc('brook'), kh = npc('khiele');
     cine(room.toWorld(0, 40).add(V3(0, 20, 6)), room.toWorld(0, 0).add(V3(0, 8, 0)), true);
@@ -1299,7 +1300,7 @@ async function bossIntro() {
     await line(null, 'Le combat Duo final contre les leaders de la Team Flichte commence ! Les légendes de la terre, de la mer et du ciel se dressent devant toi. La musique devient incroyablement épique !');
     A.closeDialog(); endCine();
     f.qgBossVu = true; A.X().saveGame();
-  } finally { QG.busy = false; ADV.lock = false; }
+  } finally { A.closeDialog(); endCine(); QG.busy = false; ADV.lock = false; }
   await bossFight(true);
 }
 async function bossFight(direct) {
@@ -1469,7 +1470,8 @@ async function useLift(from, to, lx, lz, yaw) {
   if (down && need.length) { await line(null, `L'ascenseur ne répond pas. Un écran clignote : « ACCÈS VERROUILLÉ — ${need.length} équipe${need.length > 1 ? 's' : ''} de garde encore active${need.length > 1 ? 's' : ''} à ce niveau. »`); return; }
   A.closeDialog(); Sound.sfx && Sound.sfx('drop', 0.5); rumble(1, 0.12);
   await A.fade(true); goRoom(to, lx, lz, yaw); await wait(350); await A.fade(false);
-  if (to === 'qg3' && !F().qgBossVu && !F().qgBoss) bossIntro();
+  // (l'intro des chefs au niveau -3 est lancée par qgUpdate, une fois l'action de l'ascenseur terminée :
+  //  la lancer ici la faisait fermer aussitôt par la fin du panneau → dialogue invisible, caméra figée)
 }
 function syncNow() { qgSync(F()); }
 export function qgSync(f) {

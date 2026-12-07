@@ -2024,7 +2024,8 @@ function renderAdvBar(p) {
     const m = team[i];
     if (!m) continue;
     const mx = Math.max(1, calcMaxHp(m)), ratio = Math.max(0, m.hp) / mx, ko = m.hp <= 0;
-    { const w = el('div', 'ah-slot'); w.innerHTML = plateHTML(m, mx, { ko, lead: i === 0, img: monImg(m.dex, m.shiny), status: ko ? 'KO' : m.status ? (STATUS_NAME[m.status] || m.status) : '' }); const np = w.firstElementChild; withFx(np, 5); w.title = `${m.name} · Niv. ${m.level} · ${(m.types || []).join(' / ')}`; w.addEventListener('click', () => openTeam()); t.appendChild(w); continue; }
+    { const w = el('div', 'ah-slot'); w.innerHTML = plateHTML(m, mx, { ko, lead: i === 0, img: monImg(m.dex, m.shiny), status: ko ? 'KO' : m.status ? (STATUS_NAME[m.status] || m.status) : '' }); const np = w.firstElementChild; withFx(np, 5); w.title = `${m.name} · Niv. ${m.level} · ${(m.types || []).join(' / ')}
+(glisse pour changer l'ordre)`; w.addEventListener('click', () => { if (!ahJustDragged) openTeam(); }); w.addEventListener('pointerdown', e => ahDragStart(e, w, i)); w.querySelectorAll('img').forEach(im => im.draggable = false); t.appendChild(w); continue; }
     const tc = (TYPE_INFO[(m.types || [])[0]] || ['#8a8f99'])[0], tc2 = (TYPE_INFO[(m.types || [])[1]] || [tc])[0];
     const d = el('div', 'ah-mon' + (ko ? ' ko' : '') + (i === 0 ? ' lead' : '')); d.style.setProperty('--tc', tc); d.style.setProperty('--tc2', tc2);
     const pic = el('div', 'ah-pic'); pic.appendChild(monImgEl(m, '')); d.appendChild(pic);
@@ -2039,6 +2040,46 @@ function renderAdvBar(p) {
     d.addEventListener('click', () => openTeam()); t.appendChild(d);
   }
 }
+/* ---------- glisser une plaque de l'équipe (à gauche) pour changer l'ordre ----------
+   la plaque suit la souris (ou le doigt), les autres se poussent pour lui faire de la place ; on lâche : c'est rangé */
+let ahDrag = null, ahJustDragged = false;
+function ahDragStart(e, w, i) {
+  if (e.button !== 0 || document.body.classList.contains('in-battle')) return;
+  e.preventDefault();
+  ahDrag = { w, i, to: i, x0: e.clientX, y0: e.clientY, on: false };
+}
+addEventListener('pointermove', e => {
+  const d = ahDrag; if (!d) return;
+  if (!d.on) {
+    if (Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < 6) return;
+    d.on = true; d.slots = [...$('abTeam').children]; d.rects = d.slots.map(s => s.getBoundingClientRect());
+    d.step = d.rects.length > 1 ? d.rects[1].top - d.rects[0].top : d.rects[0].height;
+    d.w.classList.add('ah-dragging'); document.body.classList.add('ah-sorting'); Sound.blip && Sound.blip();
+  }
+  e.preventDefault();
+  const dy = e.clientY - d.y0, r = d.rects[d.i], cy = r.top + r.height / 2 + dy;
+  let to = 0; d.rects.forEach((q, k) => { if (k !== d.i && q.top + q.height / 2 < cy) to++; });
+  if (to !== d.to) { d.to = to; Sound.sfx && Sound.sfx('click', 0.25, 0.05); }
+  d.slots.forEach((s, k) => {
+    if (k === d.i) { s.style.transform = `translate(${Math.max(-10, Math.min(30, e.clientX - d.x0))}px, ${dy}px) scale(1.06) rotate(-2deg)`; return; }
+    const off = k > d.i && k <= to ? -d.step : k < d.i && k >= to ? d.step : 0;
+    s.style.transform = off ? `translateY(${off}px)` : '';
+  });
+}, { passive: false });
+function ahDragEnd() {
+  const d = ahDrag; ahDrag = null; if (!d || !d.on) return;
+  ahJustDragged = true; setTimeout(() => { ahJustDragged = false; }, 0);
+  document.body.classList.remove('ah-sorting'); d.w.classList.remove('ah-dragging');
+  d.slots.forEach(s => { s.style.transform = ''; });
+  if (d.to === d.i) return;
+  const p = cur(), uid = p.team[d.i]; if (uid == null) return;
+  p.team.splice(d.i, 1); p.team.splice(d.to, 0, uid);
+  const m = p.mons.find(x => x.uid === uid);
+  if (m) toast(d.to === 0 ? `⭐ ${m.name} passe en tête de l'équipe !` : `${m.name} passe à la place ${d.to + 1}.`);
+  Sound.blip && Sound.blip(); advHudKey = ''; updateHUD(true); saveGame();
+}
+addEventListener('pointerup', ahDragEnd);
+addEventListener('pointercancel', ahDragEnd);
 $('abMenuBtn').addEventListener('click', () => openAdvMenu());
 
 /* ---------- menu principal (Échap) ---------- */
