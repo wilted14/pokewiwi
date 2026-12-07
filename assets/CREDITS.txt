@@ -47,3 +47,8 @@ Base spatiale (piste de la fusée, entrée du QG Flichte) : KayKit Space Base Bi
 Intérieur des Centres Pokémon et des Boutiques (assets/pokecenter-rse, recoloré en bleu pour les Boutiques) : This work is based on "Pokemon RSE - Pokemon Center" (https://sketchfab.com/3d-models/pokemon-rse-pokemon-center-ae2858d8d212406ebe95927d4f17d328) by Wesai (https://sketchfab.com/Wesai) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
 Personnage joueur Ethan (assets/persos/ethan, animé et recolorable dans le jeu) : This work is based on "pokemon Ethan" (https://sketchfab.com/3d-models/pokemon-ethan-c26e638583f94727a909203ac84904ef) by 依旧肖恩本人redys (https://sketchfab.com/redys666) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
 Personnage joueuse Dresseuse (assets/persos/acef, animée et recolorable dans le jeu) : This work is based on "Ace Trainer (Female) - Pokemon" (https://sketchfab.com/3d-models/ace-trainer-female-pokemon-e662fd7ad5b849c78164507b78353df4) by Chechorams16 (https://sketchfab.com/Chechorams16) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+Voyage dans l'espace (assets/espace, licence CC-BY-4.0 : les auteurs doivent être cités)
+- « Need some space? » (la galaxie) — Loïc Norgeot — https://sketchfab.com/3d-models/need-some-space-d6521362b37b48e3a82bce4911409303 — CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+- « Theia Prime C: Custom Sci-Fi Planet system » (la planète Lumibrise et ses lunes, textures réduites) — ADITYA 3D — https://sketchfab.com/3d-models/theia-prime-c-custom-sci-fi-planet-system-e6c73a817fde439793c5ffa020f4373c — CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+- La fusée LUMI-1 est modélisée directement dans le code (js/espace.js).

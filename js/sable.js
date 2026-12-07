@@ -17,9 +17,12 @@ import { legCinema } from './cinema.js';
 import { fancySign } from './enseignes.js';
 import { EXTRA_LANDS } from './world.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { makeRocket, rocketYaw } from './espace.js';
 
 let A = null;   // outils d'aventure.js
 export function initSable(api) { A = api; }
+/** la fusée LUMI-1 posée sur le pas de tir */
+export const sableRocket = () => S7.rocket;
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const inBattle = () => document.body.classList.contains('in-battle');
@@ -62,7 +65,8 @@ export const sableK = (lx, lz) => lz < 1560 || lx < 100 ? 0 : smooth(100, 160, l
 const dunesRidge = (lx, lz) => { const s = 0.5 + 0.5 * Math.sin(lx * 0.085 + lz * 0.035 + Math.sin(lz * 0.045 + lx * 0.01) * 2.4); return s * s; };
 /** relief : la descente depuis Cimegivre, les dunes, l'oasis, les sables mouvants, la côte */
 export function sableH(lx, lz) {
-  const d = sableWD(lx, lz), sand = smooth(190, 260, lx);
+  // hors du domaine praticable, sableWD renvoie 1e9 : pour le relief on prend la vraie distance (sinon un pic de plusieurs km au sud du désert)
+  const d0 = sableWD(lx, lz), d = d0 < 1e8 ? d0 : Math.min(lineD(lx, lz, R7) - 6, rectD(lx, lz, DUNES), rectD(lx, lz, CITY7), rectD(lx, lz, SPACE)), sand = smooth(190, 260, lx);
   let h = BASE7(lx) + fbm(lx * 0.05 + 3, lz * 0.05, 2) * (d > 0 ? 0.9 : 0.2);
   const town = rectD(lx, lz, CITY7) < 8 || rectD(lx, lz, SPACE) < 8, pd = lineD(lx, lz, R7);
   const amp = town ? 0 : d > 0 ? 2.5 + smooth(0, 40, d) * 9 : 1.9 * smooth(4, 16, pd) * (1 - smooth(30, 8, Math.hypot(lx - RUINS.x, lz - RUINS.z)) * 0.7);
@@ -483,45 +487,13 @@ function buildSpace(g) {
     bx(g, 5, 2.4, 30, dark, px, y0 + 0.9, pz + 4); bx(g, 4.6, 0.3, 6, M('#1a1a1a'), px, y0 + 2.25, pz);
     for (let i = 0; i < 16; i++) { const a = i / 16 * TAU; cyl(g, 0.08, 0.08, 1.2, M('#ffd23a'), px + Math.cos(a) * 15.5, y0 + 0.6, pz + Math.sin(a) * 15.5, 6); }
     colL(px, pz, 15); }
-  // la fusée LUMI-1 : premier étage, deuxième étage, capsule, quatre propulseurs d'appoint, ailerons
-  { const r = new THREE.Group(); r.position.set(px, y0 + 2.2, pz); g.add(r); S7.rocket = r;
-    const logo = canvasTex(256, 512, (c, W, H) => { c.fillStyle = '#f4f4f2'; c.fillRect(0, 0, W, H); c.fillStyle = '#1d3f7a'; c.font = 'bold 64px Orbitron, sans-serif'; c.textAlign = 'center'; c.save(); c.translate(W / 2, H / 2); c.rotate(-Math.PI / 2); c.fillText('LUMI-1', 0, 22); c.restore(); c.fillStyle = '#d8302a'; c.fillRect(0, H - 40, W, 14); c.fillStyle = '#1d3f7a'; c.fillRect(0, H - 22, W, 10); });
-    // tôles peintes : joints, rivets, damier de roulis, drapeau, LUMI-1, coulures de givre
-    const skin = canvasTex(1024, 1024, (c, W, H) => {
-      const gr = c.createLinearGradient(0, 0, W, 0); gr.addColorStop(0, '#d8dad6'); gr.addColorStop(0.35, '#fbfbf8'); gr.addColorStop(0.6, '#f1f1ee'); gr.addColorStop(1, '#cfd2ce'); c.fillStyle = gr; c.fillRect(0, 0, W, H);
-      c.strokeStyle = 'rgba(90,95,100,.45)'; c.lineWidth = 3; for (let y = 0; y <= H; y += 128) { c.beginPath(); c.moveTo(0, y); c.lineTo(W, y); c.stroke(); } for (let x = 0; x <= W; x += 256) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, H); c.stroke(); }
-      for (let y = 6; y < H; y += 128) for (let x = 0; x < W; x += 16) { c.fillStyle = 'rgba(110,115,120,.5)'; c.beginPath(); c.arc(x + 8, y, 2.2, 0, Math.PI * 2); c.fill(); }
-      c.fillStyle = '#16181c'; for (let k = 0; k < 4; k++) c.fillRect(k * 256, 0, 128, 64), c.fillRect(k * 256 + 128, 64, 128, 64);   // damier de roulis
-      c.fillStyle = '#16181c'; c.fillRect(0, H - 90, W, 26); c.fillStyle = '#d8302a'; c.fillRect(0, H - 60, W, 18);
-      c.save(); c.translate(W * 0.25, H * 0.55); c.rotate(-Math.PI / 2); c.font = 'bold 150px Orbitron, Bungee, sans-serif'; c.textAlign = 'center'; c.fillStyle = '#1d3f7a'; c.fillText('LUMI-1', 0, 50); c.restore();
-      c.save(); c.translate(W * 0.75, H * 0.32); c.fillStyle = '#1d3f7a'; c.fillRect(-70, -45, 140, 90); c.fillStyle = '#ffffff'; for (let i = 0; i < 12; i++) c.fillRect(-58 + (i % 6) * 20, -34 + Math.floor(i / 6) * 22, 8, 8); c.fillStyle = '#d8302a'; c.fillRect(-70, 22, 140, 12); c.fillStyle = '#ffd23a'; c.fillRect(-70, 34, 140, 11); c.restore();
-      c.font = 'bold 34px sans-serif'; c.fillStyle = '#5a5f66'; c.textAlign = 'center'; c.fillText('LUMIBRISE · AGENCE SPATIALE', W * 0.75, H * 0.5);
-      for (let i = 0; i < 60; i++) { const x = Math.random() * W, y = H * 0.55 + Math.random() * H * 0.35, l = 20 + Math.random() * 80; const g2 = c.createLinearGradient(0, y, 0, y + l); g2.addColorStop(0, 'rgba(230,240,250,.55)'); g2.addColorStop(1, 'rgba(230,240,250,0)'); c.fillStyle = g2; c.fillRect(x, y, 3 + Math.random() * 4, l); }
-    });
-    const stage1 = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.4, 22, 48), new THREE.MeshStandardMaterial({ map: skin, roughness: 0.38, metalness: 0.15 })); stage1.position.y = 13; stage1.castShadow = true; r.add(stage1);
-    // tuyères (cloches de moteur en métal bruni), bras de service et tuyaux de remplissage, givre au pied
-    { const bell = []; for (let i = 0; i <= 12; i++) { const k = i / 12; bell.push(new THREE.Vector2(0.35 + k * k * 0.75, -k * 2.0)); }
-      const bm = new THREE.MeshStandardMaterial({ color: '#4a3a30', metalness: 0.9, roughness: 0.35, side: THREE.DoubleSide });
-      for (const [bxp, bzp] of [[0.9, 0.9], [-0.9, 0.9], [0.9, -0.9], [-0.9, -0.9], [0, 0]]) { const b = new THREE.Mesh(new THREE.LatheGeometry(bell, 20), bm); b.position.set(bxp, 2.2, bzp); r.add(b); }
-      for (let k = 0; k < 4; k++) { const a = k / 4 * Math.PI * 2 + 0.785, b = new THREE.Mesh(new THREE.LatheGeometry(bell, 16), bm); b.scale.setScalar(0.6); b.position.set(Math.cos(a) * 3.3, 1.4, Math.sin(a) * 3.3); r.add(b); }
-      for (const h of [16, 28]) { const hose = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(8.6 - 4.6, h, 0), new THREE.Vector3(5.5, h - 1.6, 0.4), new THREE.Vector3(2.6, h - 0.6, 0)]), 16, 0.16, 6), M('#2a2d33', { roughness: 0.6 })); r.add(hose); }
-      for (let i = 0; i < 8; i++) { const fr = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex, color: '#f4f8ff', transparent: true, opacity: 0, depthWrite: false })); fr.userData.noToon = true; fr.userData.t = i / 8; fr.userData.a = i * 0.8; r.add(fr); S7.fx.push((dt) => { const u = fr.userData; u.t = (u.t + dt * 0.12) % 1; fr.position.set(Math.cos(u.a) * (2.6 + u.t * 3), 0.6 + u.t * 0.8, Math.sin(u.a) * (2.6 + u.t * 3)); fr.scale.setScalar(1.5 + u.t * 3.5); fr.material.opacity = Math.sin(u.t * Math.PI) * 0.45; }); } }
-    bx(r, 0.1, 0.1, 0.1, white, 0, 0, 0);
-    cyl(r, 2.45, 2.45, 0.6, dark, 0, 24.3, 0, 24); cyl(r, 2.0, 2.4, 1.4, white, 0, 25.2, 0, 24);
-    cyl(r, 2.0, 2.0, 9, white, 0, 30.4, 0, 24); cyl(r, 2.05, 2.05, 0.5, red, 0, 34.9, 0, 24);
-    const cap = new THREE.Mesh(new THREE.ConeGeometry(2.0, 5.2, 24), white); cap.position.y = 37.7; r.add(cap); cyl(r, 0.12, 0.12, 2.6, grey, 0, 41.5, 0, 6);
-    for (let k = 0; k < 4; k++) { const a = k / 4 * TAU + 0.785, bxp = Math.cos(a) * 3.3, bzp = Math.sin(a) * 3.3;
-      cyl(r, 0.95, 0.95, 14, white, bxp, 9, bzp, 16); const nc = new THREE.Mesh(new THREE.ConeGeometry(0.95, 2.6, 16), orange); nc.position.set(bxp, 17.3, bzp); r.add(nc); cyl(r, 0.7, 1.1, 1.4, dark, bxp, 1.4, bzp, 12);
-      const fin = new THREE.Mesh(new THREE.BoxGeometry(0.2, 4, 2.4), red); fin.position.set(Math.cos(a + 0.785) * 2.9, 3.2, Math.sin(a + 0.785) * 2.9); fin.rotation.y = -(a + 0.785); r.add(fin); }
-    cyl(r, 1.4, 2.0, 1.6, dark, 0, 1.4, 0, 16);
-    // de la vapeur s'échappe du premier étage
-    const vents = []; for (let i = 0; i < 10; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex, color: '#ffffff', transparent: true, opacity: 0, depthWrite: false })); s.userData.noToon = true; r.add(s); vents.push({ s, t: i / 10 }); }
-    S7.fx.push((dt) => { for (const v of vents) { v.t = (v.t + dt * 0.25) % 1; v.s.position.set(2.6 + v.t * 4, 6 + v.t * 1.5 - v.t * v.t * 3, Math.sin(v.t * 6) * 0.6); v.s.scale.setScalar(1 + v.t * 4); v.s.material.opacity = Math.sin(v.t * Math.PI) * 0.55; } }); }
+  // la fusée LUMI-1 : planches rouges, nez d'acier à hublots, anneau riveté, ailerons sur ressorts (espace.js) ; l'écoutille regarde vers l'ouest
+  { const r = makeRocket({ vapor: true }); r.position.set(px, y0 + 2.2, pz); r.rotation.y = rocketYaw(-Math.PI / 2); g.add(r); S7.rocket = r; S7.fx.push((dt, t) => { if (!r.userData.busy) r.userData.tick(dt, t); }); }
   // la tour de service : treillis rouge, bras d'accès, paratonnerre et feu clignotant
   { const tx = px + 9, tz = pz, T = new THREE.Group(); T.position.set(tx, y0 + 2.2, tz); g.add(T);
     for (const [sx, sz] of [[-1.6, -1.6], [1.6, -1.6], [-1.6, 1.6], [1.6, 1.6]]) bx(T, 0.35, 46, 0.35, red, sx, 23, sz);
     for (let h = 2; h < 46; h += 3.5) { for (const s of [-1.6, 1.6]) { bx(T, 3.5, 0.2, 0.2, red, 0, h, s); bx(T, 0.2, 0.2, 3.5, red, s, h, 0); } const dgn = bx(T, 0.15, 4.4, 0.15, red, 0, h + 1.75, -1.6); dgn.rotation.z = 0.8; }
-    for (const h of [16, 28, 36]) { bx(T, 5.4, 0.5, 1.4, grey, -4.2, h, 0); bx(T, 1.2, 2.2, 1.2, dark, -6.7, h + 1.1, 0); }
+    for (const h of [9, 18]) { bx(T, 3.3, 0.5, 1.4, grey, -3.25, h, 0); bx(T, 0.8, 1.6, 1.2, dark, -4.5, h + 0.8, 0); }
     cyl(T, 0.08, 0.08, 6, grey, 0, 49, 0, 6); const bl = glow(T, 0, 52, 0, '#ff2020', 2.4); S7.fx.push((dt, t) => { bl.material.opacity = Math.sin(t * 3) > 0.3 ? 1 : 0.1; });
     boxL(tx - 2.2, tx + 2.2, tz - 2.2, tz + 2.2); }
   // le centre de contrôle : vitres bleues, antenne parabolique qui pivote
@@ -682,7 +654,7 @@ export function sableUpdate(dt, p) {
   const t = G.time, ADV = A.ADV, outside = p.island === A.REGION, lx = p.tpos.x - A.RX, lz = p.tpos.z - A.RZ;
   for (let i = S7.anims.length - 1; i >= 0; i--) if (S7.anims[i](dt)) S7.anims.splice(i, 1);
   const camLz = camera.position.z - A.RZ, camLx = camera.position.x - A.RX;
-  const vis = camLz > 1300 && camLx > -200;
+  const vis = camLz > 1300 && camLx > -200 && camLx < 2000;   // (pas depuis Lumibrise, la planète lointaine)
   if (S7.g) S7.g.visible = vis;
   if (vis) for (const fn of S7.fx) fn(dt, t);
   S7.syncT = (S7.syncT || 0) - dt; if (S7.syncT <= 0) { S7.syncT = 0.5; sableSync(A.F()); }

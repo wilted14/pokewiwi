@@ -32,6 +32,7 @@ import { chooseStarter } from './starter.js';
 import { levelCap } from './regles.js';
 import { badgeAward } from './badges.js';
 import { initGare, gareWD, garePlateau, gareDip, gareBlocked, gareTint, gareClear, fenceSkip, gareZone, garePatches, buildGare, gareSync, gareUpdate, gareNpcs, gareWalkers, gareObjective } from './gare.js';
+import { PLANET_X, planetH, planetWD, planetBlocked, planetZone, planetGround } from './planete.js';
 import { NORD_Z, initNeige, neigeWD, neigeH, aeroFlat, neigeBlocked, neigeSurface, neigeGround, neigeZone, neigeFenceSkip, neigePatches, buildNeige, neigeSync, neigeUpdate, neigeNpcs, neigeWalkers, neigeObjective } from './neige.js';
 import { initSable, sablePatches, buildSable, sableSync, sableUpdate, sableNpcs, sableWalkers, sableObjective } from './sable.js';
 import { initQG, buildQG, qgSync, qgUpdate, qgNpcs, qgWalkers, qgObjective, qgSceneChars } from './qg.js';
@@ -76,6 +77,7 @@ function lineD(px, pz, pts) { let d = 1e9; for (let i = 0; i < pts.length - 1; i
 function rectD(px, pz, [x0, x1, z0, z1]) { const dx = Math.max(x0 - px, 0, px - x1), dz = Math.max(z0 - pz, 0, pz - z1); return Math.hypot(dx, dz); }
 /** distance au domaine praticable (≤ 0 : on peut marcher) */
 function wdist(lx, lz) {
+  if (lx > PLANET_X) return planetWD(lx, lz);   // Lumibrise, la planète (très loin à l'est)
   let d = Math.min(rectD(lx, lz, RECTS.bourg), rectD(lx, lz, RECTS.ville), rectD(lx, lz, RECTS.arene), rectD(lx, lz, RECTS.brume), rectD(lx, lz, RECTS.ponton), rectD(lx, lz, RECTS.eclair), rectD(lx, lz, RECTS.plage), rectD(lx, lz, RECTS.grotteE), lineD(lx, lz, ROUTE3) - 12, lineD(lx, lz, EXIT) - 9, lineD(lx, lz, ROUTE2) - 18);
   if (lz < 170 && lz > -110) d = Math.min(d, lineD(lx, lz, PATH) - 26);
   if (lx < -280) d = Math.min(d, rectD(lx, lz, RECTS.teleA), plateauD(lx, lz));   // gare du téléphérique, Route 4, Castelmijot
@@ -84,6 +86,7 @@ function wdist(lx, lz) {
   return d;
 }
 function heightLocal(lx, lz) {
+  if (lx > PLANET_X) return planetH(lx, lz);
   if (lz > NORD_Z) return neigeH(lx, lz);   // le Grand Nord a son propre relief
   const d = wdist(lx, lz);
   let h = 4 + fbm(lx * 0.03, lz * 0.03, 3) * (d > 0 ? 0.8 : 0.25);
@@ -111,6 +114,7 @@ const REGION = {
   walkable: (x, z) => { const lx = x - RX, lz = z - RZ; return wdist(lx, lz) <= 1.5 && !(Math.abs(lz - RIVER_Z) < 4.6 && lz < -380 && !onBridge(lx, lz)) && !inSea(lx, lz); },
   blocked: (x, z) => {
     const lx = x - RX, lz = z - RZ;
+    if (lx > PLANET_X) return planetBlocked(lx, lz);
     if (wdist(lx, lz) > 1.5 || inSea(lx, lz)) return true;
     if (gareBlocked(lx, lz)) return true;   // voies, quais, ruisseau, sbire devant l'entrepôt
     if (neigeBlocked(lx, lz)) return true;   // pistes, ravin, blocs de glace
@@ -127,7 +131,7 @@ const REGION = {
     return false;
   },
 };
-REGION.surface = (x, z) => neigeSurface(x - RX, z - RZ);   // glace, neige profonde, rafales
+REGION.surface = (x, z) => x - RX > PLANET_X ? null : neigeSurface(x - RX, z - RZ);   // glace, neige profonde, rafales
 export { REGION };
 const L = (lx, lz) => new THREE.Vector3(RX + lx, REGION.heightFn(RX + lx, RZ + lz), RZ + lz);   // hauteur de marche (tient compte du pont)
 
@@ -390,6 +394,7 @@ export function groundKind(x, z, isl) {
   if (isl.interior) { const f = isl.floor && isl.floor[0]; return f === 'bois' ? 'bois' : f === 'pierre' ? 'pierre' : 'carreaux'; }
   if (isl !== REGION) return { glace: 'neige', tropical: 'sable', volcan: 'pierre', rocher: 'pierre' }[isl.biome] || 'herbe';
   const lx = x - RX, lz = z - RZ;
+  if (lx > PLANET_X) return planetGround(lx, lz);
   if (rectD(lx, lz, RECTS.ponton) <= 0 || onBridge(lx, lz)) return 'bois';
   if (rectD(lx, lz, RECTS.arene) <= 0) return 'terre';
   if (heightLocal(lx, lz) < 1.5 || (lz < -838 && rectD(lx, lz, RECTS.plage) < 2)) return 'sable';
@@ -2428,6 +2433,7 @@ export async function spawnNPCs() {
 }
 export function zoneAt(x, z) {
   const lx = x - RX, lz = z - RZ;
+  if (lx > PLANET_X) return planetZone(lx, lz);
   const gz = gareZone(lx, lz) || neigeZone(lx, lz); if (gz) return gz;
   if (lx < -300 && lz > -40 && lz < 60) return 'Castelmijot';
   if (lx < -300 && lz > -200 && lz <= -40) return 'Route 4';

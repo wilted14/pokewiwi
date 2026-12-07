@@ -18,11 +18,14 @@ import { levelCap } from './regles.js';
 import { maxHp as maxHpFn, MOVES as MV } from './combat.js';
 import { startDuoBattle, updateDuo, initDuo, isDuo, VGC_LEVEL } from './duo.js';
 import { makeForeuse, drillRide, drillSong, initForeuse } from './foreuse.js';
+import { initEspace, voyageLumibrise, voyageTerre } from './espace.js';
+import { initPlanete, buildPlanete, planeteUpdate, planeteObjective, planetPad } from './planete.js';
+import { sableRocket } from './sable.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 let A = null;
-export function initQG(api) { A = api; initForeuse(api); initDuo({ ADV: api.ADV, Sound, cur: () => api.X().cur(), team: teamOf, say: (n, t) => api.say(n, t).then(() => api.closeDialog()), snapCam: () => api.X().snapCam && api.X().snapCam() }); }
+export function initQG(api) { A = api; initForeuse(api); initEspace({ ...api, pad: earthPad, planet: planetPad }); initPlanete({ ...api, home: goHome }); initDuo({ ADV: api.ADV, Sound, cur: () => api.X().cur(), team: teamOf, say: (n, t) => api.say(n, t).then(() => api.closeDialog()), snapCam: () => api.X().snapCam && api.X().snapCam() }); }
 
 const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const M = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.75, ...o });
@@ -883,7 +886,7 @@ export function qgNpcs(C) {
     { id: 'sbireFusee', name: 'Dieter', title: 'Sbire Flichte', look: LOOK.sbire, at: [664, 1834, -Math.PI / 2], when: f => f.badge7 && !f.qgIntro, talk: n => A.talk(n, ['Halt ! Personne ne s\'approche de la navette.']) },
     // ---------- Toji : au quai du QG (il garde la foreuse), puis au pied de la fusée ----------
     { id: 'tojiQG', name: 'Toji', title: 'Champion', look: C.maelle, room: 'qg0', at: [-1.5, 30, Math.PI * 0.9], when: up, talk: n => tojiTalk(n, f()) },
-    { id: 'tojiPad', name: 'Toji', title: 'Champion', look: C.maelle, at: [RAMP.x - 6, RAMP.z - 6, 0.6], when: f => !!f.qgFin, talk: n => A.talk(n, ['La LUMI-1 est prête à décoller, et ton billet pour la 8e Arène t\'attend là-haut.', 'Owen refuse de mettre une combinaison spatiale. On négocie. Avec des croquettes.']) },
+    { id: 'tojiPad', name: 'Toji', title: 'Champion', look: C.maelle, at: [RAMP.x - 6, RAMP.z - 6, 0.6], when: f => !!f.qgFin, talk: n => A.talk(n, ['La LUMI-1 est prête à décoller, et ton billet pour la 8e Arène t\'attend là-haut.', 'Owen refuse de mettre une combinaison spatiale. On négocie. Avec des croquettes.', 'Pour monter à bord, c\'est l\'échelle, à l\'ouest du pas de tir.']) },
     // ---------- les Champions, à la sortie de la foreuse ----------
     { id: 'chMerguez', name: 'Merguez', title: 'Champion', look: C.merguez, at: [664, 1830, -2.2], when: f => f.qgBoss && !f.champsGone, talk: n => A.talk(n, ['Un sacré feu d\'artifice sous terre !']) },
     { id: 'chK6', name: 'Kassis « K6 »', title: 'Championne', look: C.elio, at: [667, 1834, -2.6], when: f => f.qgBoss && !f.champsGone, talk: n => A.talk(n, ['Statistiquement, tu étais favori. Mais je n\'aime pas les statistiques que je n\'ai pas calculées moi-même.']) },
@@ -909,7 +912,7 @@ export function qgNpcs(C) {
 }
 QG.whenDefs = [];
 export const qgWalkers = () => [
-  { id: 'qwk1', name: 'Technicien', look: LOOK.ouvrier, path: [[640, 1840], [664, 1840], [664, 1862], [640, 1862]], speed: 2.4, lines: ['Check-list n° 212 : vérifier la check-list n° 211.'] },
+  { id: 'qwk1', name: 'Technicien', look: LOOK.ouvrier, path: [[638, 1836], [656, 1836], [656, 1862], [638, 1862]], speed: 2.4, lines: ['Check-list n° 212 : vérifier la check-list n° 211.'] },
   { id: 'qwk2', name: 'Livreur', look: LOOK.ouvrier, path: [[618, 1822], [700, 1822], [700, 1856], [704, 1856]], speed: 3, lines: ['Trois cents sandwichs pour la cantine. Le personnel de la base mange comme des Ronflex.'] },
   { id: 'qwk3', name: 'Chercheuse', look: LOOK.savante, path: [[630, 1796], [660, 1796], [660, 1808], [630, 1808]], speed: 2, lines: ['Les données de télémétrie sont parfaites. Trop parfaites. Je me méfie.'] },
   { id: 'qwk4', name: 'Mécanicienne', look: LOOK.ouvriere, path: [[700, 1844], [706, 1880], [722, 1880], [722, 1844]], speed: 2.3, lines: ['Clé de 12, clé de 14, clé de 12… Qui a encore pris ma clé de 13 ?!'] },
@@ -1426,7 +1429,7 @@ async function champions() {
   // la foreuse jusqu'à la rampe de lancement
   await A.fade(true); toji.char.group.visible = false; const o = owenSprite(); o.follow = null; o.sp.visible = false; o.scene = false;
   tunnel(true); document.querySelector('#qgTunnel .lbl').textContent = 'FOREUSE · MODE NAVETTE'; document.querySelector('#qgTunnel .rk').style.background = 'repeating-linear-gradient(90deg,#e0c088 0 60px,#d0b070 60px 140px,#c9a060 140px 160px)';
-  rumble(2.2, 0.2); await line('Toji', 'Tu sais ce qu\'il y a là-haut ? Une station en orbite. Et une Arène, paraît-il, où la gravité change les règles du combat.');
+  rumble(2.2, 0.2); await line('Toji', 'Tu sais ce qu\'il y a là-haut ? Lumibrise, une planète aux reflets violets. Et une Arène, paraît-il, tenue par un certain Krostoss.');
   await line('Owen', 'Miaou !');
   await line('Toji', 'Owen dit qu\'il veut voir la Lune. Je crois surtout qu\'il veut savoir si elle est en fromage.');
   A.closeDialog();
@@ -1435,10 +1438,10 @@ async function champions() {
   f.qgFin = true; syncNow(); A.X().saveGame();
   tunnel(false); await A.fade(false);
   cine(W(RAMP.x - 20, RAMP.z + 16).add(V3(0, 4, 0)), W(PAD.x, PAD.z).add(V3(0, 26, 0)), true);
-  await line(null, 'Te voilà au pied de la LUMI-1. Quarante mètres d\'acier blanc, des tuyères fumantes, une passerelle d\'accès déployée… La fusée est prête à décoller.');
+  await line(null, 'Te voilà au pied de la LUMI-1. Trente mètres de planches rouges, un nez d\'acier percé de hublots, quatre gros ressorts sous les ailerons… La fusée est prête à décoller.');
   await line('Toji', 'Prends ton temps. Quand tu seras prêt, monte à bord. L\'espace ne va pas s\'envoler. … Enfin, techniquement, si. Avec toi dedans.');
   A.closeDialog(); endCine();
-  A.X().toast('🚀 La LUMI-1 est prête à décoller ! (le voyage vers l\'espace et la 8e Arène : prochaine mise à jour)', 6000);
+  A.X().toast('🚀 La LUMI-1 est prête à décoller pour Lumibrise !', 6000);
 }
 
 /* =====================================================================
@@ -1457,12 +1460,10 @@ export function buildQG(group) {
     ...liftSigns('qg2', 0, 40, -1, { prompt: '▲ <b>Monter</b> au niveau -1', act: () => useLift('qg2', 'qg1', 0, -35, 0) }),
     ...liftSigns('qg2', 0, -44, 1, { get prompt() { return QG.lift2 && QG.lift2.locked ? '🔒 Ascenseur verrouillé (bats les gardes de l\'étage)' : '▼ <b>Descendre</b> au niveau -3'; }, act: () => useLift('qg2', 'qg3', 0, 40, Math.PI) }),
     ...liftSigns('qg3', 0, 44, -1, { prompt: '▲ <b>Monter</b> au niveau -2', act: () => useLift('qg3', 'qg2', 0, -38, 0) }),
-    { x: A.RX + RAMP.x, z: A.RZ + RAMP.z, get prompt() { return F().qgFin ? 'Monter à bord de la LUMI-1' : 'Regarder la fusée'; }, act: async () => {
-      if (!F().qgFin) return line(null, 'La LUMI-1. Le personnel s\'affaire tout autour : le décollage n\'est pas pour tout de suite.');
-      await line(null, '🚀 La LUMI-1 est prête à décoller. Les moteurs sont chauds, le compte à rebours n\'attend plus que toi.');
-      await line(null, '(Le voyage vers l\'espace et la 8e Arène arrive dans la prochaine mise à jour du jeu !)'); } },
+    { x: A.RX + PAD.x - 16.5, z: A.RZ + PAD.z, r: 4.5, get prompt() { return F().qgFin ? '🚀 Monter à bord de la LUMI-1 (direction Lumibrise)' : 'Regarder la fusée'; }, act: boardLumi },
   ];
   A.ADV.signs.push(...QG.signs);
+  buildPlanete();   // Lumibrise, la planète de la 8e Arène (là où se pose la LUMI-1)
 }
 async function useLift(from, to, lx, lz, yaw) {
   const f = F(), need = PAIRS.filter(q => q.room === from && !f[q.flag]);
@@ -1474,6 +1475,45 @@ async function useLift(from, to, lx, lz, yaw) {
   //  la lancer ici la faisait fermer aussitôt par la fin du panneau → dialogue invisible, caméra figée)
 }
 function syncNow() { qgSync(F()); }
+
+/* =====================================================================
+   LE VOYAGE VERS LUMIBRISE (espace.js : la fusée, le décollage, l'espace,
+   l'atterrissage ; planete.js : le spatioport de Lumibrise)
+   ===================================================================== */
+/** le pas de tir de la Terre : la fusée, l'angle du plan large, où l'on pose le dresseur au retour */
+function earthPad() { return { rocket: sableRocket(), yaw: 2.79, ramp: W(PAD.x - 18, PAD.z), face: -Math.PI / 2, dust: '#e0c088' }; }
+async function boardLumi() {
+  const f = F();
+  if (!f.qgFin) return line(null, 'La LUMI-1. Le personnel s\'affaire tout autour : le décollage n\'est pas pour tout de suite.');
+  if (!f.lumi) {
+    const toji = npc('tojiPad'); if (toji && toji.char.group.visible) { toji.char.lookAt(A.P().tpos.x, A.P().tpos.z); toji.char.play('talk'); }
+    await line('Toji', 'C\'est le grand jour, {nom} ! Direction Lumibrise, la planète aux reflets violets. Krostoss, le Champion de la 8e Arène, t\'attend là-haut.');
+    await line('Toji', 'La LUMI-1 connaît le chemin : elle fait l\'aller-retour toute seule. Pour rentrer, il suffira de remonter à bord.');
+    await line('Owen', 'Miaou ! (Owen agite la patte. Il a finalement refusé la combinaison spatiale.)');
+    await line('Toji', 'Allez, grimpe à l\'échelle et attache ta ceinture. Lancement du compte à rebours !');
+  } else {
+    const i = await A.ask(null, '🚀 Décoller pour Lumibrise ?', ['Oui, décollage !', 'Pas maintenant']); if (i) return;
+  }
+  A.closeDialog();
+  const first = !f.lumi;
+  try { await voyageLumibrise(!first); } catch (e) { console.error(e); }
+  f.lumi = true; A.X().saveGame();
+  await A.fade(false);
+  if (first) {
+    await line(null, 'La LUMI-1 se pose en douceur sur ses gros ressorts. L\'écoutille s\'ouvre sur un ciel violet où flotte une immense planète à anneaux…');
+    await line(null, 'Bienvenue sur Lumibrise ! L\'air sent la menthe, des spores lumineuses dansent au-dessus de l\'herbe turquoise.');
+    await line(null, '(La ville de Lumibrise, son Centre Pokémon, sa boutique et l\'Arène de Krostoss arrivent dans la prochaine étape du voyage. Pour rentrer sur Terre, remonte à bord de la LUMI-1.)');
+  }
+}
+/** le retour sur Terre (le panneau au pied de l'échelle, sur Lumibrise) */
+async function goHome() {
+  const i = await A.ask(null, '🌍 Rentrer sur Terre, à la base spatiale de Sables-d\'Or ?', ['Oui, on rentre !', 'Pas maintenant']); if (i) return;
+  A.closeDialog();
+  try { await voyageTerre(); } catch (e) { console.error(e); }
+  A.X().saveGame();
+  await A.fade(false);
+  await line('Toji', 'Bon retour sur Terre, {nom} ! Owen a gardé ta place au chaud. Quand tu voudras repartir, la LUMI-1 est prête.');
+}
 export function qgSync(f) {
   f = f || {}; const ADV = A.ADV;
   if (ADV.byId) for (const d of QG.whenDefs) { const n = ADV.byId[d.id]; if (n && !n.camHid && !n.gone) n.char.group.visible = !!d.when(f) && !(d.id === 'tojiQG' && QG.hideToji); }
@@ -1493,6 +1533,7 @@ export async function qgSceneChars(makeChar, C) {
 }
 export function qgUpdate(dt, p) {
   const ADV = A.ADV, t = G.time, f = F();
+  planeteUpdate(dt, p);
   if (isDuo()) updateDuo(dt);
   const room = p.island && p.island.interior ? p.island : null, hq = room && QG.rooms[room.id];
   // ce qui bouge (seulement si c'est à l'écran)
@@ -1528,7 +1569,7 @@ export function qgUpdate(dt, p) {
 export function qgObjective(p, f, room, { npc: npcAt }) {
   if (!f.badge7) return null;
   const rid = room && room.id, R = id => ROOMS[id];
-  if (f.qgFin) return { t: 'La LUMI-1 est prête à décoller !', s: 'Le voyage vers l\'espace et la 8e Arène arrive dans la prochaine mise à jour', at: W(RAMP.x, RAMP.z) };
+  if (f.qgFin) { const po = planeteObjective(p); if (po) return po; return f.lumi ? { t: 'Retourne sur Lumibrise', s: 'La LUMI-1 t\'attend sur le pas de tir de la base spatiale', at: W(PAD.x - 16.5, PAD.z) } : { t: 'Monte à bord de la LUMI-1 !', s: 'Direction Lumibrise, la planète de la 8e Arène : l\'échelle est à l\'ouest du pas de tir', at: W(PAD.x - 16.5, PAD.z) }; }
   if (!f.qgIntro) return { t: 'Va voir la fusée de la base spatiale', s: 'À l\'est de Sables-d\'Or : on raconte que la Team Flichte rôde autour de la LUMI-1…', at: W(664, 1834) };
   if (f.qgBoss) return { t: 'Rejoins Toji', s: 'Sur la piste de décollage', at: W(FS.x, FS.z) };
   const left = r => PAIRS.filter(q => q.room === r && !f[q.flag]);

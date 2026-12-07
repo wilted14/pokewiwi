@@ -456,6 +456,7 @@ addEventListener('resize', onResize);
 export const sunDir = new THREE.Vector3(), lightDir = new THREE.Vector3(0, 1, 0);
 const HEAT = { top: new THREE.Color('#e9b46a'), hor: new THREE.Color('#ffe0a6') };
 const COLD = { top: new THREE.Color('#a9bfd4'), hor: new THREE.Color('#eef3f7') }, _cold = new THREE.Color();
+const SPACE = { top: new THREE.Color('#3b2486'), hor: new THREE.Color('#f2a6d6'), sea: new THREE.Color('#4a2a86') };
 const FOG = { day: new THREE.Color('#9ec3e6'), dusk: new THREE.Color('#e8a37a'), night: new THREE.Color('#0a1328') };
 const WC = { day: new THREE.Color('#06507e'), dusk: new THREE.Color('#2a4766'), night: new THREE.Color('#041628') };
 const glowUpdaters = [];
@@ -477,6 +478,9 @@ export function updateSky(dt, focus) {
   // Sables d'Or : ciel doré, horizon brûlant, soleil de plomb (G.heatK de 0 à 1)
   const hk = G.heatK || 0;
   if (hk > 0) { const lv = 0.2 + 0.8 * day; SU.top.value.lerp(_cold.copy(HEAT.top).multiplyScalar(lv), hk * 0.45); SU.hor.value.lerp(_cold.copy(HEAT.hor).multiplyScalar(lv), hk * 0.7); }
+  // Lumibrise, la planète : ciel violet, horizon rose (G.spaceK de 0 à 1)
+  const sk = G.spaceK || 0;
+  if (sk > 0) { const lv = 0.22 + 0.78 * day; SU.top.value.lerp(_cold.copy(SPACE.top).multiplyScalar(lv), sk * 0.85); SU.hor.value.lerp(_cold.copy(SPACE.hor).multiplyScalar(lv), sk * 0.8); }
   _c.copy(SU.hor.value).multiplyScalar(0.92);
   scene.fog.color.copy(_c);
   if (el > -0.02) { lightDir.copy(sunDir); sun.color.setRGB(1, 0.93 - dusk * 0.28, 0.85 - dusk * 0.45); sun.intensity = 3.2 * smooth(-0.02, 0.2, el); }
@@ -489,9 +493,9 @@ export function updateSky(dt, focus) {
   if (G.dimK && !G.cave) { sun.intensity *= 1 - 0.6 * G.dimK; hemi.intensity *= 1 - 0.25 * G.dimK; ambient.intensity *= 1 - 0.2 * G.dimK; }
   water.material.uniforms.sunDirection.value.copy(lightDir);
   water.material.uniforms.sunColor.value.copy(sun.color).multiplyScalar(el > 0 ? smooth(0, 0.15, el) : 0.04 * smooth(0.05, 0.3, -el));
-  _c2.copy(WC.night).lerp(WC.day, day).lerp(WC.dusk, dusk * 0.4); water.material.uniforms.waterColor.value.copy(_c2);
+  _c2.copy(WC.night).lerp(WC.day, day).lerp(WC.dusk, dusk * 0.4); if (sk > 0) _c2.lerp(_cold.copy(SPACE.sea).multiplyScalar(0.3 + 0.7 * day), sk * 0.75); water.material.uniforms.waterColor.value.copy(_c2);
   renderer.toneMappingExposure = lerp(1.1, 0.85, day);
-  stars.material.opacity = G.night; stars.position.copy(camera.position);
+  stars.material.opacity = Math.max(G.night, sk * 0.4); stars.position.copy(camera.position);
   sky.position.copy(camera.position);
   moon.visible = -el > -0.25; moon.position.copy(camera.position).addScaledVector(sunDir, -8000);
   // éclairage d'ambiance (reflets) recalculé quand le soleil a bougé
