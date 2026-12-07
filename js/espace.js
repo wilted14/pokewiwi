@@ -449,7 +449,9 @@ function wave(kind = 'wave') { const t = A.P().trainer; if (t && t.play) t.play(
 let hidden = null;
 function hideWorld(keep) {
   if (!hidden) hidden = new Map();
-  for (const o of scene.children) { if (o === keep || o.isLight || o.isCamera) continue; if (!hidden.has(o)) hidden.set(o, o.visible); o.visible = false; }
+  // (on retient ce que le jeu veut afficher, pas l'état du moment : un objet masqué parce que trop loin
+  //  (core.js farCull) se lit « invisible » ; le remettre ainsi l'aurait caché pour toujours — villes et planète vides après le voyage)
+  for (const o of scene.children) { if (o === keep || o.isLight || o.isCamera) continue; if (!hidden.has(o)) hidden.set(o, o.userData.__cull ? o.userData.__cull.want : o.visible); o.visible = false; }
 }
 function showWorld() { if (!hidden) return; for (const [o, v] of hidden) o.visible = v; hidden = null; }
 /* plan de caméra exact à chaque image */

@@ -373,7 +373,7 @@ water.rotation.x = -Math.PI / 2; water.material.uniforms.size.value = 1.6; water
 { const before = water.onBeforeRender; let tick = 0;
   water.onBeforeRender = function (...a) {
     if ((tick++ % (G.quality === 'basse' ? 4 : 2)) !== 0) return;   // Basse : une image sur 4
-    const h = G.mirrorHide || [], st = h.map(o => o.visible); for (const o of h) o.visible = false;
+    const h = G.mirrorHide || [], st = h.map(o => o.userData.__cull ? o.userData.__cull.want : o.visible); for (const o of h) o.visible = false;
     scene.matrixWorldAutoUpdate = false;
     try { before.apply(this, a); } finally { scene.matrixWorldAutoUpdate = true; h.forEach((o, i) => { o.visible = st[i]; }); }
   }; }
