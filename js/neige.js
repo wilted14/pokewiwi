@@ -20,9 +20,11 @@ import { DEX, MOVES } from './data/pokedex.js';
 import { fancySign } from './enseignes.js';
 import { EXTRA_LANDS } from './world.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { stylizeNow } from './style.js';
 import { planFlight } from './vol-events.js';
 import { legCinema } from './cinema.js';
-import { sableK, sableH, sableWD, sableTint, sableBlocked, sableSurface, sableGround, sableZone } from './sable.js';
+import { sandAttr, sandPatch, sableTerrainY, sableK, sableH, sableWD, sableTint, sableBlocked, sableSurface, sableGround, sableZone } from './sable.js';
 
 let A = null;   // outils d'aventure.js
 export function initNeige(api) { A = api; }
@@ -328,29 +330,130 @@ function buildAeroSud(group) {
 const NB = [-420, 300, 1000, 2080];   // emprise du terrain du Grand Nord
 function buildTerrainN(g) {
   const [x0, x1, z0, z1] = NB, W = x1 - x0, D = z1 - z0, geo = new THREE.PlaneGeometry(W, D, Math.round(W / 2.6), Math.round(D / 2.6)); geo.rotateX(-Math.PI / 2); geo.translate((x0 + x1) / 2, 0, (z0 + z1) / 2);
-  const p = geo.attributes.position, col = new Float32Array(p.count * 3), c = new THREE.Color();
+  const p = geo.attributes.position, col = new Float32Array(p.count * 3), c = new THREE.Color(), snw = new Float32Array(p.count * 2);
   const cSnow = new THREE.Color('#f4f8fb'), cSnow2 = new THREE.Color('#d9e6f0'), cRock = new THREE.Color('#66707c'), cPath = new THREE.Color('#c3cbd4'), cStreet = new THREE.Color('#a59f96'), cIce = new THREE.Color('#9fd3ea'), cShade = new THREE.Color('#93a7bd'), cGrass = new THREE.Color('#b4cbbd'), cDeep = new THREE.Color('#2b5f7a'), cWet = new THREE.Color('#c4d2db');
   const pts = A.REGION.patches.filter(q => q.snow);
   for (let i = 0; i < p.count; i++) {
     const lx = p.getX(i), lz = p.getZ(i), h = neigeH(lx, lz); p.setY(i, h);
     const n = fbm(lx * 0.04, lz * 0.04, 2), n2 = fbm(lx * 0.11 + 5, lz * 0.11, 2), d = nordWD(lx, lz);
     c.copy(cSnow).lerp(cSnow2, 0.35 + 0.35 * n);
-    if (d > 8) c.lerp(cRock, smooth(8, 34, d) * (1 - smooth(52, 82, h)) * (0.55 + 0.3 * n2));
-    if (lineD(lx, lz, R6) < 3.4) c.lerp(cPath, 0.55);
-    if (rectD(lx, lz, CITY) <= 0) { for (const s of STREETS) if (lineD(lx, lz, s) < 3.6) c.lerp(cStreet, 0.62); if (Math.hypot(lx - PLAZA[0], lz - PLAZA[1]) < PLAZA[2]) c.lerp(cStreet, 0.5); }
-    if (Math.abs(lz - RAV.z) < 7 && h < ROUTE_H(lz) - 12) c.lerp(cIce, 0.85);
+    // part de « vraie » neige (textures) et de traces de pas (chemins, rues : là où l'on marche)
+    let sk = 1, tk = smooth(0.62, 0.85, fbm(lx * 0.021 + 3, lz * 0.021 - 8, 2) * 0.5 + 0.5) * 0.55;
+    if (d > 8) { const rk = smooth(8, 34, d) * (1 - smooth(52, 82, h)) * (0.55 + 0.3 * n2); c.lerp(cRock, rk); sk *= 1 - Math.min(1, rk * 1.3); }
+    const dr6 = Math.min(lineD(lx, lz, R6), lineD(lx, lz, LEG_PATH)); tk = Math.max(tk, 1 - smooth(3, 7, dr6));
+    if (dr6 < 3.4) c.lerp(cPath, 0.3);
+    if (rectD(lx, lz, SA) < 4) tk = Math.max(tk, 0.5);
+    if (rectD(lx, lz, CITY) <= 0) { tk = Math.max(tk, 0.6); for (const s of STREETS) if (lineD(lx, lz, s) < 3.6) { c.lerp(cStreet, 0.62); sk *= 0.35; } if (Math.hypot(lx - PLAZA[0], lz - PLAZA[1]) < PLAZA[2]) { c.lerp(cStreet, 0.5); sk *= 0.5; } }
+    if (Math.abs(lz - RAV.z) < 7 && h < ROUTE_H(lz) - 12) { c.lerp(cIce, 0.85); sk *= 0.15; }
+    sk *= smooth(0.2, 1.4, h) * (1 - sableK(lx, lz));
+    snw[i * 2] = sk; snw[i * 2 + 1] = tk;
     if (rectD(lx, lz, SHADOW) < 6) c.lerp(cShade, 0.4 * (1 - smooth(0, 6, rectD(lx, lz, SHADOW))));
     if (d < 0.5) for (const q of pts) { const k = 1 - Math.hypot(lx - q.lx, lz - q.lz) / (q.r + 1.5); if (k > 0) c.lerp(cGrass, smooth(0, 0.3, k) * 0.65); }
     if (h < 1.4) c.lerp(cWet, smooth(1.4, 0.2, h)); if (h < -0.5) c.lerp(cDeep, smooth(-0.5, -8, h));
     sableTint(lx, lz, h, c);
     col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
   }
-  geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); geo.computeVertexNormals();
-  const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 })); m.receiveShadow = true; g.add(m);
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); geo.setAttribute('snow', new THREE.BufferAttribute(snw, 2)); geo.setAttribute('sand', sandAttr(geo, (lx, lz) => smooth(104, 170, lx) * smooth(1580, 1650, lz))); geo.computeVertexNormals();
+  const m = new THREE.Mesh(geo, snowGroundMat(W, D)); m.receiveShadow = true; g.add(m);
   // la mer gelée : des plaques de banquise tout autour
   { const geoF = new THREE.CylinderGeometry(1, 1, 0.5, 6), R = mulberry32(17), list = [];
     for (let i = 0; i < 260; i++) { const a = R() * TAU, e = 1.0 + R() * 0.7, lx = -60 + Math.cos(a) * 330 * e, lz = 1530 + Math.sin(a) * 520 * e; if (lz < 1050 && Math.abs(lx + 88) < 50) continue; if (lx > 60 && lz > 1560) continue; const r = 4 + R() * 14; list.push(new THREE.Matrix4().compose(V3(lx, 0.12, lz), new THREE.Quaternion().setFromAxisAngle(V3(0, 1, 0), R() * TAU), V3(r, 1, r * (0.6 + R() * 0.5)))); }
     const im = new THREE.InstancedMesh(geoF, M('#eef5f9', { roughness: 0.5 }), list.length); list.forEach((q, i) => im.setMatrixAt(i, q)); im.receiveShadow = true; g.add(im); }
+}
+/* ---- sol enneigé : « Patch of Old Snow » (simonspata) et « Snow Tracks » (Horton), relief de « Snow Material » (Rares Orza), CC-BY-4.0 ----
+   textures en coordonnées du monde : vieille neige (deux échelles pour casser la répétition), traces de pas là où l'on marche,
+   le tout multiplié par les couleurs du terrain (roche, rues, glace et désert gardent leur teinte) */
+function snowGroundMat(W, D) {
+  const tl = new THREE.TextureLoader(), tex = (u, srgb = true) => { const t = tl.load(u); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
+  const U = { tVieille: { value: tex('assets/neige/vieille.jpg') }, tTraces: { value: tex('assets/neige/traces.jpg') }, tTraces2: { value: tex('assets/neige/traces2.jpg') }, uGain: { value: 0.8 }, uCon: { value: 1.35 } };
+  const nm = tex('assets/neige/relief.jpg', false); nm.repeat.set(W / 6, D / 6);
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, normalMap: nm, normalScale: new THREE.Vector2(0.55, 0.55) });
+  m.onBeforeCompile = sh => {
+    sandPatch(sh);   // le dégel à l'est : le sable du désert, avec les mêmes textures
+    Object.assign(sh.uniforms, U);
+    sh.vertexShader = 'attribute vec2 snow;\nvarying vec2 vSnow;\nvarying vec2 vWxz;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vSnow = snow; vWxz = (modelMatrix * vec4(transformed, 1.0)).xz;');
+    sh.fragmentShader = 'uniform sampler2D tVieille, tTraces, tTraces2;\nuniform float uGain, uCon;\nvarying vec2 vSnow;\nvarying vec2 vWxz;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      {
+        const vec3 MA = vec3(0.62, 0.68, 0.65), MB = vec3(0.31, 0.34, 0.37);   // teinte moyenne de chaque texture (on garde la luminosité du terrain)
+        const mat2 ROT = mat2(0.8, -0.6, 0.6, 0.8);
+        vec2 q = vWxz;
+        float w = texture2D(tVieille, q / 67.0 + 0.13).g / 0.68;            // grandes taches douces : choisissent quelle version on voit
+        vec3 a = mix(texture2D(tVieille, q / 4.5).rgb, texture2D(tVieille, ROT * q / 5.3 + 0.41).rgb, smoothstep(0.85, 1.15, w)) / MA;
+        a = (a - 1.0) * 1.15 + 1.0;
+        a *= mix(vec3(1.0), texture2D(tVieille, q / 23.0 + 0.31).rgb / MA, 0.3);
+        // traces de pas : deux scans, à deux échelles et deux orientations (pas de quadrillage visible)
+        vec3 b1 = texture2D(tTraces, q / 3.5).rgb, b2 = texture2D(tTraces2, ROT * q / 4.0 + 0.5).rgb, b3 = texture2D(tTraces, ROT * ROT * q / 4.6 + 0.27).rgb;
+        vec3 b = mix(mix(b1, b2, smoothstep(0.8, 1.2, w)), b3, smoothstep(1.05, 1.35, w) * 0.7) / MB;
+        b = (b - 1.0) * 1.25 + 1.0;
+        vec3 t = ((mix(a, b, clamp(vSnow.y, 0.0, 1.0)) - 1.0) * uCon + 1.0) * uGain;   // un peu moins clair : le détail de la neige ne disparaît pas dans le blanc
+        diffuseColor.rgb *= mix(vec3(1.0), t, clamp(vSnow.x, 0.0, 1.0));
+      }`);
+  };
+  m.customProgramCacheKey = () => 'solNeige'; m.userData.snowU = U;
+  return m;
+}
+/** boules de neige (« Snow Material », Rares Orza, CC-BY-4.0) un peu partout, de toutes les tailles ; les grosses bloquent le passage */
+function buildSnowballs(g) {
+  const R = mulberry32(2718), list = [], q = new THREE.Quaternion(), e = new THREE.Euler();
+  for (let i = 0; i < 2600 && list.length < 650; i++) {
+    const x = NB[0] + R() * (NB[1] - NB[0]), z = NB[2] + R() * (NB[3] - NB[2]), d = nordWD(x, z), h = neigeH(x, z);
+    if (d < -14 || d > 14 || h < 1.5 || sableK(x, z) > 0.02 || rectD(x, z, SA) < 6 || rectD(x, z, APPROACH) < 4 || rectD(x, z, CITY) < 2) continue;
+    if (Math.abs(z - RAV.z) < RAV.hw + 5 || Math.hypot(x - LEG.x, z - LEG.z) < LEG.r + 2 || lineD(x, z, LEG_PATH) < 3) continue;
+    if (ICE.some(([ix, iz, r]) => Math.hypot(x - ix, z - iz) < r + 1)) continue;
+    const r = 0.14 + Math.pow(R(), 2.4) * 1.25, dp = lineD(x, z, R6);
+    if (dp < (r > 0.4 ? 9 : 4.5)) continue;   // la route reste dégagée (les petites boules bordent le chemin)
+    e.set((R() - 0.5) * 0.5, R() * TAU, (R() - 0.5) * 0.5); q.setFromEuler(e);
+    list.push(new THREE.Matrix4().compose(V3(x, h - r * 0.28, z), q, V3(r, r * (0.9 + R() * 0.15), r)));
+    if (r > 0.5 && d < 2) colL(x, z, r * 0.85);
+  }
+  const tl = new THREE.TextureLoader(), map = tl.load('assets/neige/boule/textures/couleur.jpg'), nm = tl.load('assets/neige/boule/textures/relief.jpg'); map.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.MeshStandardMaterial({ map, normalMap: nm, color: '#f4f9ff', roughness: 0.75, metalness: 0 });
+  const im = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 20, 14).translate(0, 1, 0), mat, list.length);
+  list.forEach((m, i) => im.setMatrixAt(i, m)); im.castShadow = im.receiveShadow = true; im.computeBoundingSphere(); g.add(im);
+  // le vrai modèle remplace la sphère provisoire dès qu'il est chargé (même taille : rayon 1, posé sur y = 0)
+  new GLTFLoader().loadAsync('assets/neige/boule/scene.gltf').then(gl => {
+    gl.scene.updateMatrixWorld(true); let o = null; gl.scene.traverse(c => { if (c.isMesh && !o) o = c; }); if (!o) return;
+    const geo = o.geometry.clone().applyMatrix4(o.matrixWorld); geo.computeBoundingBox(); const b = geo.boundingBox, k = 2 / (b.max.y - b.min.y);
+    geo.translate(-(b.min.x + b.max.x) / 2, -b.min.y, -(b.min.z + b.max.z) / 2); geo.scale(k, k, k); geo.computeBoundingSphere();
+    const old = im.geometry; im.geometry = geo; old.dispose(); im.computeBoundingSphere();
+  }).catch(err => console.warn('Boule de neige (modèle) introuvable', err));
+}
+/** plantes enneigées (« Snow Trees Pack LOWPOLY », EFX, CC-BY-4.0) : sapins givrés, arbres nus, arbres morts et buissons, un peu partout.
+ *  Les emplacements sont tirés tout de suite (collisions comprises), les modèles s'ajoutent dès qu'ils sont chargés. */
+const SNOW_PLANTS = [   // nom dans le pack, hauteur min–max (m), part, buisson ?
+  ['snowtree', 6, 10, 0.34, false], ['TreeBareTall', 7, 11, 0.13, false], ['deadtreehero', 6, 9, 0.08, false], ['deadtreewide', 4, 6, 0.09, false],
+  ['snowbush1', 0.9, 1.6, 0.2, true], ['snowbush2', 0.8, 1.4, 0.16, true]];
+function buildSnowPlants(g) {
+  const R = mulberry32(5150), lists = SNOW_PLANTS.map(() => []), tot = SNOW_PLANTS.reduce((s, p) => s + p[3], 0);
+  for (let i = 0; i < 9000 && lists.reduce((s, l) => s + l.length, 0) < 1100; i++) {
+    const x = NB[0] + R() * (NB[1] - NB[0]), z = NB[2] + R() * (NB[3] - NB[2]), d = nordWD(x, z), h = neigeH(x, z);
+    if (d > 45 || h < 1.8 || h > 80 || sableK(x, z) > 0.02 || rectD(x, z, SA) < 8 || rectD(x, z, APPROACH) < 8 || rectD(x, z, CITY) < 3) continue;
+    if (Math.abs(z - RAV.z) < RAV.hw + 6 || Math.hypot(x - LEG.x, z - LEG.z) < LEG.r + 6 || lineD(x, z, LEG_PATH) < 6) continue;
+    if (ICE.some(([ix, iz, r]) => Math.hypot(x - ix, z - iz) < r + 2) || A.REGION.patches.some(q => q.snow && Math.hypot(x - q.lx, z - q.lz) < q.r + 1)) continue;
+    let r = R() * tot, k = 0; while (r > SNOW_PLANTS[k][3]) r -= SNOW_PLANTS[k++][3];
+    const [, h0, h1, , bush] = SNOW_PLANTS[k], dp = lineD(x, z, R6);
+    if (bush ? (dp < 5.5 || d < -10) : (d < 3 || dp < 9)) continue;   // arbres hors des chemins ; buissons jusqu'au bord de la route
+    if (R() > (d < 14 ? 0.9 : 0.35)) continue;                         // plus serré près des chemins, clairsemé sur les pentes
+    const s = h0 + R() * (h1 - h0); lists[k].push([x, h - (bush ? 0.15 : 0.3), z, R() * TAU, s]);
+    if (!bush && d < 6) colL(x, z, 0.45); else if (bush && d < 2) colL(x, z, s * 0.6);
+  }
+  new GLTFLoader().loadAsync('assets/neige/plantes/scene.gltf').then(gl => {
+    gl.scene.updateMatrixWorld(true); const byName = new Map(); gl.scene.traverse(o => { if (o.isMesh && o.parent) byName.set(o.parent.name, o); });
+    const mats = new Map(), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = V3(0, 1, 0);
+    SNOW_PLANTS.forEach(([name, , , , bush], k) => {
+      const o = byName.get(name), list = lists[k]; if (!o || !list.length) return;
+      const geo = o.geometry.clone().applyMatrix4(o.matrixWorld); for (const a of Object.keys(geo.attributes)) if (!['position', 'normal', 'uv'].includes(a)) geo.deleteAttribute(a);
+      geo.computeBoundingBox(); const b = geo.boundingBox, H = b.max.y - b.min.y; geo.translate(-(b.min.x + b.max.x) / 2, -b.min.y, -(b.min.z + b.max.z) / 2); geo.scale(1 / H, 1 / H, 1 / H); geo.computeBoundingSphere();
+      let mat = mats.get(o.material); if (!mat) {
+        const map = o.material.map; if (map) map.colorSpace = THREE.SRGBColorSpace;
+        mat = new THREE.MeshStandardMaterial({ map, alphaTest: bush ? 0.45 : 0.32, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.9, metalness: 0 });
+        mat.userData.foliage = true; mats.set(o.material, mat);
+      }
+      const im = new THREE.InstancedMesh(geo, mat, list.length);
+      list.forEach(([x, y, z, ry, s], i) => im.setMatrixAt(i, m4.compose(V3(x, y, z), q.setFromAxisAngle(up, ry), V3(s, s, s))));
+      im.castShadow = !bush; im.receiveShadow = true; im.computeBoundingSphere(); im.userData.foliage = true; g.add(im); stylizeNow(im);
+    });
+  }).catch(err => console.warn('Plantes enneigées (modèle) introuvables', err));
 }
 /** sapins enneigés et rochers (instances) */
 function buildForestN(g) {
@@ -411,7 +514,7 @@ function lantern(g, x, z) { const y = neigeH(x, z); cyl(g, 0.12, 0.16, 4.6, M('#
 
 function buildNord(group) {
   const T = texs(), g = new THREE.Group(); g.position.set(A.RX, 0, A.RZ); g.userData.noCull = true; group.add(g); NS.north = g;
-  buildTerrainN(g); buildForestN(g); buildSanctuaire(g);
+  buildTerrainN(g); buildForestN(g); buildSnowballs(g); buildSnowPlants(g); buildSanctuaire(g);
   NS.cityDeco = () => embellirCimegivre(g);
   // ---------- l'aérodrome du Grand Nord ----------
   { const t = T.rwyN.clone(); t.needsUpdate = true;
@@ -696,8 +799,62 @@ export function neigeSync(f) {
    MISE À JOUR : froid, neige, rafales, Pokémon Glace, scènes déclenchées
    ===================================================================== */
 const _cam = new THREE.Vector3();
+/* ---- empreintes dans la neige : une vraie trace de chaussure (découpée dans « Snow Tracks ») posée à chaque pas, qui s'efface doucement ---- */
+const PR = { n: 320, i: 0, im: null, age: null, LIFE: 40, FADE: 12 };
+/** hauteur exacte du terrain dessiné (triangles de la grille de buildTerrainN), pour coller les empreintes au sol */
+function terrainYN(lx, lz) {
+  const [x0, x1, z0, z1] = NB, sx = Math.round((x1 - x0) / 2.6), sz = Math.round((z1 - z0) / 2.6), cw = (x1 - x0) / sx, cd = (z1 - z0) / sz;
+  const fx = (lx - x0) / cw, fz = (lz - z0) / cd, ix = Math.floor(fx), iz = Math.floor(fz), u = fx - ix, v = fz - iz;
+  const H = (i, j) => neigeH(x0 + i * cw, z0 + j * cd);
+  if (u + v <= 1) { const ha = H(ix, iz); return ha + (H(ix + 1, iz) - ha) * u + (H(ix, iz + 1) - ha) * v; }
+  const hc = H(ix + 1, iz + 1); return hc + (H(ix, iz + 1) - hc) * (1 - u) + (H(ix + 1, iz) - hc) * (1 - v);
+}
+function printsMesh() {
+  if (PR.im || !NS.north) return PR.im;
+  const tex = new THREE.TextureLoader().load('assets/neige/empreinte.png'); tex.anisotropy = 4;
+  // multiplication : la trace assombrit la neige (creux, sculptures de la semelle) sans jamais l'éclaircir
+  const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.DstColorFactor, blendDst: THREE.ZeroFactor, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, fog: false, side: THREE.DoubleSide });
+  mat.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', '#ifdef USE_INSTANCING_COLOR\n diffuseColor.rgb = mix(vec3(1.0), diffuseColor.rgb, vColor.r);\n#endif'); };
+  mat.customProgramCacheKey = () => 'empreinte';
+  const im = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.27, 0.54).rotateX(-Math.PI / 2), mat, PR.n);
+  const zero = new THREE.Matrix4().makeScale(0, 0, 0), c = new THREE.Color(0, 0, 0);
+  for (let i = 0; i < PR.n; i++) { im.setMatrixAt(i, zero); im.setColorAt(i, c); }
+  im.frustumCulled = false; im.renderOrder = 1; im.userData.noToon = true; im.userData.noCull = true; NS.north.add(im);
+  PR.im = im; PR.age = new Float32Array(PR.n).fill(1e9); PR.str = new Float32Array(PR.n).fill(1); return im;
+}
+const _pm = new THREE.Matrix4(), _pq = new THREE.Quaternion(), _pc = new THREE.Color(), _pu = V3(0, 1, 0);
+/** un pied se pose sur la neige du Grand Nord ou sur le sable des Sables d'Or (x, z dans le monde, yaw = direction du perso, side = ±1 pied gauche / droit, k = taille du perso) */
+export function snowPrint(x, z, yaw, side, k = 1) {
+  if (!A || !NS.north) return;
+  const lx = x - A.RX, lz = z - A.RZ; if (lz < NORD_Z) return;
+  const sand = sableK(lx, lz) > 0.3; if (!sand && (lz > NB[3] || lx < NB[0] || lx > NB[1])) return;
+  const im = printsMesh(); if (!im) return;
+  const ox = Math.cos(yaw) * 0.17 * side * k, oz = -Math.sin(yaw) * 0.17 * side * k, px = lx + ox, pz = lz + oz;
+  const s = k * (0.92 + Math.random() * 0.12), deep = neigeSurface(x - A.RX, z - A.RZ);
+  _pq.setFromAxisAngle(_pu, yaw + Math.PI + (Math.random() - 0.5) * 0.18 + side * 0.06);   // la pointe de la semelle (haut de l'image) vers l'avant
+  const ty = sand && px >= NB[1] ? sableTerrainY(px, pz) : terrainYN(px, pz), ks = sand ? 0.75 : 1;   // dans le sable : une trace un peu plus douce (le sable sec s'éboule)
+  _pm.compose(V3(px, ty + 0.035, pz), _pq, V3(side < 0 ? -s : s, 1, s * (deep && deep.deep ? 1.15 : 1)));   // pied gauche : la semelle en miroir
+  const i = PR.i; PR.i = (PR.i + 1) % PR.n; im.setMatrixAt(i, _pm); PR.age[i] = 0; PR.str[i] = ks; im.setColorAt(i, _pc.setRGB(ks, ks, ks));
+  im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true;
+}
+/** de combien les pieds s'enfoncent dans la neige à cet endroit (m) : un peu partout, beaucoup dans les congères */
+export function snowSink(x, z) {
+  if (!A || !NS.north) return 0;
+  const lx = x - A.RX, lz = z - A.RZ; if (lz < NORD_Z || lz > NB[3] || sableK(lx, lz) > 0.3 || neigeGround(lx, lz) !== 'neige') return 0;
+  for (const [dx, dz, r] of DRIFT) if ((lx - dx) ** 2 + (lz - dz) ** 2 < r * r * 0.8) return 0.2;
+  return 0.07;
+}
+function updatePrints(dt) {
+  if (!PR.im) return; let any = false;
+  for (let i = 0; i < PR.n; i++) {
+    const a = PR.age[i]; if (a > PR.LIFE) continue; PR.age[i] = a + dt; any = true;
+    const k = (a + dt >= PR.LIFE ? 0 : Math.min(1, (PR.LIFE - a - dt) / PR.FADE)) * PR.str[i]; PR.im.setColorAt(i, _pc.setRGB(k, k, k));
+  }
+  if (any) PR.im.instanceColor.needsUpdate = true;
+}
 export function neigeUpdate(dt, p) {
   const t = G.time, ADV = A.ADV, outside = p.island === A.REGION, lx = p.tpos.x - A.RX, lz = p.tpos.z - A.RZ;
+  updatePrints(dt);
   for (let i = NS.anims.length - 1; i >= 0; i--) if (NS.anims[i](dt)) NS.anims.splice(i, 1);
   for (const fn of NS.fx) fn(dt, t);
   NS.syncT = (NS.syncT || 0) - dt; if (NS.syncT <= 0) { NS.syncT = 0.5; neigeSync(A.F()); legSync(lx, lz); }

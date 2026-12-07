@@ -13,12 +13,13 @@ import { pickNature, NATURE, NATURE_MAP, aloePot } from './nature.js';
 import { signTexture } from './enseignes.js';
 import { banner, img, PIN, CARTE, BALL } from './deco.js';
 import { addExpressRooms } from './entrepot.js';
+import { pottedCactus } from './sable.js';   // cactus en pot : la plante vient des nouveaux packs de cactus
 
 export const ROOMS = {};   // id → pièce (+ _void, _lamp : objets techniques)
 const BASE = { x: 3200, y: 300, z: -3400 };
 const FS = 1.65;   // échelle des meubles KayKit
 const loader = new GLTFLoader(), cache = new Map();
-const furn = name => { if (!cache.has(name)) cache.set(name, loader.loadAsync(`assets/meubles/${name}.gltf`).then(g => g.scene).catch(() => null)); return cache.get(name); };
+const furn = name => { if (!cache.has(name)) cache.set(name, loader.loadAsync(`assets/meubles/${name}.gltf`).then(g => /^cactus_/.test(name) ? pottedCactus(g.scene, name) : g.scene).catch(() => null)); return cache.get(name); };
 const M = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.75, ...o });
 function box(g, w, h, d, m, x, y, z, ry = 0) { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.rotation.y = ry; b.castShadow = b.receiveShadow = true; g.add(b); return b; }
 

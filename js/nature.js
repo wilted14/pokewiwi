@@ -110,8 +110,10 @@ function treeMat(src, leaf, mystic) {
     if (leaf) s.fragmentShader = s.fragmentShader
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n#ifndef FLAT_SHADED\n normal = normalize(vNormal);\n#endif')
       .replace('#include <map_fragment>', `#include <map_fragment>
-        { vec2 ts = vec2(textureSize(map, 0)), du = dFdx(vMapUv * ts), dv = dFdy(vMapUv * ts); diffuseColor.a *= 1.0 + 0.32 * max(0.0, 0.5 * log2(max(dot(du, du), dot(dv, dv)))); }`);
+        { vec2 ts = vec2(textureSize(map, 0)), du = dFdx(vMapUv * ts), dv = dFdy(vMapUv * ts); diffuseColor.a *= 1.0 + 0.32 * max(0.0, 0.5 * log2(max(dot(du, du), dot(dv, dv)))); }`)
+      .replace('#include <alphatest_fragment>', AA_ALPHA);
   };
+  if (leaf) m.alphaToCoverage = true;
   m.customProgramCacheKey = () => 'arbre' + (leaf ? 'L' : 'B');
   return m;
 }
@@ -200,6 +202,43 @@ export function aloePot(R = Math.random, H = 1.6) {
   return g;
 }
 
+/* feuilles découpées sans scintillement : au lieu de garder ou jeter chaque pixel (les feuilles fines clignotent au moindre mouvement),
+   le bord de la feuille devient une couverture partielle lissée par l'anticrénelage (alpha-to-coverage, avec le MSAA du rendu) */
+const AA_ALPHA = `#ifdef USE_ALPHATEST
+  diffuseColor.a = clamp((diffuseColor.a - alphaTest) / max(fwidth(diffuseColor.a), 0.0001) + 0.5, 0.0, 1.0);
+  if (diffuseColor.a < 0.02) discard;
+#endif`;
+/* fondu arbre par arbre entre la version détaillée et l'imposteur (au lieu de basculer tout un carré de 120 m d'un coup) :
+   entre a et b mètres, chaque arbre passe progressivement d'une version à l'autre (pixels tramés complémentaires) ;
+   entre fa et fb, les imposteurs s'effacent doucement au lieu de disparaître par carrés entiers */
+export const LOD_D = { a: 120, b: 150, fa: 690, fb: 760 };
+const LOD_U = { value: new THREE.Vector4(LOD_D.a, LOD_D.b, LOD_D.fa, LOD_D.fb) };
+export function setLodDist(o) { Object.assign(LOD_D, o); LOD_U.value.set(LOD_D.a, LOD_D.b, LOD_D.fa, LOD_D.fb); }
+function patchLod(sh, near) {
+  sh.uniforms.uLod = LOD_U;
+  sh.vertexShader = 'uniform vec4 uLod;\nvarying float vLodS;\n' + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+    {
+    #ifdef USE_INSTANCING
+      vec4 lw = modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+    #else
+      vec4 lw = modelMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+    #endif
+      float ld = distance(lw.xz, cameraPosition.xz), ls = smoothstep(uLod.x, uLod.y, ld);
+      ${near ? 'vLodS = ls; if (ls >= 1.0) gl_Position = vec4(0.0, 0.0, -2.0, 1.0);' : 'vLodS = ls * (1.0 - smoothstep(uLod.z, uLod.w, ld)); if (vLodS <= 0.0) gl_Position = vec4(0.0, 0.0, -2.0, 1.0);'}
+    }`);
+  sh.fragmentShader = 'varying float vLodS;\n' + sh.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+    { float lh = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+      ${near ? 'if (lh < vLodS) discard;' : 'if (lh >= vLodS) discard;'} }`);
+}
+const LOD_MATS = new Map();
+/** version « fondu » d'un matériau d'arbre détaillé (les arbres hors de ce système gardent le matériau d'origine) */
+export function lodMat(m) {
+  let c = LOD_MATS.get(m); if (c) return c;
+  c = m.clone(); c.defines = { ...(m.defines || {}) }; const obc = m.onBeforeCompile, key = m.customProgramCacheKey;
+  c.onBeforeCompile = (sh, r) => { obc.call(c, sh, r); patchLod(sh, true); };
+  c.customProgramCacheKey = () => key.call(m) + 'LN';
+  LOD_MATS.set(m, c); return c;
+}
 /* imposteur : une « photo » de l'arbre (couleurs sans éclairage) posée sur 3 plans croisés — 12 triangles, éclairés par la scène */
 const IMPOSTORS = new Map();
 export function impostor(b) {
@@ -223,7 +262,11 @@ export function impostor(b) {
     }
   }
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.computeBoundingSphere();
-  const mat = new THREE.MeshStandardMaterial({ map: rt.texture, alphaTest: 0.4, roughness: 0.95 });
+  const mat = new THREE.MeshStandardMaterial({ map: rt.texture, alphaTest: 0.4, roughness: 0.95, alphaToCoverage: true });
+  // de loin, la texture réduite perd ses feuilles (l'alpha moyen passe sous le seuil) : on compense selon le niveau de réduction
+  mat.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+    { vec2 ts = vec2(textureSize(map, 0)), du = dFdx(vMapUv * ts), dv = dFdy(vMapUv * ts); diffuseColor.a *= 1.0 + 0.3 * max(0.0, 0.5 * log2(max(dot(du, du), dot(dv, dv)))); }`).replace('#include <alphatest_fragment>', AA_ALPHA); patchLod(s, false); };
+  mat.customProgramCacheKey = () => 'imposteurLF';
   const r = { geo, mat }; IMPOSTORS.set(b.name, r); return r;
 }
 
@@ -238,10 +281,11 @@ export function lodTrees(parent, items, opts = {}) {
     for (const [name, list] of c.by) {
       const tree = NATURE[name]; if (!tree) continue;
       const mk = (geo, mat, cast) => { const im = new THREE.InstancedMesh(geo, mat, list.length); list.forEach((it, i) => { im.setMatrixAt(i, it.m); if (it.c) im.setColorAt(i, it.c); }); im.castShadow = cast; im.receiveShadow = true; im.computeBoundingSphere(); if (opts.noToon) im.userData.noToon = true; return im; };
-      for (const p of tree.parts) near.add(mk(p.geo, p.mat, opts.cast !== false));
+      for (const p of tree.parts) near.add(mk(p.geo, lodMat(p.mat), opts.cast !== false));
       const imp = impostor({ name, parts: tree.parts }); far.add(mk(imp.geo, imp.mat, false));
     }
-    TREE_LODS.push({ x: c.x / c.n, z: c.z / c.n, near, far, parent });
+    const cx = c.x / c.n, cz = c.z / c.n; let r = 0; for (const list of c.by.values()) for (const it of list) r = Math.max(r, Math.hypot(it.m.elements[12] - cx, it.m.elements[14] - cz));
+    TREE_LODS.push({ x: cx, z: cz, r: r + 12, near, far, parent });
   }
 }
 

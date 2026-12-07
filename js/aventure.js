@@ -7,7 +7,7 @@
 import { THREE, scene, camera, renderer, G, TAU, clamp, lerp, smooth, fbm, compose, detailTex, canvasTex, monImg, monArt, monTexture, glowTex } from './core.js';
 import { inkSprite } from './style.js';
 import { EXTRA_LANDS, GAZON_ISL } from './world.js';
-import { pickNature, NATURE, NATURE_MAP, PLANTES, plantMat, splitClumps, impostor, TREE_LODS } from './nature.js';
+import { pickNature, NATURE, NATURE_MAP, PLANTES, plantMat, splitClumps, impostor, TREE_LODS, lodMat, LOD_D } from './nature.js';
 import { makeChar, preloadChars, updateChars, setCharActive } from './persos.js';
 import { freezeStyle, stylizeNow } from './style.js';
 import { say, ask, closeDialog, DLG } from './dialogue.js';
@@ -233,6 +233,7 @@ function buildNature(group) {
   tallGrass(group, R);
   for (const b of batches.values()) for (const part of b.parts) {
     let mat = part.mat; if (b.tint && mat.userData.foliage) { mat = mat.clone(); mat.defines = { ...(part.mat.defines || {}) }; mat.onBeforeCompile = part.mat.onBeforeCompile; mat.customProgramCacheKey = part.mat.customProgramCacheKey; mat.color = new THREE.Color(b.tint); mat.userData = { ...part.mat.userData }; }
+    if (b.tree && !b.bourg && /^GR_/.test(b.name)) mat = lodMat(mat);   // fondu progressif vers l'imposteur (arbre par arbre)
     const im = new THREE.InstancedMesh(part.geo, mat, b.ms.length); b.ms.forEach((m, i) => im.setMatrixAt(i, m));
     im.castShadow = b.cast; im.receiveShadow = true; im.computeBoundingSphere(); (b.bourg ? villageGroups(group).oldG : b.tree ? chunkOf(group, b.ck).g : chunkOf(group, b.ck).small).add(im);
   }
@@ -265,12 +266,14 @@ function chunkOf(group, ck) {
 function cullChunks(p) {
   const inside = p.island && p.island.interior, cx = camera.position.x, cz = camera.position.z;
   for (const c of CHUNKS.values()) {
-    // marge (hystérésis) : un carré pile à la limite ne bascule pas sans arrêt entre version détaillée et version de loin
-    const d2 = (c.x - cx) ** 2 + (c.z - cz) ** 2, near = !inside && d2 < (c.g.visible ? 200 * 200 : 185 * 185);
-    c.g.visible = near; c.small.visible = !inside && d2 < 160 * 160; c.lod.visible = !inside && !near && d2 < 760 * 760;
+    // chaque arbre passe lui-même, en fondu, de sa version détaillée à son imposteur (nature.js LOD_D) : un carré montre ses deux versions
+    // tant qu'un de ses arbres (jusqu'à ~90 m du centre) peut être dans la zone concernée
+    const d = Math.hypot(c.x - cx, c.z - cz), R = 90;
+    c.g.visible = !inside && d - R < LOD_D.b; c.small.visible = !inside && d < (c.small.visible ? 170 : 160);
+    c.lod.visible = !inside && d + R > LOD_D.a && d - R < LOD_D.fb;
   }
   for (const L of TREE_LODS) { if (L.ox == null) { L.parent.updateWorldMatrix(true, false); L.ox = L.parent.matrixWorld.elements[12]; L.oz = L.parent.matrixWorld.elements[14]; }   // centre du carré en coordonnées du monde
-    const d2 = (L.x + L.ox - cx) ** 2 + (L.z + L.oz - cz) ** 2, near = !inside && d2 < (L.near.visible ? 165 * 165 : 150 * 150); L.near.visible = near; L.far.visible = !inside && !near && d2 < 760 * 760; }
+    const d = Math.hypot(L.x + L.ox - cx, L.z + L.oz - cz); L.near.visible = !inside && d - L.r < LOD_D.b; L.far.visible = !inside && d + L.r > LOD_D.a && d - L.r < LOD_D.fb; }
 }
 /* ---------- les petits objets lointains (maisons, drapeaux, fanions, panneaux…) ne sont pas dessinés ---------- */
 const FAR = [], FAR_R = 460;

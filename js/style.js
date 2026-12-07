@@ -34,7 +34,7 @@ function toToon(m, kind) {
   const key = m.uuid + kind; let t = cache.get(key); if (t) return t;
   t = new THREE.MeshToonMaterial({
     vertexColors: m.vertexColors, emissiveMap: m.emissiveMap, normalMap: m.normalMap, alphaMap: m.alphaMap,
-    transparent: m.transparent, side: m.side, alphaTest: m.alphaTest, depthWrite: m.depthWrite, fog: m.fog,
+    transparent: m.transparent, side: m.side, alphaTest: m.alphaTest, alphaToCoverage: m.alphaToCoverage, depthWrite: m.depthWrite, fog: m.fog,
     gradientMap: GRAD[kind] || GRAD.env, polygonOffset: m.polygonOffset, polygonOffsetFactor: m.polygonOffsetFactor,
   });
   // on partage les objets modifiés par le jeu (couleur de coque, lumières de nuit…)
@@ -179,6 +179,8 @@ function updateClouds() {
   clouds.position.set(camera.position.x, 0, camera.position.z);
   const dusk = Math.max(0, 1 - Math.abs(G.hour - 19) / 1.6) + Math.max(0, 1 - Math.abs(G.hour - 6.5) / 1.4);
   _cl.copy(DAY).lerp(DUSK, Math.min(1, dusk)).lerp(NIGHT, G.night);
+  clouds.visible = !G.skyTex;   // le ciel peint a ses propres nuages
+  if (G.skyTex) return;
   for (const sp of clouds.children) {
     sp.userData.a += sp.userData.v * 0.25 * 0.02;
     sp.position.x = Math.cos(sp.userData.a) * sp.userData.d; sp.position.z = Math.sin(sp.userData.a) * sp.userData.d;
@@ -188,9 +190,10 @@ function updateClouds() {
 
 /* ---------- Étalonnage des couleurs (saturation, contraste, tons chauds/froids, vignette) ---------- */
 export const GradeShader = {
-  uniforms: { tDiffuse: { value: null }, uSat: { value: 1.2 }, uCon: { value: 1.07 }, uTone: { value: 1 }, uVig: { value: 0.2 }, uCurve: { value: 0.32 } },
+  uniforms: { tDiffuse: { value: null }, uSat: { value: 1.2 }, uCon: { value: 1.07 }, uTone: { value: 1 }, uVig: { value: 0.2 }, uCurve: { value: 0.32 },
+    uTint: { value: new THREE.Color(1, 1, 1) }, uSunP: { value: new THREE.Vector2(0.5, 0.5) }, uSunK: { value: 0 }, uSunC: { value: new THREE.Color(1, 0.9, 0.7) }, uAsp: { value: 1.6 } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float uSat, uCon, uTone, uVig, uCurve; varying vec2 vUv;
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float uSat, uCon, uTone, uVig, uCurve, uSunK, uAsp; uniform vec3 uTint, uSunC; uniform vec2 uSunP; varying vec2 vUv;
     void main(){
       vec3 c = texture2D(tDiffuse, vUv).rgb;
       float l = dot(c, vec3(0.299, 0.587, 0.114));
@@ -198,6 +201,9 @@ export const GradeShader = {
       c = (c - 0.5) * uCon + 0.5;
       c = clamp(c, 0.0, 1.0); c = mix(c, c * c * (3.0 - 2.0 * c), uCurve);   // courbe en S : ombres plus franches, lumières plus vives, sans brûler
       c += mix(vec3(-0.012, 0.004, 0.035), vec3(0.035, 0.018, -0.018), smoothstep(0.15, 0.85, l)) * uTone;
+      c *= uTint;                                                   // teinte de l'heure (doré au couchant, bleu la nuit)
+      { vec2 q = (vUv - uSunP) * vec2(uAsp, 1.0); float r = dot(q, q);   // halo doux du soleil (éblouissement léger)
+        c += uSunC * (exp(-r * 9.0) * 0.16 + exp(-r * 60.0) * 0.12) * uSunK * (1.0 - 0.6 * l); }
       float d = distance(vUv, vec2(0.5));
       c *= mix(1.0, 1.0 - uVig, smoothstep(0.42, 0.9, d));
       gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);

@@ -15,6 +15,7 @@ import { stockIsland, updatePickups, nearestPickup, takePickup, resetPickups } f
 import { makeBall } from './balls3d.js';
 import { updateStyle, buildClouds, GradeShader } from './style.js';
 import { BRUME, brumeLanding, RZ, RZ_OLD } from './aventure.js';
+import { snowPrint, snowSink } from './neige.js';
 import { ADV, REGION, groundKind, buildRegion, spawnNPCs, updateAdventure, advPrompt, advInteract, startPosition, introScene, healPlaceName, healSpot, placeStart, placeHeal, restoreRoom } from './aventure.js';
 import { makeChar } from './persos.js';
 import { floorAt } from './sol.js';
@@ -1459,8 +1460,10 @@ function footPhysics(p, dt) {
   tr.armL.rotation.x = lerp(tr.armL.rotation.x, p.tGround ? -sw : -2.6, kk);
   tr.armR.rotation.x = p.throwT > 0 ? -2.8 + (0.5 - p.throwT) * 7 : lerp(tr.armR.rotation.x, p.tGround ? sw : -2.6, kk);
   if (!tr.trackSteps) { tr.trackSteps = true; if (tr._feet) { tr._feet(); if (tr._fb) p.lastStep = tr.steps; } }   // le son part quand un pied touche le sol (os des pieds, persos.js) ; sinon au rythme de la marche
-  const si = tr._fb ? tr.steps : Math.floor(p.walkPhase / Math.PI); if (si !== p.lastStep) { p.lastStep = si; if (walking && p.tGround) { const gk = groundKind(p.tpos.x, p.tpos.z, isl); Sound.step(gk, spd > 10 ? 1.25 : 1); if (spd > 10 && p.tpos.y > 0.05 && !isl.interior) dust(p.tpos, 2, 0.45, DUST_COL[gk] || DUST_COL.herbe); } }
-  tr.group.position.set(p.tpos.x, p.tpos.y + (walking ? Math.abs(Math.sin(p.walkPhase)) * 0.08 : 0), p.tpos.z);
+  const si = tr._fb ? tr.steps : Math.floor(p.walkPhase / Math.PI); if (si !== p.lastStep) { p.lastStep = si; if (walking && p.tGround) { const gk = groundKind(p.tpos.x, p.tpos.z, isl); Sound.step(gk, spd > 10 ? 1.25 : 1); if ((gk === 'neige' || gk === 'sable') && isl === REGION) snowPrint(p.tpos.x, p.tpos.z, p.tyaw, si & 1 ? 1 : -1, (tr.height || 2.9) / 2.9); if (spd > 10 && p.tpos.y > 0.05 && !isl.interior) dust(p.tpos, 2, 0.45, DUST_COL[gk] || DUST_COL.herbe); } }
+  // dans la neige du Grand Nord, les pieds s'enfoncent (beaucoup plus dans les congères)
+  p.sink = lerp(p.sink || 0, p.tGround && isl === REGION ? snowSink(p.tpos.x, p.tpos.z) : 0, 1 - Math.exp(-dt * 8));
+  tr.group.position.set(p.tpos.x, p.tpos.y - p.sink + (walking ? Math.abs(Math.sin(p.walkPhase)) * 0.08 : 0), p.tpos.z);
   tr.group.rotation.y = enc ? lerpAngle(tr.group.rotation.y, p.tyaw, kk) : p.tyaw;
   if (isl.port) return;
   for (const c of chests) {

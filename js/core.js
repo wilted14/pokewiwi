@@ -283,22 +283,41 @@ sun.shadow.camera.updateProjectionMatrix(); sun.shadow.bias = -0.00025; sun.shad
 scene.add(sun, sun.target);
 
 /* ---------- Ciel (dégradé atmosphérique + soleil) ---------- */
-const SU = { top: { value: new THREE.Color() }, hor: { value: new THREE.Color() }, sunDir: { value: new THREE.Vector3(0, 1, 0) }, sunCol: { value: new THREE.Color() }, sunVis: { value: 1 }, dusk: { value: 0 } };
+/* Ciels peints : le jour « FREE - SkyBox Anime Sky » (Paul), la nuit « Fantasy Sky Background » (Hannes Delbeke), CC-BY-4.0.
+   jour.jpg = seulement la moitié haute (horizon en bas, zénith en haut), sans les terres ; nuit.jpg = panorama complet.
+   Les nuages défilent lentement ; le dégradé d'origine sert encore aux teintes des régions (Grand Nord, désert, planète). */
+const skyTex = (url, done) => { const t = texLoader.load(url, () => { done && done(); }); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; return t; };
+const SU = { top: { value: new THREE.Color() }, hor: { value: new THREE.Color() }, sunDir: { value: new THREE.Vector3(0, 1, 0) }, sunCol: { value: new THREE.Color() }, sunVis: { value: 1 }, dusk: { value: 0 },
+  tDay: { value: skyTex('assets/ciel/jour.jpg', () => { G.skyTex = true; }) }, tNight: { value: skyTex('assets/ciel/nuit.jpg') }, dayK: { value: 1 }, regK: { value: 0 }, uT: { value: 0 }, texOn: { value: 0 } };
 export const sky = new THREE.Mesh(new THREE.SphereGeometry(9000, 48, 24), new THREE.ShaderMaterial({
   side: THREE.BackSide, depthWrite: false, fog: false, uniforms: SU,
   vertexShader: `varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
-  fragmentShader: `uniform vec3 top, hor, sunDir, sunCol; uniform float sunVis, dusk; varying vec3 vW;
+  fragmentShader: `uniform vec3 top, hor, sunDir, sunCol; uniform float sunVis, dusk, dayK, regK, uT, texOn; uniform sampler2D tDay, tNight; varying vec3 vW;
     void main(){ vec3 d = normalize(vW - cameraPosition); float h = d.y;
-      vec3 col = mix(hor, top, pow(clamp(h, 0.0, 1.0), 0.42));
-      col = mix(col, hor * 0.55, smoothstep(0.0, -0.25, h));
+      vec3 grad = mix(hor, top, pow(clamp(h, 0.0, 1.0), 0.42));
+      grad = mix(grad, hor * 0.55, smoothstep(0.0, -0.25, h));
+      vec3 col = grad;
+      if (texOn > 0.5) {
+        float az = atan(d.z, d.x) / 6.2831853 + 0.5, e = asin(clamp(h, -1.0, 1.0)) / 1.5707963;
+        // jour : les nuages dérivent lentement ; sous l'horizon, la couleur de l'horizon qui se fond dans la brume
+        vec3 cd = texture2D(tDay, vec2(az + uT * 0.0016, clamp(e, 0.004, 0.996))).rgb * 1.18;
+        cd = mix(cd, grad, smoothstep(0.0, -0.12, h) * 0.85);
+        // nuit : le ciel fantastique tourne doucement en sens inverse, assombri pour garder la nuit
+        vec3 cn = texture2D(tNight, vec2(az - uT * 0.0009, 0.5 + e * 0.5)).rgb * 0.4;
+        vec3 tex = mix(cn, cd, dayK);
+        tex *= mix(vec3(1.0), vec3(1.05, 0.66, 0.5), dusk * 0.75);       // le soleil couchant dore les nuages
+        col = mix(tex, grad, regK);                                       // régions à l'ambiance propre : on garde leur teinte
+        col = mix(col, hor, exp(-max(h, 0.0) * 22.0) * 0.7 * (1.0 - regK)); // l'horizon rejoint la brume du décor
+      }
       vec3 sd = normalize(sunDir); float s = max(dot(d, sd), 0.0);
       float band = exp(-abs(h) * 9.0) * dusk;                          // lueur du couchant sur l'horizon
       col += vec3(1.0, 0.45, 0.2) * band * (0.35 + 0.65 * pow(s, 3.0)) * 0.9;
       col += sunCol * (pow(s, 2200.0) * 40.0 + pow(s, 90.0) * 0.6 + pow(s, 8.0) * 0.18) * sunVis;
       gl_FragColor = vec4(col, 1.0); }`
 }));
+SU.texOn.value = 1;
 sky.frustumCulled = false; sky.renderOrder = -10; scene.add(sky);
-const SKY = { dayTop: new THREE.Color('#1d64c4'), dayHor: new THREE.Color('#9fcff2'), duskTop: new THREE.Color('#2b3a78'), duskHor: new THREE.Color('#f4a072'), nightTop: new THREE.Color('#01040c'), nightHor: new THREE.Color('#0b1530') };
+const SKY = { dayTop: new THREE.Color('#1d64c4'), dayHor: new THREE.Color('#9fcff2'), duskTop: new THREE.Color('#2b3a78'), duskHor: new THREE.Color('#f4a072'), nightTop: new THREE.Color('#01040c'), nightHor: new THREE.Color('#0e1f3d') };
 /* Éclairage d'ambiance (reflets) : un ciel simplifié aux couleurs maîtrisées */
 const envU = { top: { value: new THREE.Color() }, hor: { value: new THREE.Color() }, bot: { value: new THREE.Color() }, sunDir: { value: new THREE.Vector3(0, 1, 0) }, sunCol: { value: new THREE.Color() } };
 const skyScene = new THREE.Scene();
@@ -462,6 +481,18 @@ const WC = { day: new THREE.Color('#06507e'), dusk: new THREE.Color('#2a4766'), 
 const glowUpdaters = [];
 export const onNight = f => glowUpdaters.push(f);
 const _c = new THREE.Color(), _c2 = new THREE.Color();
+/* post-traitement de la lumière selon l'heure : tons dorés au lever et au coucher, nuit bleutée, halo doux autour du soleil à l'écran */
+const _sp = new THREE.Vector3(), _fw = new THREE.Vector3();
+function gradeLight(day, dusk, el) {
+  const p = gradePass.pass; if (!p || !p.uniforms.uTint) return;
+  const u = p.uniforms, n = G.night;
+  u.uTint.value.setRGB(1.015 + 0.09 * dusk - 0.12 * n, 1.0 - 0.02 * dusk - 0.05 * n, 0.985 - 0.14 * dusk + 0.1 * n);
+  u.uSat.value = 1.2 - 0.25 * n + 0.08 * dusk;
+  _sp.copy(camera.position).addScaledVector(sunDir, 5000).project(camera); camera.getWorldDirection(_fw);
+  const facing = smooth(0.2, 0.75, _fw.dot(sunDir)), inside = _sp.z < 1 ? 1 : 0;
+  u.uSunP.value.set(_sp.x * 0.5 + 0.5, _sp.y * 0.5 + 0.5); u.uSunK.value = (G.cave ? 0 : 1) * facing * inside * smooth(-0.04, 0.08, el) * (0.55 + 0.45 * dusk);
+  u.uSunC.value.setRGB(1, 0.86 - 0.22 * dusk, 0.62 - 0.32 * dusk); u.uAsp.value = camera.aspect;
+}
 export function updateSky(dt, focus) {
   G.hour = (G.hour + dt * 24 / (CFG.dayMinutes * 60)) % 24;
   const ang = (G.hour - 6) / 24 * TAU;
@@ -481,6 +512,7 @@ export function updateSky(dt, focus) {
   // Lumibrise, la planète : ciel violet, horizon rose (G.spaceK de 0 à 1)
   const sk = G.spaceK || 0;
   if (sk > 0) { const lv = 0.22 + 0.78 * day; SU.top.value.lerp(_cold.copy(SPACE.top).multiplyScalar(lv), sk * 0.85); SU.hor.value.lerp(_cold.copy(SPACE.hor).multiplyScalar(lv), sk * 0.8); }
+  SU.dayK.value = day; SU.uT.value = G.time; SU.regK.value = Math.min(0.85, Math.max(ck * 0.7, hk * 0.45, sk * 0.8));
   _c.copy(SU.hor.value).multiplyScalar(0.92);
   scene.fog.color.copy(_c);
   if (el > -0.02) { lightDir.copy(sunDir); sun.color.setRGB(1, 0.93 - dusk * 0.28, 0.85 - dusk * 0.45); sun.intensity = 3.2 * smooth(-0.02, 0.2, el); }
@@ -506,6 +538,7 @@ export function updateSky(dt, focus) {
   envTimer -= dt;
   if (envTimer <= 0 && lastEnvSun.distanceToSquared(sunDir) > 0.0004) { envTimer = 1.5; lastEnvSun.copy(sunDir); refreshEnvironment(); }
   for (const f of glowUpdaters) f(G.night);
+  gradeLight(day, dusk, el);
   // ombres centrées sur le joueur
   sun.position.copy(focus).addScaledVector(lightDir, 350); sun.target.position.copy(focus); sun.target.updateMatrixWorld();
 }

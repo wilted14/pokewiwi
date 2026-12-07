@@ -84,3 +84,31 @@ Aloès (assets/aloes, licence CC-BY-4.0 : l’auteur doit être cité)
 
 Banc (assets/banc, licence CC-BY-4.0 : l’auteur doit être cité)
 - This work is based on "Modern Bench 1" (https://sketchfab.com/3d-models/modern-bench-1-caa4515e36444e4c8c100296463e83c1) by Elasta Kristya (https://sketchfab.com/luca3d) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/) — acier sans texture (matériau métallique simple), seule la texture du bois est gardée.
+
+Sol enneigé du Grand Nord (assets/neige : vieille.jpg, traces.jpg, traces2.jpg, licence CC-BY-4.0 : l’auteur doit être cité) — textures recadrées et rendues raccordables
+- This work is based on "Patch of Old Snow" (https://sketchfab.com/3d-models/patch-of-old-snow-d87fd353cf604345967156ee3679c5b2) by simonspata (https://sketchfab.com/simonspata) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+- This work is based on "Snow Tracks" (https://sketchfab.com/3d-models/snow-tracks-a103182d35e7425c9e96e9ccb3dd650d) by Horton (https://sketchfab.com/Horton) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+Boules de neige et relief du sol enneigé (assets/neige/boule, assets/neige/relief.jpg, licence CC-BY-4.0 : l’auteur doit être cité) — textures réduites
+- This work is based on "Snow Material" (https://sketchfab.com/3d-models/snow-material-8d443938cd9f4270a2232967bd12582f) by Rares Orza - skypro86 (https://sketchfab.com/skypro86) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+Plantes enneigées du Grand Nord (assets/neige/plantes, licence CC-BY-4.0 : l’auteur doit être cité)
+- This work is based on "Snow Trees Pack LOWPOLY" (https://sketchfab.com/3d-models/snow-trees-pack-lowpoly-8927ca8abbfc4871a029323480d1ad05) by EFX (https://sketchfab.com/evan4129) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+Ciel de jour (assets/ciel/jour.jpg, licence CC-BY-4.0 : l’auteur doit être cité) — seulement le ciel (sans les terres ni les montagnes), soleil peint retiré (le soleil du jeu suit l’heure)
+- This work is based on "FREE - SkyBox Anime Sky" (https://sketchfab.com/3d-models/free-skybox-anime-sky-56a60c1d1e8b44eabff138374f996d8f) by Paul (https://sketchfab.com/paul_paul_paul) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+Ciel de nuit (assets/ciel/nuit.jpg, licence CC-BY-4.0 : l’auteur doit être cité) — petites planètes peintes effacées
+- This work is based on "Fantasy Sky Background" (https://sketchfab.com/3d-models/fantasy-sky-background-15c79bb2fc1147128039fe4ff90fd5a0) by Hannes Delbeke (https://sketchfab.com/han) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+Sol du désert, sable fin avec cailloux et relief (assets/sable/plage.jpg, assets/sable/relief.jpg, licence CC-BY-4.0 : l’auteur doit être cité) — un carreau de la texture, réduit
+- This work is based on "Beach Sand Substance" (https://sketchfab.com/3d-models/beach-sand-substance-5c08ab068a6c48ca9c07c2eb396ece2a) by krys1997 (https://sketchfab.com/krys1997) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+Sol du désert, sable tacheté des creux et de la route (assets/sable/dunes.jpg, licence CC-BY-4.0 : l’auteur doit être cité) — extrait de la texture, rendu raccordable
+- This work is based on "Sand Dunes" (https://sketchfab.com/3d-models/sand-dunes-6bd9a0d96ef4463a8efd45af2be595ac) by Helindu (https://sketchfab.com/Helindu) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+Cactus réalistes du désert et des pots d’intérieur (assets/cactus/realiste, licence CC-BY-4.0 : l’auteur doit être cité) — un seul niveau de détail gardé, textures réduites
+- This work is based on "Cactus pack (18 var, game ready, LOD, realistic)" (https://sketchfab.com/3d-models/cactus-pack-18-var-game-ready-lod-realistic-297e91de8db54640aaa9489f982b088e) by LOLIPOP (https://sketchfab.com/lolipop_1707) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+Cactus du désert et des pots d’intérieur (assets/cactus/pack, licence CC-BY-4.0 : l’auteur doit être cité) — textures réduites
+- This work is based on "Cactus | Pack" (https://sketchfab.com/3d-models/cactus-pack-588596f1601d48e6ad4cb24b31c3f33c) by Erroratten (https://sketchfab.com/erroratten) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)

@@ -18,6 +18,8 @@ import { fancySign } from './enseignes.js';
 import { EXTRA_LANDS } from './world.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { makeRocket, rocketYaw } from './espace.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { stylizeNow } from './style.js';
 
 let A = null;   // outils d'aventure.js
 export function initSable(api) { A = api; }
@@ -156,7 +158,128 @@ function buildTerrain7(g) {
   const p = geo.attributes.position, col = new Float32Array(p.count * 3), c = new THREE.Color();
   for (let i = 0; i < p.count; i++) { const lx = p.getX(i), lz = p.getZ(i), h = sableH(lx, lz); p.setY(i, h); sableColor(lx, lz, h, c); col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; }
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); geo.computeVertexNormals();
-  const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.97 })); m.receiveShadow = true; g.add(m);
+  geo.setAttribute('sand', sandAttr(geo, (lx, lz) => 1));
+  const m = new THREE.Mesh(geo, sandGroundMat(W, D)); m.receiveShadow = true; g.add(m);
+}
+/** hauteur exacte du terrain dessiné du désert (triangles de la grille de buildTerrain7), pour coller les traces de pas au sable */
+export function sableTerrainY(lx, lz) {
+  const [x0, x1, z0, z1] = SB, sx = Math.round((x1 - x0) / 2.6), sz = Math.round((z1 - z0) / 2.6), cw = (x1 - x0) / sx, cd = (z1 - z0) / sz;
+  const fx = (lx - x0) / cw, fz = (lz - z0) / cd, ix = Math.floor(fx), iz = Math.floor(fz), u = fx - ix, v = fz - iz;
+  const H = (i, j) => sableH(x0 + i * cw, z0 + j * cd);
+  if (u + v <= 1) { const ha = H(ix, iz); return ha + (H(ix + 1, iz) - ha) * u + (H(ix, iz + 1) - ha) * v; }
+  const hc = H(ix + 1, iz + 1); return hc + (H(ix, iz + 1) - hc) * (1 - u) + (H(ix + 1, iz) - hc) * (1 - v);
+}
+/* ---------- le sol de sable : « Beach Sand Substance » (krys1997) et « Sand Dunes » (Helindu), CC-BY-4.0 ----------
+   attribut « sand » par sommet : x = part de sable texturé, y = part du sable tacheté des dunes (creux, route, sables mouvants) */
+export function sandWeights(lx, lz, h, out = [0, 0]) {
+  const n = fbm(lx * 0.04, lz * 0.04, 2), n2 = fbm(lx * 0.13 + 5, lz * 0.13, 2), d = sableWD(lx, lz);
+  let sw = smooth(185, 255, lx), dm = clamp((1 - dunesRidge(lx, lz)) * 0.75 + (n - 0.5) * 0.9 + fbm(lx * 0.011 + 7, lz * 0.011, 2) * 0.5 - 0.3, 0, 1);
+  if (d > 6) sw *= 1 - smooth(6, 40, d) * (0.35 + 0.35 * n2) * 0.8;                       // la roche des mesas reprend le dessus
+  const pd = lineD(lx, lz, R7); if (pd < 4.5) dm = Math.max(dm, smooth(4.5, 2, pd) * 0.85);  // la route : sable piétiné
+  if (rectD(lx, lz, CITY7) <= 0) { for (const s of STREETS7) if (lineD(lx, lz, s) < 3.6) sw *= 0.3; if (Math.hypot(lx - PLAZA7[0], lz - PLAZA7[1]) < PLAZA7[2]) sw *= 0.25; }
+  if (rectD(lx, lz, SPACE) <= 0) sw *= 0.12;
+  for (const [x, z, r] of QS) { const q = 1 - Math.hypot(lx - x, lz - z) / (r + 1.2); if (q > 0) { dm = Math.max(dm, smooth(0, 0.35, q)); sw *= 1 - smooth(0, 0.35, q) * 0.35; } }
+  if (A) for (const q of A.REGION.patches) if (q.sand) { const k = 1 - Math.hypot(lx - q.lx, lz - q.lz) / (q.r + 1.5); if (k > 0) sw *= 1 - smooth(0, 0.3, k) * 0.55; }
+  { const q = Math.hypot(lx - OASIS.x, lz - OASIS.z); if (q < OASIS.r + 5) sw *= 1 - smooth(OASIS.r + 5, OASIS.r, q) * 0.7; }
+  if (h < 1.6) dm *= smooth(0.3, 1.6, h);                                                   // la côte : sable de plage fin
+  if (h < -0.5) sw *= 1 - smooth(-0.5, -8, h);
+  out[0] = sw; out[1] = dm; return out;
+}
+/** attribut « sand » d'un relief (k : part du désert à cet endroit) */
+export function sandAttr(geo, k) {
+  const p = geo.attributes.position, a = new Float32Array(p.count * 2), w = [0, 0];
+  for (let i = 0; i < p.count; i++) { const lx = p.getX(i), lz = p.getZ(i), kk = k(lx, lz); if (kk <= 0) continue; sandWeights(lx, lz, p.getY(i), w); a[i * 2] = w[0] * kk; a[i * 2 + 1] = w[1]; }
+  return new THREE.BufferAttribute(a, 2);
+}
+let SANDU = null;
+const sandTex = (u, srgb = true) => { const t = new THREE.TextureLoader().load(u); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
+/** greffe le sable dans un matériau de sol (à appeler dans onBeforeCompile ; le relief doit porter l'attribut « sand ») */
+export function sandPatch(sh) {
+  SANDU = SANDU || { tPlage: { value: sandTex('assets/sable/plage.jpg') }, tDunes: { value: sandTex('assets/sable/dunes.jpg') }, uSandGain: { value: 0.9 } };
+  Object.assign(sh.uniforms, SANDU);
+  sh.vertexShader = 'attribute vec2 sand;\nvarying vec2 vSand;\nvarying vec2 vSxz;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vSand = sand; vSxz = (modelMatrix * vec4(transformed, 1.0)).xz;');
+  sh.fragmentShader = 'uniform sampler2D tPlage, tDunes;\nuniform float uSandGain;\nvarying vec2 vSand;\nvarying vec2 vSxz;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      if (vSand.x > 0.002) {
+        const vec3 PM = vec3(0.521, 0.254, 0.069), DM = vec3(0.515, 0.305, 0.159);   // teinte moyenne (linéaire) de chaque texture
+        const mat2 ROT = mat2(0.8, -0.6, 0.6, 0.8);
+        vec2 q = vSxz;
+        float w = texture2D(tDunes, q / 83.0 + 0.21).g / DM.g;                     // grandes nappes : quelle copie on voit (pas de carrelage)
+        vec3 pl = mix(texture2D(tPlage, q / 6.0).rgb, texture2D(tPlage, ROT * q / 7.4 + 0.37).rgb, smoothstep(0.88, 1.12, w)) / PM;
+        vec3 du = mix(texture2D(tDunes, q / 5.5).rgb, texture2D(tDunes, ROT * q / 6.8 + 0.53).rgb, smoothstep(0.9, 1.1, w)) / DM;
+        float dm = clamp(vSand.y + (w - 1.0) * 0.6, 0.0, 1.0);
+        vec3 det = mix(pl, du, smoothstep(0.25, 0.75, dm));
+        det *= mix(vec3(1.0), texture2D(tDunes, q / 31.0 + 0.11).rgb / DM, 0.35);   // ondulations de couleur à moyenne échelle
+        vec3 base = mix(diffuseColor.rgb, mix(PM, DM, dm) * 1.45, 0.82);             // le terrain garde ses ombres et ses teintes, rapprochées du sable des assets
+        diffuseColor.rgb = mix(diffuseColor.rgb, base * det * uSandGain, clamp(vSand.x, 0.0, 1.0));
+      }`);
+}
+function sandGroundMat(W, D) {
+  const nm = sandTex('assets/sable/relief.jpg', false); nm.repeat.set(W / 6, D / 6);
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.97, normalMap: nm, normalScale: new THREE.Vector2(0.8, 0.8) });
+  m.onBeforeCompile = sh => sandPatch(sh); m.customProgramCacheKey = () => 'solSable';
+  return m;
+}
+/* ---------- les cactus : « Cactus pack (18 var, game ready, LOD, realistic) » (LOLIPOP) et « Cactus | Pack » (Erroratten), CC-BY-4.0 ----------
+   chaque forme est posée au sol et ramenée à 1 de haut (assets/cactus/realiste et pack) ; on choisit la hauteur ici (le dresseur mesure 2,9) */
+const CACTI = [
+  // [pack, nom, poids, hauteur min, max, catégorie]   g : grand saguaro, m : moyen, p : petit, t : touffe de plusieurs cactus
+  ['realiste', 'Single_cactus_big_1', 3, 6.5, 9, 'g'], ['realiste', 'Single_cactus_big_2', 3, 7, 10, 'g'], ['realiste', 'Single_cactus_big_3', 3, 6.5, 9, 'g'],
+  ['realiste', 'Single_cactus_big_clean_1', 1.5, 5.5, 8, 'g'], ['realiste', 'Single_cactus_big_clean_2', 1.5, 6, 8.5, 'g'],
+  ['realiste', 'Single_cactus_medium_1', 2.5, 4, 5.5, 'm'], ['realiste', 'Single_cactus_medium_2', 2.5, 4.2, 5.8, 'm'], ['realiste', 'Single_cactus_medium_3', 2, 3.2, 4.4, 'm'],
+  ['realiste', 'Single_cactus_medium_clean_1', 1.2, 3.4, 4.6, 'm'], ['realiste', 'Single_cactus_medium_clean_2', 1.2, 3.8, 5, 'm'],
+  ['realiste', 'Single_cactus_small_1', 2, 1.8, 2.6, 'p'], ['realiste', 'Single_cactus_small_2', 2, 2, 2.9, 'p'], ['realiste', 'Single_cactus_small_3', 2, 1.3, 1.9, 'p'],
+  ['realiste', 'Single_cactus_small_clean_1', 1.5, 2, 2.8, 'p'], ['realiste', 'Single_cactus_small_clean_2', 1.5, 1.2, 1.7, 'p'],
+  ['realiste', 'Big_pack', 1.2, 8, 10, 't'], ['realiste', 'Medium_pack', 1.5, 5, 6.5, 't'], ['realiste', 'Small_pack', 1.8, 2.6, 3.4, 't'],
+  ['pack', 'cactus_1_cacturs_1_0', 2, 2.4, 3.2, 'p'], ['pack', 'cactus_2_cacturs_2_0', 2, 3.6, 4.6, 'm'], ['pack', 'cactus_3_cacturs_3_0', 2, 4, 5.2, 'm'],
+  ['pack', 'cactus_4_cacturs_4_0', 2, 3.8, 5, 'm'], ['pack', 'cactus_5_cacturs_5_0', 2, 3.4, 4.4, 'm'], ['pack', 'cactus_6_cacturs_6_0', 2, 4, 5.2, 'm'],
+  ['pack', 'cactus_7_cacturs_7_0', 2, 5.5, 7, 'g'], ['pack', 'cactus_8_cacturs_8_0', 2, 5.5, 7.2, 'g'], ['pack', 'cactus_9_cacturs_9_0', 2, 5.5, 7.2, 'g'],
+];
+const cactusTex = (u, srgb = true) => { const t = new THREE.TextureLoader().load(u); t.flipY = false; t.anisotropy = 4; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
+/** places : matrices des emplacements (l'échelle d'origine dit si c'est un grand ou un petit) ; chaque forme devient une InstancedMesh */
+function buildCacti(g, places) {
+  const R = mulberry32(808), pos = V3(), q = new THREE.Quaternion(), sc = V3(), byV = CACTI.map(() => []);
+  const pick = cats => { const L = CACTI.map((c, i) => cats.includes(c[5]) ? i : -1).filter(i => i >= 0); let t = R() * L.reduce((a, i) => a + CACTI[i][2], 0); for (const i of L) { t -= CACTI[i][2]; if (t <= 0) return i; } return L[0]; };
+  for (const m of places) {
+    m.decompose(pos, q, sc); const s = sc.x, cats = s < 1.05 ? 'pmt' : s < 1.4 ? 'mgt' : 'gt';   // les emplacements « petits » (dans les dunes) gardent des cactus bas
+    const v = pick(cats), [, , , h0, h1] = CACTI[v], H = h0 + R() * (h1 - h0);
+    byV[v].push(new THREE.Matrix4().compose(V3(pos.x, pos.y + 0.05, pos.z), q, V3(H * (0.92 + R() * 0.16), H, H * (0.92 + R() * 0.16))));
+    if (R() < 0.45) {   // un petit cactus au pied du grand : des bouquets plus naturels
+      const a = R() * TAU, r = 1.6 + R() * 2.2, x = pos.x + Math.cos(a) * r, z = pos.z + Math.sin(a) * r, w = pick('p'), [, , , a0, a1] = CACTI[w], h = a0 + R() * (a1 - a0);
+      q.setFromAxisAngle(V3(0, 1, 0), R() * TAU); byV[w].push(new THREE.Matrix4().compose(V3(x, sableH(x, z) - 0.15, z), q, V3(h, h, h)));
+    }
+  }
+  for (const pack of ['realiste', 'pack']) cactusGeos(pack).then(geo => {
+    CACTI.forEach(([p, name], i) => {
+      if (p !== pack || !byV[i].length || !geo[name]) return;
+      const im = new THREE.InstancedMesh(geo[name], cactusMat(p, name), byV[i].length); byV[i].forEach((m, j) => im.setMatrixAt(j, m));
+      im.castShadow = im.receiveShadow = true; im.computeBoundingSphere(); im.name = 'cactus'; g.add(im); stylizeNow(im);
+    });
+  });
+}
+const CGEO = {}, CMAT = {};
+/** les formes d'un pack (nom → géométrie de 1 de haut, posée en y = 0) */
+const cactusGeos = pack => CGEO[pack] = CGEO[pack] || new Promise(res => new GLTFLoader().load('assets/cactus/' + pack + '/scene.gltf', gl => { const geo = {}; gl.scene.traverse(o => { if (o.isMesh) geo[o.name] = o.geometry; }); res(geo); }, undefined, () => res({})));
+function cactusMat(pack, name) {
+  const k = pack === 'pack' ? 'c' + name.match(/cacturs_(\d)/)[1] : 'realiste'; if (CMAT[k]) return CMAT[k];
+  const dir = 'assets/cactus/' + pack + '/', isP = pack === 'pack';
+  return CMAT[k] = new THREE.MeshStandardMaterial({ map: cactusTex(dir + (isP ? k + '.jpg' : 'couleur.jpg')), normalMap: cactusTex(dir + (isP ? 'n' + k.slice(1) + '.jpg' : 'relief.jpg'), false), roughness: 0.78 });
+}
+/* les cactus en pot des intérieurs (meubles KayKit) : on garde le pot et la terre, la plante devient un cactus des nouveaux packs
+   [pack, forme, hauteur, niveau de la terre] (unités du meuble) */
+const POTS = { cactus_medium_A: ['realiste', 'Single_cactus_small_2', 0.55, 0.33], cactus_medium_B: ['pack', 'cactus_1_cacturs_1_0', 0.42, 0.33], cactus_small_A: ['pack', 'cactus_1_cacturs_1_0', 0.27, 0.27], cactus_small_B: ['realiste', 'Small_pack', 0.32, 0.27] };
+export async function pottedCactus(root, name) {
+  const P = POTS[name]; if (!P) return root;
+  root.traverse(o => {
+    if (!o.isMesh || !o.geometry.attributes.uv) return;
+    const src = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry, uv = src.attributes.uv, keep = [];
+    for (let t = 0; t < uv.count; t += 3) { let plant = false; for (let k = 0; k < 3; k++) if (uv.getX(t + k) >= 0.7 && uv.getY(t + k) >= 0.5) plant = true; if (!plant) keep.push(t); }   // la plante d'origine occupe ce coin de la texture
+    const geo = new THREE.BufferGeometry();
+    for (const key in src.attributes) { const a = src.attributes[key], n = a.itemSize, arr = new a.array.constructor(keep.length * 3 * n); keep.forEach((t, j) => arr.set(a.array.subarray(t * n, (t + 3) * n), j * 3 * n)); geo.setAttribute(key, new THREE.BufferAttribute(arr, n, a.normalized)); }
+    o.geometry = geo;
+  });
+  const geos = await cactusGeos(P[0]); if (!geos[P[1]]) return root;
+  const c = new THREE.Mesh(geos[P[1]], cactusMat(P[0], P[1])); c.scale.setScalar(P[2]); c.position.y = P[3] - 0.02; c.rotation.y = 0.7; c.castShadow = c.receiveShadow = true; root.add(c);
+  return root;
 }
 /** cactus, palmiers, rochers rouges, buissons secs, os blanchis (instances) */
 function buildFlora7(g) {
@@ -178,13 +301,12 @@ function buildFlora7(g) {
   for (const [x, z] of [[440, 1838], [440, 1806], [506, 1806], [538, 1838], [506, 1838], [538, 1806], [604, 1838], [604, 1806], [456, 1904], [588, 1904], [452, 1742], [592, 1740]]) { add(palmsT, x, z, 0.85 + R() * 0.3); colL(x, z, 0.6); }
   palmsL.push(...palmsT);
   // les gabarits
-  const cactusG = mergeGeometries([new THREE.CapsuleGeometry(0.55, 4.2, 4, 8).translate(0, 2.6, 0), new THREE.CapsuleGeometry(0.36, 1.4, 4, 8).rotateZ(Math.PI / 2).translate(0.9, 2.4, 0), new THREE.CapsuleGeometry(0.34, 1.6, 4, 8).translate(1.6, 3.2, 0), new THREE.CapsuleGeometry(0.32, 1.0, 4, 8).rotateZ(Math.PI / 2).translate(-0.8, 3.1, 0), new THREE.CapsuleGeometry(0.3, 1.2, 4, 8).translate(-1.3, 3.7, 0)]);
   const trunkParts = []; for (let k = 0; k < 7; k++) trunkParts.push(new THREE.CylinderGeometry(0.32 - k * 0.02, 0.4 - k * 0.02, 1.3, 8).translate(k * k * 0.035, 0.65 + k * 1.2, 0)); const trunkG = mergeGeometries(trunkParts);
   const frondParts = []; for (let k = 0; k < 8; k++) { const a = k / 8 * TAU; frondParts.push(new THREE.ConeGeometry(0.55, 4.4, 4).scale(1, 1, 0.18).translate(0, 2.2, 0).rotateZ(-1.95).rotateY(a).translate(1.7, 8.6, 0)); } frondParts.push(new THREE.SphereGeometry(0.55, 8, 6).translate(1.7, 8.5, 0)); const frondG = mergeGeometries(frondParts);
   const shrubG = new THREE.IcosahedronGeometry(0.8, 0).scale(1, 0.55, 1).translate(0, 0.35, 0);
   const boneG = mergeGeometries([new THREE.CylinderGeometry(0.09, 0.09, 1.6, 6).rotateZ(Math.PI / 2).translate(0, 0.12, 0), new THREE.SphereGeometry(0.16, 6, 5).translate(0.8, 0.12, 0.08), new THREE.SphereGeometry(0.16, 6, 5).translate(-0.8, 0.12, -0.08), new THREE.SphereGeometry(0.42, 8, 6).scale(1, 0.8, 1.2).translate(1.6, 0.3, 0.6), new THREE.CylinderGeometry(0.08, 0.08, 1.2, 6).rotateZ(Math.PI / 2).rotateY(0.7).translate(0.2, 0.1, 1)]);
   const inst = (geo, mat, list, shadow = true) => { if (!list.length) return; const im = new THREE.InstancedMesh(geo, mat, list.length); list.forEach((m, i) => im.setMatrixAt(i, m)); im.castShadow = shadow; im.receiveShadow = true; im.computeBoundingSphere(); g.add(im); };
-  inst(cactusG, M('#4f8a3c', { flatShading: true }), cacti); inst(trunkG, M('#8a6440', { flatShading: true }), palmsT); inst(frondG, M('#4c9a3a', { flatShading: true, side: THREE.DoubleSide }), palmsL);
+  buildCacti(g, cacti); inst(trunkG, M('#8a6440', { flatShading: true }), palmsT); inst(frondG, M('#4c9a3a', { flatShading: true, side: THREE.DoubleSide }), palmsL);
   inst(new THREE.DodecahedronGeometry(1, 0), M('#b0704a', { flatShading: true }), rocks); inst(shrubG, M('#9a8a4a', { flatShading: true }), shrubs, false); inst(boneG, M('#f2ead8', { roughness: 0.6 }), bones, false);
   // grandes mesas rouges à l'horizon (falaises en couches)
   const layers = [M('#b8643c', { flatShading: true }), M('#c97a4a', { flatShading: true }), M('#a85634', { flatShading: true })];
