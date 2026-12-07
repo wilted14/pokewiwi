@@ -1,0 +1,11 @@
+Model Information:
+* title:	Low Poly Pokemon Center Diorama
+* source:	https://sketchfab.com/3d-models/low-poly-pokemon-center-diorama-b25aa0b34e254759b95a4fe0dcae3f14
+* author:	tobycvn (https://sketchfab.com/tobycvn)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "Low Poly Pokemon Center Diorama" (https://sketchfab.com/3d-models/low-poly-pokemon-center-diorama-b25aa0b34e254759b95a4fe0dcae3f14) by tobycvn (https://sketchfab.com/tobycvn) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)

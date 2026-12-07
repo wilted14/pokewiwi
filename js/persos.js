@@ -49,6 +49,12 @@ const RIGS = {
     J: { hips: [0, 0.86, 0], abdomen: [0, 0.95, 0], torso: [0, 1.04, 0], chest: [0, 1.13, 0], neck: [0, 1.27, -0.02], head: [0, 1.32, -0.01], headTop: [0, 1.64, 0],
       clavicle: [0.039, 1.25, -0.02], shoulder: [0.105, 1.222, -0.02], elbow: [0.334, 1.222, -0.02], wrist: [0.563, 1.222, -0.02], hand: [0.74, 1.222, -0.02],
       hip: [0.072, 0.783, 0], knee: [0.072, 0.444, 0], ankle: [0.072, 0.105, 0], toe: [0.072, 0.036, 0.13] } },
+  // le professeur Fougère : modèle riggé sans animation, en T (paumes vers le bas), ~6,6 unités de haut
+  fougere: { src: 'assets/persos/fougere/scene.gltf', base: 'casual', unit: 1, noChibi: true, fingers: true, palm: [0, -1, 0], midX: 0.1, headY: 5.2,
+    rigid: { 'eye|hair': 'Head' },
+    J: { hips: [0, 2.85, 0.1], abdomen: [0, 3.16, 0.12], torso: [0, 3.68, 0.14], chest: [0, 4.19, 0.16], neck: [0, 4.86, 0.06], head: [0, 5.11, 0.13], headTop: [0, 6.55, 0.15],
+      clavicle: [0.193, 4.786, 0.079], shoulder: [0.607, 4.546, 0.052], elbow: [1.531, 4.548, 0.005], wrist: [2.423, 4.546, 0.052], hand: [3.2, 4.546, 0.05],
+      hip: [0.327, 2.685, 0.103], knee: [0.327, 1.545, 0.059], ankle: [0.327, 0.412, -0.069], toe: [0.327, 0.15, 0.55] } },
 };
 export const isRigged = name => !!RIGS[name];
 export function loadChar(name) {

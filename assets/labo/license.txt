@@ -1,0 +1,11 @@
+Model Information:
+* title:	Pokémon home (coloured)
+* source:	https://sketchfab.com/3d-models/pokemon-home-coloured-6bea65f87a7e4fdf8e3edec841ff404a
+* author:	Mikito11 (https://sketchfab.com/Mikito11)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "Pokémon home (coloured)" (https://sketchfab.com/3d-models/pokemon-home-coloured-6bea65f87a7e4fdf8e3edec841ff404a) by Mikito11 (https://sketchfab.com/Mikito11) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)

@@ -614,7 +614,32 @@ function pokeBallTop(parent, y, r = 2) {
   ball.add(top, bot); ball.add(new THREE.Mesh(new THREE.CylinderGeometry(r * 1.015, r * 1.015, r * 0.17, 32), mat('#222'))); const btn = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.3, r * 0.3, 0.3, 24).rotateX(Math.PI / 2), mat('#ffffff')); btn.position.z = r; ball.add(btn);
   ADV.spin.push(ball); return ball;
 }
+/* ---------- Centre Pokémon : bâtiment du « Low Poly Pokemon Center Diorama » (tobycvn, CC-BY-4.0) — le bâtiment seul, sans le décor du diorama ---------- */
+let CENTRE = null;
+// repères mesurés sur le modèle (unités du fichier) : milieu de l'arche, bas du socle, façade, fond
+const CM = { cx: 0.3255, bottom: -0.462, front: -0.03, back: -0.847, width: 1.173 }, CS = 17;
+async function loadCentreModel() {
+  if (CENTRE !== null) return CENTRE;
+  try {
+    const g = await new GLTFLoader().loadAsync('assets/centre-pokemon/scene.gltf'); g.scene.updateMatrixWorld(true);
+    let best = null; g.scene.traverse(o => { if (o.isMesh && (!best || o.geometry.attributes.position.count > best.geometry.attributes.position.count)) best = o; });
+    const geo = best.geometry.clone().applyMatrix4(best.matrixWorld); for (const a of Object.keys(geo.attributes)) if (!['position', 'normal', 'uv'].includes(a)) geo.deleteAttribute(a);
+    geo.translate(-CM.cx, -CM.bottom, -CM.front); geo.scale(CS, CS, CS); geo.computeBoundingBox(); geo.computeBoundingSphere();
+    const src = best.material, m = new THREE.MeshStandardMaterial({ map: src.map, normalMap: src.normalMap, side: THREE.DoubleSide, roughness: 0.62, metalness: 0, alphaTest: 0.35 });
+    if (m.map) m.map.colorSpace = THREE.SRGBColorSpace;
+    CENTRE = { geo, mat: m, W: CM.width * CS, D: (CM.front - CM.back) * CS };
+  } catch (e) { console.warn('Centre Pokémon (modèle) introuvable', e); CENTRE = false; }
+  return CENTRE;
+}
 function pokeCenter(group, lx, lz, room, town, ry = 0) {
+  if (CENTRE) {
+    const { W, D } = CENTRE, c = new THREE.Group(); c.position.set(RX + lx, heightLocal(lx, lz) - 0.3, RZ + lz); c.rotation.y = ry; group.add(c);
+    const m = new THREE.Mesh(CENTRE.geo, CENTRE.mat); m.position.z = D / 2; m.castShadow = m.receiveShadow = true; c.add(m);   // la façade (et son arche) vers l'avant
+    const sg = fancySign(['Centre Pokémon', town], 'centre', 9); sg.position.set(0, 9.4, D / 2 + 1.5); c.add(sg);
+    const rot = Math.abs(Math.sin(ry)) > 0.5; solid(lx, lz, rot ? D : W, rot ? W : D);
+    addDoor(lx, lz, ry, D / 2, room, { none: true, labelY: 6.5 });   // on entre en marchant dans l'arche
+    return c;
+  }
   const h = styledHouse(group, lx, lz, ry, { w: 5, d: 3, floors: 2, roof: '#d8302a', seed: 21, doorway: true, banner: 'red', sign: ['Centre Pokémon', town], signW: 11, signStyle: 'centre', neoWall: '#f7f1e8', neoShutter: '#d8302a' }, room);
   pokeBallTop(h, h.userData.size.top + 1.6, 2.2); h.userData.onNeo.push(n => pokeBallTop(n, n.userData.size.top + 1.6, 2.2));
 }
@@ -874,7 +899,34 @@ function caveMouth(group, lx, lz, ry, room) {
   REGION.colliders.push({ x: RX + lx - Math.sin(ry) * 3, z: RZ + lz - Math.cos(ry) * 3, r: 3.2 });
   addDoor(lx, lz, ry, 1.2, room, { none: true, labelY: 7.4 });
 }
+/* ---------- Laboratoire : « Pokémon home (coloured) » (Mikito11, CC-BY-4.0) ---------- */
+let LABO = null;
+// repères mesurés sur le modèle (unités du fichier, façade vers −X) : milieu de la porte, façade, fond, bas, côtés
+const LM = { door: -2.05, front: -3.38, back: 3.52, bottom: -0.42, z0: -6.41, z1: 6.65 }, LS = 1.7;
+async function loadLaboModel() {
+  if (LABO !== null) return LABO;
+  try {
+    const g = await new GLTFLoader().loadAsync('assets/labo/scene.gltf'); g.scene.updateMatrixWorld(true);
+    let best = null; g.scene.traverse(o => { if (o.isMesh && !best) best = o; });
+    const geo = best.geometry.clone().applyMatrix4(best.matrixWorld); for (const a of Object.keys(geo.attributes)) if (!['position', 'normal', 'uv'].includes(a)) geo.deleteAttribute(a);
+    // repère local : la porte en x = 0, la façade vers +Z, le bas du socle en y = 0
+    geo.translate(0, -LM.bottom, -LM.door); geo.rotateY(Math.PI / 2); geo.scale(LS, LS, LS); geo.computeBoundingBox(); geo.computeBoundingSphere();
+    const src = best.material, m = new THREE.MeshStandardMaterial({ map: src.map, side: THREE.DoubleSide, roughness: 0.8, metalness: 0, alphaTest: 0.05 });
+    if (m.map) { m.map.colorSpace = THREE.SRGBColorSpace; m.map.magFilter = THREE.NearestFilter; m.map.minFilter = THREE.NearestFilter; m.map.generateMipmaps = false; m.map.needsUpdate = true; }
+    LABO = { geo, mat: m, W: (LM.z1 - LM.z0) * LS, D: (LM.back - LM.front) * LS, front: -LM.front * LS, mid: ((LM.z0 + LM.z1) / 2 - LM.door) * LS };
+  } catch (e) { console.warn('Laboratoire (modèle) introuvable', e); LABO = false; }
+  return LABO;
+}
 function lab(group, lx, lz) {
+  if (LABO) {   // façade vers −X ; la porte n'est pas au milieu : on la décale pour garder le bâtiment centré sur (lx, lz)
+    const ry = -Math.PI / 2, { W, D, front, mid } = LABO, dz = lz - mid;
+    const c = new THREE.Group(); c.position.set(RX + lx, heightLocal(lx, lz) - 0.15, RZ + dz); c.rotation.y = ry; group.add(c);
+    const m = new THREE.Mesh(LABO.geo, LABO.mat); m.castShadow = m.receiveShadow = true; c.add(m);
+    const sg = fancySign(['Laboratoire', 'Prof. Hector Fougère'], 'labo', 6); sg.position.set(0, 6.95, front + 0.5); c.add(sg);
+    solid(lx - front + D / 2, lz, D, W);
+    addDoor(lx, dz, ry, front, 'labo', { none: true, labelY: 6 });   // on entre en marchant dans la porte
+    return c;
+  }
   const h = styledHouse(group, lx, lz, -Math.PI / 2, { w: 5, d: 3, floors: 2, roof: '#3d8a4a', seed: 5, banner: 'green', doorway: true, sign: ['Laboratoire', 'Prof. Hector Fougère'], signW: 11, signStyle: 'labo', neoWall: '#f2f4ee', neoShutter: '#3d8a4a' }, 'labo');
   h.userData.onNeo.push(n => { const d2 = new THREE.Mesh(new THREE.SphereGeometry(2.2, 24, 12, 0, TAU, 0, Math.PI / 2.4), mat('#dfe5ea', { side: THREE.DoubleSide })); d2.rotation.x = -0.8; d2.position.set(8, 2 * U + 4.6, -2); n.add(d2); const p2 = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 3), mat('#8d969e')); p2.position.set(8, 2 * U + 3.2, -2); n.add(p2); });
   const dish = new THREE.Mesh(new THREE.SphereGeometry(2.2, 24, 12, 0, TAU, 0, Math.PI / 2.4), mat('#dfe5ea', { side: THREE.DoubleSide })); dish.rotation.x = -0.8; dish.position.set(8, 2 * U + 4.6, -2); h.add(dish);
@@ -1021,7 +1073,7 @@ const BOURG_CHEMINS = [
   [[-46, 262], [46, 262]],                           // la rue des maisons
   [[-34, 251.6], [-34, 261]], [[34, 251.6], [34, 261]],   // maison du joueur, maison du rival
   [[-46, 272.4], [-46, 263]], [[46, 272.4], [46, 263]],   // maisons du fond
-  [[30.6, 198], [1, 198]],                           // Laboratoire du Prof. Fougère
+  [[31.4, 194.3], [24, 194.3], [18, 198], [1, 198]], // Laboratoire du Prof. Fougère (porte décalée vers le sud)
   [[1, 232], [12, 232], [16, 222]],                  // l'étal du revendeur
 ];
 async function bourgSol(group) {
@@ -1150,7 +1202,7 @@ function decorateWorld(group) {
     bunting(group, a, b, { balls: balls1 }); bunting(group, c, d, { balls: balls1 });
     B(-38.4, 250.75, 7.2, 0, 'meganium'); B(-29.6, 250.75, 7.2, 0, 'mew'); B(29.6, 250.75, 7.2, 0, 'gobou'); B(38.4, 250.75, 7.2, 0, 'cotovol');
     B(-50, 273.25, 7.2, Math.PI, 'mimiki'); B(-42, 273.25, 7.2, Math.PI, 'miaouss'); B(46, 273.25, 3.6, Math.PI, 'ramoloss', 2, 3.6);
-    B(31.05, 191, 7.2, -Math.PI / 2, 'mentali'); B(31.05, 205, 7.2, -Math.PI / 2, 'gardevoir_ft_nymphali');
+    B(32, 189.2, 7.2, -Math.PI / 2, 'mentali', 2.2, 4.4); B(32, 206.6, 7.2, -Math.PI / 2, 'gardevoir_ft_nymphali');   // sur la façade du labo, entre les fenêtres
     POSTER(26, 212, -Math.PI / 2 + 0.3, PIN(32), 'Prof. Fougère', 'labo'); }
   /* ---- Route 1 : arches d'entrée ---- */
   GATE(0, 176, 0, 'Route 1', 'Bourg-Pépère · Galetville', [CARTE('latias'), CARTE('creselia')], 'route');
@@ -1720,7 +1772,7 @@ const STARTERS = [{ dex: 906, type: 'Plante', blurb: 'un chaton Plante un peu sn
 const COUNTER = { 906: 909, 909: 912, 912: 906 };
 const C = {   // tenues des personnages (couleurs par matériau du modèle)
   maman: { model: 'dress', colors: { Dress: '#d9667b', Hair: '#6b3f26' } },
-  prof: { model: 'casual', colors: { LightBrown: '#f4f4f4', White: '#ffffff', LightBlue: '#4a5160', Hair: '#c9c9c9', Red_Dark: '#5a3d28' } },
+  prof: { model: 'fougere' },
   rival: { model: 'hoodie', colors: { Purple: '#e8742c', LightBlue: '#2e3a52', Hair: '#2b1d14' } },
   margot: { model: 'woman1', colors: { White: '#ffffff', Orange: '#3d6b4a', Hair_Blond: '#a8482a' } },
   vieux: { model: 'man', colors: { Shirt: '#7a8f6a', Pants: '#5a4a3a', Hair: '#dcdcdc' } },
@@ -2386,7 +2438,7 @@ export async function buildRegion(ctx) {
      la vidéo continue, le texte de chargement avance). ADV.loadT garde la durée de chaque étape (ms). */
   ADV.loadT = {}; let lastT = performance.now();
   const T = async (label, next) => { const now = performance.now(); ADV.loadT[label] = Math.round(now - lastT); (ADV.loadAt = ADV.loadAt || {})[label] = Math.round(now); if (next && X.progress) X.progress(next); await new Promise(r => setTimeout(r, 0)); lastT = performance.now(); };
-  await loadSignFont();
+  await loadSignFont(); await loadCentreModel(); await loadLaboModel();
   await Promise.all([buildInteriors(), loadMedieval(), loadVie()]);
   await T('modeles', 'Les grottes…');
   await buildCave(mon);
@@ -2930,7 +2982,7 @@ function objectiveNow(p) {
   const inRoom = (id, who) => room && room.id === id ? npc(who) : door(id);
   if (room && room.puzzle && !room.puzzle.done) return { t: room.puzzle.title, s: room.puzzle.hint, at: room.puzzle.focus(), room: room.id, badge: true };
   if (!f.intro) return { t: 'Parle à Maman', s: 'Elle t\'attend dans le salon, à la maison', at: inRoom('maison_joueur', 'maman'), room: 'maison_joueur' };
-  if (!f.starter) return { t: 'Va au Laboratoire du Prof. Fougère', s: 'Le grand bâtiment vert, au nord de Bourg-Pépère', at: inRoom('labo', 'prof'), room: 'labo' };
+  if (!f.starter) return { t: 'Va au Laboratoire du Prof. Fougère', s: 'Le grand bâtiment blanc au toit rouge, au nord de Bourg-Pépère', at: inRoom('labo', 'prof'), room: 'labo' };
   if (!f.badge1) return { t: 'Bats Max, Champion de Galetville', s: 'Type Roche : les attaques Eau et Plante sont très efficaces', at: inRoom('arene', 'pierrot'), room: 'arene', badge: true };
   if (!f.pflichtA) return { t: 'Route 2 : arrête la Team Pflicht', s: 'L\'Agent Bastien te laisse passer au nord-est de Galetville', at: npc('bodo') };
   if (!f.pflichtB) return { t: 'Pont de la Brume : affronte la Kommandantin Helga', s: 'Elle bloque le pont au-dessus de la rivière', at: npc('helga') };

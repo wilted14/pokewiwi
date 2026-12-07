@@ -180,7 +180,7 @@ function holoTex(text, col) {
 function ville(g) {
   const V = new THREE.Group(); g.add(V); PS.ville = V;
   esplanade(V); fountain(V);
-  hub(V, PC8, 'centre8', ['Centre Pokémon', 'Lumibrise'], 'centre', '#e8423a', '#ffd0e0', '#e3350d');
+  { const [cx, cz] = RP(PC8.x, PC8.z); if (!A.pokeCenter(A.REGION.group, cx, cz, 'centre8', 'Lumibrise', PC8.ry)) hub(V, PC8, 'centre8', ['Centre Pokémon', 'Lumibrise'], 'centre', '#e8423a', '#ffd0e0', '#e3350d'); else PS.res.push([cx, cz, 14]); }   // le même Centre Pokémon que partout ailleurs
   hub(V, SHOP8, 'boutique8', ['Boutique', 'Balls · Potions'], 'boutique', '#2a75bb', '#cfe8ff', '#2a75bb');
   // la skyline : des gratte-ciel tout autour, à l'ouest, derrière le vieux hangar (on les voit dès l'atterrissage)
   const TOWERS = [[118, 182, 'step', 46, 7, '#ff8ad8'], [127, 200, 'cyl', 58, 6, '#7affd8'], [135, 170, 'needle', 52, 5, '#b07aff'], [143, 196, 'cyl', 72, 7.5, '#ffb86a'], [151, 178, 'step', 60, 8, '#7affd8'],
