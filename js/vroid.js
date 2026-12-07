@@ -146,7 +146,7 @@ const QK = {
   hoodie: { top: 'Purple', bottom: 'LightBlue', hair: 'Hair' }, adventurer: { top: 'Green', bottom: 'LightGreen', acc: 'Brown' },
   adventurer2: { top: 'LightGreen', bottom: 'Green' }, swat: { top: 'Swat', bottom: 'Swat' },
 };
-const POOL = { M: ['basem', 'hairm', 'fumiriya'], F: ['shino', 'shibu', 'vivi', 'vita', 'victoria', 'basef', 'hairf'] };
+const POOL = { M: ['basem', 'samplec', 'fumiriya', 'hairm', 'samplec', 'basem', 'fumiriya'], F: ['shino', 'shibu', 'vivi', 'vita', 'victoria', 'basef', 'hairf'] };   // (le garçon au sweat, plus jeune, un peu moins souvent)
 const HAIRS = ['#2b1d14', '#3e2718', '#6b3f26', '#a8482a', '#f0c878', '#1d1d22', '#8a5a32', '#c9a04a', '#4a3a6a', '#2a3a5a'];
 const SKINS = ['#ffffff', '#fff2ea', '#ffe6d8', '#f6d2bd', '#e9bc9c', '#c99a7a'];
 const SHOES = ['#2a2a33', '#5a3a28', '#f2f2f2', '#3a4a6a', '#7a2a2a'];
@@ -165,7 +165,7 @@ export function vroidLook(def, CHAR_MODELS) {
   let pool = POOL[sexe];
   const blouse = pf && /^#f[0-9a-f]f[0-9a-f]f[0-9a-f]$/i.test(cols[K.top] || '');   // chercheurs de la Team : blouse blanche
   if (pf && sexe === 'F') pool = blouse ? ['basef', 'shino'] : ['darkness'];   // les femmes de la Team : la cape « gothique » (les autres tenues gardent des bas colorés peints sur la peau)
-  else if (chef) pool = ['basem', 'fumiriya'];   // les chefs : des adultes (pas le garçon au sweat)
+  else if (chef) pool = ['basem', 'fumiriya', 'samplec'];   // les chefs : des adultes (pas le garçon au sweat)
   const model = 'vr_' + (def.vr || pool[h % pool.length]);
   const colors = {};
   const top = cols[K.top], bottom = cols[K.bottom], hair = cols[K.hair], acc = cols[K.acc];

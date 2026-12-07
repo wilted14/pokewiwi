@@ -122,6 +122,6 @@ Jonque des lanternes du port (assets/bateaux/jonque, licence CC-BY-4.0 : l’aut
 Voilier de course du port (assets/bateaux/kaiman, licence CC-BY-4.0 : l’auteur doit être cité)
 - This work is based on "Boat 49" (https://sketchfab.com/3d-models/boat-49-9a1c680cf27c42c282c148b91ce95e6a) by agt14032013 (https://sketchfab.com/agt14032013) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
 
-Habitants de la région (PNJ) en 3D (assets/persos/vroid) — modèles d’exemple du projet VRoid (pixiv) : AvatarSample D, Base Female, Base Male, HairSample Female, HairSample Male, Sakurada Fumiriya, Sendagaya Shibu, Sendagaya Shino, Victoria Rubin, Vita, Vivi
-- Auteur : VRoid Project (pixiv Inc.), https://vroid.com — licence CC0 ou licence VRoid Hub qui autorise la modification, la redistribution et l’usage commercial (crédit non obligatoire, donné par reconnaissance)
+Habitants de la région (PNJ) en 3D (assets/persos/vroid) — modèles d’exemple du projet VRoid (pixiv) : AvatarSample D, Base Female, Base Male, HairSample Female, HairSample Male, AvatarSample C, Sakurada Fumiriya, Sendagaya Shibu, Sendagaya Shino, Victoria Rubin, Vita, Vivi
+- Auteur : VRoid Project (pixiv Inc.), https://vroid.com — licence CC0 pour les uns, conditions d’utilisation des modèles d’exemple VRoid pour les autres (AvatarSample C : https://vroid.pixiv.help/hc/en-us/articles/4402394424089 — modification et redistribution gratuite autorisées, ce n’est pas du CC0) ; crédit non obligatoire, donné par reconnaissance
 - Modifiés pour le jeu : morceaux réunis, textures réduites, expressions du visage gardées (clignement, joie, colère, tristesse, amusement, voyelles), couleurs des tenues changées, animations recopiées depuis les personnages Quaternius (CC0)
