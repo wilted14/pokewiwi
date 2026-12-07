@@ -92,19 +92,20 @@
     </section>
     <section data-pane="id" class="hidden">
       <span class="lbl">Nom du navire</span><input type="text" id="inShip" maxlength="24" autocomplete="off">
-      <span class="lbl">Type de navire</span><div class="chips" id="mastChips"></div>
+      <span class="lbl">Style de bateau</span><div class="tiles styles" id="styleTiles"></div>
+      <span class="lbl" id="lbl-masts">Type de navire</span><div class="chips" id="mastChips"></div>
       <p class="muted" style="margin-top:18px">Passe d'un onglet à l'autre pour tout personnaliser : coque, voiles illustrées, figure de proue et décorations.</p>
     </section>
     <section data-pane="hull" class="hidden">
-      <span class="lbl">Couleur de la coque</span><div class="swatches" id="sw-hull"></div>
-      <span class="lbl">Couleur des liserés</span><div class="swatches" id="sw-trim"></div>
-      <span class="lbl">Couleur du pont</span><div class="swatches" id="sw-deck"></div>
-      <span class="lbl">Motif de la coque</span><div class="tiles" id="patternTiles"></div>
-      <span class="lbl">Finition</span><div class="chips" id="finishChips"></div>
+      <span class="lbl" id="lbl-hull">Couleur de la coque</span><div class="swatches" id="sw-hull"></div>
+      <span class="lbl" id="lbl-trim">Couleur des liserés</span><div class="swatches" id="sw-trim"></div>
+      <span class="lbl" id="lbl-deck">Couleur du pont</span><div class="swatches" id="sw-deck"></div>
+      <span class="lbl" id="lbl-pattern">Motif de la coque</span><div class="tiles" id="patternTiles"></div>
+      <span class="lbl" id="lbl-finish">Finition</span><div class="chips" id="finishChips"></div>
     </section>
     <section data-pane="sail" class="hidden">
-      <span class="lbl">Couleur de la toile</span><div class="swatches" id="sw-sail"></div>
-      <span class="lbl">Illustration de la grande voile</span>
+      <span class="lbl" id="lbl-sail">Couleur de la toile</span><div class="swatches" id="sw-sail"></div>
+      <span class="lbl" id="lbl-art">Illustration de la grande voile</span>
       <div class="chips" id="artKinds"></div>
       <div class="art-grid" id="artGrid" style="margin-top:10px"></div>
     </section>
@@ -113,7 +114,7 @@
     </section>
     <section data-pane="deco" class="hidden">
       <span class="lbl">Accessoires</span><div class="chips" id="accToggles"></div>
-      <span class="lbl">Drapeau</span><div class="chips" id="flagKinds"></div>
+      <span class="lbl" id="lbl-flag">Drapeau</span><div class="chips" id="flagKinds"></div>
       <div class="art-grid" id="flagGrid" style="margin-top:10px"></div>
     </section>
   </div>

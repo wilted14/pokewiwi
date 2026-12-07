@@ -2365,19 +2365,44 @@ async function talkSoins(npc) {
 async function talkLoup(npc) {
   const f = F(), who = `${npc.title} ${npc.name}`;
   if (f.badge2 && !f.bateau) {
-    await talk(npc, ['Tu as battu Toji ? Alors tu es prêt pour la mer, moussaillon !', 'Tiens. Ce bateau dort au bout du ponton depuis des années. Il est à toi maintenant. Prends-en soin, il a le mal de mer.', 'Derrière moi, c’est le {b}chantier naval{/b} : tu peux changer sa coque, ses voiles, sa figure de proue… tout !', 'Et pour naviguer : choisis une île, et suis le {b}courant lumineux{/b} sur l’eau. Il te porte, et il contourne les rochers tout seul.']);
+    await talk(npc, ['Tu as battu Toji ? Alors tu es prêt pour la mer, moussaillon !', 'Au bout du ponton, trois bateaux attendent un capitaine depuis des années. Choisis celui qui te plaît : il est à toi. Prends-en soin, ils ont tous le mal de mer.']);
+    const st = await pickBoat(npc, true);
+    X.setBoatStyle && X.setBoatStyle(st);
     f.bateau = true; X.giveBoat && X.giveBoat(); X.saveGame();
+    await talk(npc, ['Derrière moi, c’est le {b}chantier naval{/b} : tu peux changer ses couleurs, son illustration, ses décorations… et même changer de bateau, si tu me le demandes.', 'Et pour naviguer : choisis une île, et suis le {b}courant lumineux{/b} sur l’eau. Il te porte, et il contourne les rochers tout seul.']);
   }
   if (f.bateau) {
-    const i = await ask(who, 'Alors, on hisse les voiles ?', [{ html: '🔨 <b>Chantier naval</b> <small>personnaliser mon bateau</small>' }, { html: '🧭 <b>Choisir une île</b> <small>et embarquer tout de suite</small>' }, { html: '⛵ <b>Monter à bord</b>' }, 'Rien, merci']);
+    const i = await ask(who, 'Alors, on hisse les voiles ?', [{ html: '🔨 <b>Chantier naval</b> <small>personnaliser mon bateau</small>' }, { html: '⚓ <b>Changer de bateau</b> <small>goélette, jonque, voilier de course…</small>' }, { html: '🧭 <b>Choisir une île</b> <small>et embarquer tout de suite</small>' }, { html: '⛵ <b>Monter à bord</b>' }, 'Rien, merci']);
     closeDialog();
     if (i === 0) X.openShipyard && X.openShipyard();
-    else if (i === 1) X.openCap && X.openCap(true);
-    else if (i === 2) X.board && X.board();
+    else if (i === 1) {
+      const st = await pickBoat(npc, false); if (!st) return;
+      if (st !== (X.boatStyle && X.boatStyle())) { X.setBoatStyle && X.setBoatStyle(st); await talk(npc, ['Et voilà, il est amarré au bout du ponton. Tes couleurs et tes décorations ont suivi !']); }
+      const j = await ask(who, 'On passe au chantier pour le personnaliser ?', ['Oui, au chantier !', 'Non, il est très bien comme ça']); closeDialog();
+      if (j === 0) X.openShipyard && X.openShipyard();
+    }
+    else if (i === 2) X.openCap && X.openCap(true);
+    else if (i === 3) X.board && X.board();
     return;
   }
   if (!F().badge2) return talk(npc, ['Le Phasenfeld… Pff. De mon temps, les Pokémon n\'obéissaient à personne. Même pas à leur dresseur. C\'était le bon temps.', 'Un jour, quand tu auras un bateau, je te raconterai les îles du large. Il paraît qu\'il y a des Pokémon qu\'on ne voit nulle part ailleurs.']);
   return talk(npc, ['Tu as battu Toji ? Alors tu es prêt pour la mer, moussaillon.', 'Le chantier naval ouvrira bientôt. Reviens à la {b}prochaine mise à jour{/b} et on hisse les voiles !']);
+}
+/** choix du bateau chez le vieux Loup (les trois bateaux du ponton ; le galion reste possible ensuite) */
+const BOATS = [
+  ['goelette', '⛵', 'Goélette en bois', 'deux mâts, coque de bois, figure de proue'],
+  ['jonque', '🏮', 'Jonque des lanternes', 'toit de soie, lanternes et bannières'],
+  ['kaiman', '🛥️', 'Voilier de course', 'coque fine, voiles rayées, élégant'],
+  ['classique', '🏴‍☠️', 'Galion Pokémon', 'le grand navire à voiles illustrées'],
+];
+async function pickBoat(npc, first) {
+  const list = first ? BOATS.slice(0, 3) : BOATS;
+  for (const [id] of list) X.preloadBoat && X.preloadBoat(id);
+  const opts = list.map(([id, emo, name, desc]) => ({ html: `<img class="boat-pick" src="assets/bateaux/apercu-${id}.jpg" alt=""> <b>${emo} ${name}</b> <small>${desc}</small>` }));
+  if (!first) opts.push('Je garde le mien');
+  let i = -1; while (i < 0 || i >= list.length) { i = await ask(`${npc.title} ${npc.name}`, first ? 'Lequel veux-tu ?' : 'Lequel te ferait plaisir ?', opts); if (!first) break; }
+  closeDialog();
+  return i >= 0 && i < list.length ? list[i][0] : null;
 }
 async function talkGarde3(npc) {
   if (!F().badge2) return talk(npc, ['Halte ! La Route 3 mène à la {b}grotte du Mont-Éclair{/b}. C\'est plein de Pokémon sauvages… et de courants d\'air.', 'Reviens quand tu auras le {b}Badge Torrent{/b} de Toji. Règlement de la côte.']);

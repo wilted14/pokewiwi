@@ -9,6 +9,7 @@ import { FEEL, shake, timeScale, unshakeCamera, shakeCamera, dust, squash, updat
 import { THREE, scene, camera, composer, canvas, G, TAU, clamp, lerp, lerpAngle, updateSky, setQuality, onResize, waveH, softTex, monImg, monArt, roundRect , addGradePass, sky, water, seabed } from './core.js';
 import { buildWorld, updateWorld, islandHeight, terrainHeightAt, shoreDistance, boatColliders, chests, refreshChests, PORT_SLOTS, PORT } from './world.js';
 import { createShip, buildShipParts, poseShip, buildTrainer, seatTrainer, unseatTrainer, disposeTrainer, ART } from './ship.js';
+import { BOAT_STYLES, STYLE_UI, loadBoatStyle } from './bateaux.js';
 import { wilds, populateIsland, refreshAllLegends, resetWilds, updateWilds, nearestWild, catchChance, animateThrow, runAnims, fleeWild, captureDone, scheduleRespawn, sparkle } from './wild.js';
 import { buildPort, updatePort, nearestVendor, VENDORS, restylePort } from './port.js';
 import { stockIsland, updatePickups, nearestPickup, takePickup, resetPickups } from './items.js';
@@ -73,11 +74,11 @@ const PRESETS = {
 };
 const DEFAULT_TRAINERS = ['pokeball', 'urban', 'explorer', 'scout'];
 const OLD_TRAINER = { dresseur3d: 'pokeball', dresseuse3d: 'urban', modele3d: 'pokeball' };
-const ACC_DEFAULT = { cannons: true, buoys: true, lights: true, bunting: false, barrels: true, wheel: true, plants: false, statue: false, wings: false, spyglass: false };
+const ACC_DEFAULT = { cannons: true, buoys: true, lights: true, bunting: false, barrels: true, wheel: true, plants: false, statue: false, wings: false, spyglass: false, lanterns: true, tires: true, oar: true };
 function defaultCfg(i) {
   const L = LOOKS[i % 4];
   return {
-    pseudo: DEFAULT_NAMES[i % 4], shipName: DEFAULT_SHIPS[i % 4], trainer: DEFAULT_TRAINERS[i % 4], hullColor: L.hull, trimColor: L.trim, deckColor: L.deck, sailColor: L.sail,
+    style: 'classique', pseudo: DEFAULT_NAMES[i % 4], shipName: DEFAULT_SHIPS[i % 4], trainer: DEFAULT_TRAINERS[i % 4], hullColor: L.hull, trimColor: L.trim, deckColor: L.deck, sailColor: L.sail,
     hullPattern: L.pat, hullFinish: 'laque', masts: 1, sailArt: { kind: 'ball', id: L.ball }, flag: { kind: 'couleur' }, figurehead: L.fig, accessories: { ...ACC_DEFAULT }, look: {},
   };
 }
@@ -92,6 +93,7 @@ function validLook(l) { const out = {}; if (!l || typeof l !== 'object') return 
 function normalizeCfg(o, i = 0) {
   const d = defaultCfg(i), s = (v, n, def) => (typeof v === 'string' && v.trim()) ? v.trim().slice(0, n) : def;
   const c = {
+    style: BOAT_STYLES.some(b => b[0] === o.style) ? o.style : 'classique',
     pseudo: s(o.pseudo, 18, d.pseudo), shipName: s(o.shipName, 24, d.shipName),
     trainer: TRAINERS.some(t => t.id === (OLD_TRAINER[o.trainer] || o.trainer)) ? (OLD_TRAINER[o.trainer] || o.trainer) : d.trainer,
     look: validLook(o.look),
@@ -338,7 +340,7 @@ function focusTrainer() {
   controls.target.copy(_tp); controls.minDistance = 3.5; controls.autoRotate = false;
   const a = 0.55 + 0.85; camera.position.set(_tp.x + Math.sin(a) * 6.5, _tp.y + 0.5, _tp.z + Math.cos(a) * 6.5);
 }
-function focusShip() { controls.target.set(ATELIER_POS.x, 6, ATELIER_POS.z); controls.minDistance = 12; if (camera.position.distanceTo(controls.target) < 14) camera.position.set(ATELIER_POS.x - 6, 15, ATELIER_POS.z + 32); }
+function focusShip(force) { const h = (previewShip && previewShip.labelY) || 22; controls.target.set(ATELIER_POS.x, Math.max(6, h * 0.3), ATELIER_POS.z); controls.minDistance = 12; controls.maxDistance = 70; if (force || camera.position.distanceTo(controls.target) < 14) camera.position.set(ATELIER_POS.x - 6, 15, ATELIER_POS.z + 32); }
 function buildAtelierUI() {
   document.querySelectorAll('#atTabs .tab').forEach(t => t.addEventListener('click', () => {
     document.querySelectorAll('#atTabs .tab').forEach(x => x.classList.toggle('on', x === t));
@@ -368,6 +370,10 @@ function buildAtelierUI() {
   const resetBtn = el('button', 'chip', '↺ Tout remettre d\'origine'); resetBtn.addEventListener('click', () => { editCfg.look = {}; lookChanged(); });
   const rnd = el('button', 'chip', '🎲 Couleurs au hasard'); rnd.addEventListener('click', () => { editCfg.look = {}; for (const [k, , cs] of LOOK_PARTS) if (Math.random() < 0.75) editCfg.look[k] = cs[Math.floor(Math.random() * cs.length)]; lookChanged(); });
   const lb = el('div', 'chips look-btns'); lb.append(hatBtn, rnd, resetBtn); lr.appendChild(lb);
+  BOAT_STYLES.forEach(([id, emo, name, desc]) => {
+    const b = el('button', 'tile style'); b.dataset.v = id; const im = el('img'); im.alt = emo; im.src = `assets/bateaux/apercu-${id}.jpg`; im.onerror = () => { im.replaceWith(el('span', 'emo', emo)); };
+    b.append(im, el('b', '', `${emo} ${name}`), el('small', '', desc)); b.addEventListener('click', () => { if (editCfg.style === id) return; editCfg.style = id; changed(); loadBoatStyle(id).then(() => { if (state === 'atelier' && !document.querySelector('#atTabs [data-tab="trainer"].on')) focusShip(); }); }); $('styleTiles').appendChild(b);
+  });
   swatchRow('hull', 'hullColor'); swatchRow('trim', 'trimColor'); swatchRow('deck', 'deckColor'); swatchRow('sail', 'sailColor');
   [[1, '⛵ Voilier (1 mât)'], [2, '🚢 Brick (2 mâts)']].forEach(([n, label]) => { const b = el('button', 'chip radio', label); b.dataset.v = n; b.addEventListener('click', () => { editCfg.masts = n; changed(); }); $('mastChips').appendChild(b); });
   HULL_PATTERNS.forEach(([id, label]) => { const b = el('button', 'tile'); b.dataset.v = id; const cv = el('canvas'); cv.width = 104; cv.height = 104; b.append(cv, label); b.addEventListener('click', () => { editCfg.hullPattern = id; changed(); }); $('patternTiles').appendChild(b); });
@@ -403,6 +409,7 @@ function refreshAtelierUI() {
   if (!editCfg.look) editCfg.look = {};
   document.querySelectorAll('#lookRows .look-row').forEach(r => { const v = (editCfg.look[r.dataset.k] || '').toLowerCase(); r.querySelectorAll('.sw').forEach(b => b.classList.toggle('sel', b.classList.contains('orig') ? !v : (b.dataset.c || '').toLowerCase() === v)); if (v) r.querySelector('input').value = v; });
   $('noHatBtn').classList.toggle('on', !!editCfg.look.noHat);
+  applyStyleUI();
   $('mastChips').querySelectorAll('.chip').forEach(b => b.classList.toggle('on', +b.dataset.v === editCfg.masts));
   $('patternTiles').querySelectorAll('.tile').forEach(b => { b.classList.toggle('sel', b.dataset.v === editCfg.hullPattern); patternPreview(b.querySelector('canvas'), b.dataset.v); });
   $('finishChips').querySelectorAll('.chip').forEach(b => b.classList.toggle('on', b.dataset.v === editCfg.hullFinish));
@@ -412,6 +419,19 @@ function refreshAtelierUI() {
   artGrid('flagGrid', flagKind, editCfg.flag, id => { editCfg.flag = { kind: flagKind, id }; changed(); });
   $('figTiles').querySelectorAll('.tile').forEach(b => b.classList.toggle('sel', b.dataset.v === editCfg.figurehead));
   $('accToggles').querySelectorAll('.chip').forEach(b => { const on = editCfg.accessories[b.dataset.v]; b.classList.toggle('on', on); b.textContent = b.dataset.label + (on ? ' ✓' : ''); });
+}
+const LBL0 = {};
+const TAB0 = {};
+/** l'atelier s'adapte au style de bateau : libellés, réglages et accessoires cohérents avec le modèle */
+function applyStyleUI() {
+  const st = editCfg.style || 'classique', ui = STYLE_UI[st] || STYLE_UI.classique;
+  $('styleTiles').querySelectorAll('.tile').forEach(b => b.classList.toggle('sel', b.dataset.v === st));
+  for (const k of ['hull', 'trim', 'deck', 'sail', 'art', 'flag', 'pattern', 'finish', 'masts']) { const e = $('lbl-' + k); if (!e) continue; if (!(k in LBL0)) LBL0[k] = e.textContent; e.textContent = ui.labels[k] || LBL0[k]; }
+  const hide = (lblId, boxId, on) => { $(lblId).classList.toggle('hidden', on); $(boxId).classList.toggle('hidden', on); };
+  hide('lbl-pattern', 'patternTiles', ui.hide.includes('pattern')); hide('lbl-finish', 'finishChips', ui.hide.includes('finish')); hide('lbl-masts', 'mastChips', ui.hide.includes('masts'));
+  document.querySelectorAll('#atTabs .tab').forEach(t => { const k = t.dataset.tab; if (!(k in TAB0)) TAB0[k] = t.textContent; const v = ui.tabs[k]; t.classList.toggle('hidden', v === null); t.textContent = v || TAB0[k]; });
+  $('accToggles').querySelectorAll('.chip').forEach(b => b.classList.toggle('hidden', !ui.acc.includes(b.dataset.v)));
+  const on = document.querySelector('#atTabs .tab.on'); if (on && on.classList.contains('hidden')) document.querySelector('#atTabs [data-tab="id"]').click();
 }
 function openAtelier(cfg, step, btn) {
   state = 'atelier'; editCfg = cfg; artKind = cfg.sailArt.kind; flagKind = cfg.flag.kind; editCfg.sailArt2 = editCfg.sailArt;
@@ -1372,7 +1392,7 @@ function openAdvShipyard() {
   ATELIER_POS.set(BRUME.moor.x + 34, 0, BRUME.moor.z - 6); document.body.classList.add('at-adv'); p.ship.root.visible = false;
   openAtelier(structuredClone(p.cfg), '🔨 Chantier naval de Port-Brume', '✅ Mettre à l’eau');
   if (previewTrainer) previewTrainer.group.visible = false;
-  document.querySelector('#atTabs [data-tab="id"]').click(); focusShip();
+  document.querySelector('#atTabs [data-tab="id"]').click(); focusShip(true);
 }
 function closeAdvShipyard() { ATELIER_POS.set(0, 0, -30); document.body.classList.remove('at-adv'); const p = cur(); if (p && hasBoat(p) && !boatStored(p)) p.ship.root.visible = true; }
 function interact() {
@@ -2374,7 +2394,10 @@ buildWorld((k, name) => { $('loadBar').style.width = Math.round(k * 92) + '%'; $
   LT.t1 = performance.now();
   await buildRegion({ progress: t => { $('loadText').textContent = t; }, cur, toast, saveGame, updateHUD: f => updateHUD(f), openShop, confetti, blocked: () => uiBlocked(), snapCam,
     giveBoat: () => { const p = cur(); moorAtBrume(p); Sound.jingle('item'); toast('⛵ Tu as un bateau ! Il t’attend au bout du ponton.', 4200); },
-    openShipyard: () => openAdvShipyard(), openCap: fromYves => openCap(fromYves), board: () => boardAdv(cur()), archi: () => archiState(cur()) });
+    openShipyard: () => openAdvShipyard(),
+    boatStyle: () => cur().cfg.style || 'classique',
+    setBoatStyle: style => { const p = cur(); p.cfg = { ...p.cfg, style }; p.ship.cfg = p.cfg; buildShipParts(p.ship); if (p.mode === 'boat') seatTrainer(p.trainer, p.ship); saveGame(); },
+    preloadBoat: style => loadBoatStyle(style), openCap: fromYves => openCap(fromYves), board: () => boardAdv(cur()), archi: () => archiState(cur()) });
   LT.region = Math.round(performance.now() - LT.t1);
   onCapButton(() => openCap());
   { const t0 = performance.now(); buildOccluders(); OCC.ms = Math.round(performance.now() - t0); }   // grille anti-murs de la caméra, préparée pendant le chargement

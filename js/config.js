@@ -360,6 +360,7 @@ export const ACCESSORIES = [
   ['cannons', '💦', 'Canons à eau'], ['buoys', '🛟', 'Bouées Pokéball'], ['lights', '💡', 'Guirlande lumineuse'], ['bunting', '🎏', 'Fanions'],
   ['barrels', '🛢️', 'Tonneaux & caisses'], ['wheel', '☸️', 'Barre à roue'], ['plants', '🌴', 'Plantes tropicales'], ['statue', '🟡', 'Pokéball dorée'],
   ['wings', '🪽', 'Ailes de Lugia'], ['spyglass', '🔭', 'Longue-vue'],
+  ['lanterns', '🏮', 'Lanternes de soie'], ['tires', '🛞', 'Pare-chocs'], ['oar', '🚣', 'Godille'],
 ];
 
 export const HULL_PATTERNS = [['uni', 'Uni'], ['bandes', 'Bandes'], ['vagues', 'Vagues'], ['flammes', 'Flammes'], ['eclairs', 'Éclairs'], ['etoiles', 'Étoiles'], ['pokeball', 'Pokéballs'], ['ecailles', 'Écailles']];

@@ -6,6 +6,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BALLS, MEDAILLONS, FRESQUES } from './config.js';
 import { buildTrainerModel } from './trainers.js';
+import { MODEL_STYLES, buildModelShip } from './bateaux.js';
 
 /* ---------- Matériaux ---------- */
 const matCache = new Map();
@@ -16,19 +17,19 @@ export function PM(color, o = {}) {   // matériau peint (vernis)
 }
 export const lanternMat = new THREE.MeshStandardMaterial({ color: '#ffe9a8', emissive: '#ffb43a', emissiveIntensity: 0.3 });
 export const lanternGlowMat = new THREE.SpriteMaterial({ map: glowTex, color: '#ffc861', transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
-const bulbMats = ['#ff5a5a', '#ffd23f', '#5ad1ff', '#7dff8a', '#ff8af0'].map(c => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.3 }));
+export const bulbMats = ['#ff5a5a', '#ffd23f', '#5ad1ff', '#7dff8a', '#ff8af0'].map(c => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.3 }));
 export const flameMat = new THREE.MeshStandardMaterial({ color: '#ffcf3a', emissive: '#ff6a00', emissiveIntensity: 2.5 });
 onNight(n => { lanternMat.emissiveIntensity = 0.25 + 4 * n; lanternGlowMat.opacity = 0.9 * n; bulbMats.forEach(m => m.emissiveIntensity = 0.3 + 4 * n); });
 const woodMat = new THREE.MeshStandardMaterial({ color: '#7a4a24', roughness: 0.7 });
 const darkWood = new THREE.MeshStandardMaterial({ color: '#4a2e17', roughness: 0.8 });
-const metal = new THREE.MeshStandardMaterial({ color: '#3a3f4f', metalness: 0.8, roughness: 0.35 });
+export const metal = new THREE.MeshStandardMaterial({ color: '#3a3f4f', metalness: 0.8, roughness: 0.35 });
 const brass = new THREE.MeshStandardMaterial({ color: '#c9a24a', metalness: 1, roughness: 0.25 });
 const gold = new THREE.MeshPhysicalMaterial({ color: '#ffc93c', metalness: 1, roughness: 0.15, clearcoat: 1 });
 
 export function mesh(geo, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = sx, sz = sx) {
   const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.scale.set(sx, sy, sz); m.castShadow = true; m.receiveShadow = true; return m;
 }
-const gSph = new THREE.SphereGeometry(1, 32, 20), gHemi = new THREE.SphereGeometry(1, 32, 12, 0, TAU, 0, Math.PI / 2);
+export const gSph = new THREE.SphereGeometry(1, 32, 20), gHemi = new THREE.SphereGeometry(1, 32, 12, 0, TAU, 0, Math.PI / 2);
 const gCone = new THREE.ConeGeometry(1, 1, 24).translate(0, 0.5, 0), gCyl = new THREE.CylinderGeometry(1, 1, 1, 24);
 const gTorus = new THREE.TorusGeometry(1, 0.3, 14, 36), gCap = new THREE.CapsuleGeometry(0.5, 1, 8, 16);
 
@@ -136,7 +137,7 @@ export function sailTexture(color, art, w = 1024, h = 676) {
   if (info) loadImage(info.img).then(im => { const g = tex.image.getContext('2d'); cloth(g, w, h, color); drawArt(g, w, h, art, im); hem(g, w, h); tex.needsUpdate = true; }).catch(() => { });
   return tex;
 }
-function flagTexture(cfg) {
+export function flagTexture(cfg) {
   const w = 512, h = 312, art = cfg.flag, info = artInfo(art);
   const tex = canvasTex(w, h, (g) => {
     g.fillStyle = cfg.hullColor; g.fillRect(0, 0, w, h);
@@ -271,7 +272,7 @@ function addBuoys(body) {
     body.add(g);
   }
 }
-function catenary(a, b, n, sag) { const pts = []; for (let i = 0; i <= n; i++) { const t = i / n; pts.push(new THREE.Vector3().lerpVectors(a, b, t).add(new THREE.Vector3(0, -Math.sin(Math.PI * t) * sag, 0))); } return pts; }
+export function catenary(a, b, n, sag) { const pts = []; for (let i = 0; i <= n; i++) { const t = i / n; pts.push(new THREE.Vector3().lerpVectors(a, b, t).add(new THREE.Vector3(0, -Math.sin(Math.PI * t) * sag, 0))); } return pts; }
 function addLights(body, mastTop) {
   const lines = [[mastTop, new THREE.Vector3(0, 4.4, 11.4)], [mastTop, new THREE.Vector3(0, 4.3, -6.4)]], bulb = new THREE.SphereGeometry(0.12, 12, 8);
   lines.forEach(([a, b]) => catenary(a, b, 22, 1.2).forEach((p, i) => { const m = mesh(bulb, bulbMats[i % bulbMats.length], p.x, p.y, p.z); m.castShadow = false; body.add(m); }));
@@ -337,7 +338,7 @@ export function disposeSprite(s) { if (!s) return; s.material.map?.dispose(); s.
 function disposeShipParts(ship) {
   ship.body.traverse(o => {
     if (o.geometry && o.geometry.userData.own) o.geometry.dispose();
-    if (o.material && o.material.userData && o.material.userData.own) { o.material.map?.dispose(); o.material.dispose(); }
+    if (o.material && o.material.userData && o.material.userData.own) { if (!o.material.userData.sharedMap) o.material.map?.dispose(); o.material.dispose(); }
   });
   for (const ch of [...ship.body.children]) ship.body.remove(ch);
   disposeSprite(ship.label); ship.label = null;
@@ -346,7 +347,8 @@ const rigMat = new THREE.LineBasicMaterial({ color: 0x3b2a1a, transparent: true,
 
 export function buildShipParts(ship) {
   const cfg = ship.cfg, body = ship.body, DS = THREE.DoubleSide;
-  disposeShipParts(ship);
+  disposeShipParts(ship); ship.deck = null; ship.labelY = 22;
+  if (MODEL_STYLES[cfg.style]) { buildModelShip(ship); return; }   // goélette, jonque, voilier de course (bateaux.js)
   const hullMat = hullMaterial(cfg);
   body.add(mesh(gHull, hullMat), mesh(gTransom, hullMat));
   const trimM = PM(cfg.trimColor, { roughness: 0.3, clearcoat: 1 });
@@ -409,6 +411,7 @@ export function buildShipParts(ship) {
   ship.label =makeLabel((ship.visitor ? '🌐 ' : '') + cfg.pseudo, cfg.shipName, cfg.hullColor);
   ship.label.position.set(0, 22, 0); ship.root.add(ship.label);
 }
+export { mergeShipBody };
 /** performance : un navire compte ~170 pièces (coque, rambardes, lanternes, tonneaux, bouées…) qui ne bougent jamais
  *  les unes par rapport aux autres. On les fusionne par matériau : quelques dizaines de dessins au lieu de ~170
  *  (×2 avec le reflet de l'océan). Restent à part : voiles, drapeau et flammes (animés), sprites, cordages, transparents. */
@@ -454,9 +457,9 @@ export function poseShip(ship, pos, heading, dt, extraRoll) {
   ship.body.rotation.x = lerp(ship.body.rotation.x, -Math.atan2(hb - hs, 13), k);
   ship.body.rotation.z = lerp(ship.body.rotation.z, Math.atan2(hr - hl, 6) + extraRoll + Math.sin(t * 0.8 + ship.phase) * 0.012, k);
   ship.crew.rotation.x = ship.body.rotation.x; ship.crew.rotation.z = ship.body.rotation.z;
-  const fp = ship.flag.geometry.attributes.position, base = ship.flag.geometry.userData.base;
-  for (let i = 0; i < fp.count; i++) { const x = base[i * 3]; fp.array[i * 3 + 2] = Math.sin(x * 2.3 - t * 7 + ship.phase) * 0.2 * x; }
-  fp.needsUpdate = true; ship.flag.geometry.computeVertexNormals();
+  if (ship.flag) { const fp = ship.flag.geometry.attributes.position, base = ship.flag.geometry.userData.base;
+    for (let i = 0; i < fp.count; i++) { const x = base[i * 3]; fp.array[i * 3 + 2] = Math.sin(x * 2.3 - t * 7 + ship.phase) * 0.2 * x; }
+    fp.needsUpdate = true; ship.flag.geometry.computeVertexNormals(); }
   for (const s of ship.sails) s.scale.z = 1 + Math.sin(t * 1.3 + ship.phase) * 0.07;
   for (const f of ship.flames) f.scale.y = 1.1 * f.userData.flame * (0.85 + Math.sin(t * 18 + f.position.x * 9) * 0.15 + Math.random() * 0.1);
 }
@@ -464,7 +467,7 @@ export function poseShip(ship, pos, heading, dt, extraRoll) {
 /* =====================================================================
    DRESSEUR (modèles d'après tes planches, voir trainers.js)
    ===================================================================== */
-const deckSpot = ship => { const z = ship.cfg.masts === 2 ? 0.4 : 3.0; return { z, y: deckYAt(z) - 0.3 }; };   // place du dresseur sur le pont
+const deckSpot = ship => { if (ship.deck) return ship.deck; const z = ship.cfg.masts === 2 ? 0.4 : 3.0; return { z, y: deckYAt(z) - 0.3 }; };   // place du dresseur sur le pont
 export function buildTrainer(cfg) {
   const t = buildTrainerModel(cfg.trainer, cfg.look);
   const label = makeLabel(cfg.pseudo, null, cfg.hullColor, 0.55); label.position.y = 3.6; t.group.add(label); t.label = label;
@@ -474,7 +477,7 @@ export function buildTrainer(cfg) {
 export function disposeTrainer(t) { if (!t) return; disposeSprite(t.label); t.group.parent?.remove(t.group); }
 /** Place le dresseur debout sur le pont (il suit le roulis du navire) */
 export function seatTrainer(t, ship) {
-  const s = deckSpot(ship); ship.crew.add(t.group); t.group.position.set(0, s.y, s.z); t.group.rotation.set(0, 0, 0);
+  const s = deckSpot(ship); ship.crew.add(t.group); t.group.position.set(s.x || 0, s.y, s.z); t.group.rotation.set(0, 0, 0);
   for (const k of ['hipL', 'hipR', 'armL', 'armR']) if (t[k]) t[k].rotation.x = 0;
   if (t.setBase) t.setBase('idle');   // personnage de l'aventure : debout à la barre
   if (t.label) t.label.visible = false;
