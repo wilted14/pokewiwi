@@ -4,16 +4,23 @@
    Le modèle n'a pas de squelette : tout le mouvement est procédural
    (ressort amorti pour suivre, vol ondulant, inclinaison dans les virages,
    oreilles qui traînent derrière le mouvement, pirouettes de joie).
+   Le joueur peut le rentrer dans sa ball ou le faire sortir (touche « comp », V par défaut) :
+   le choix est gardé sur le Pokémon lui-même (m.rentre), donc dans la sauvegarde.
    ============================================================ */
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { makeBall } from './balls3d.js';
+import { sparkle } from './wild.js';
+import { Sound } from './audio.js';
 
 const DEX = 494;          // n° de Victini
 const H = 1.2;            // hauteur à l'écran (le dresseur fait ~1,8)
 const HOVER = 0.55;       // vole à cette hauteur au-dessus du sol
 const FACE = 0;           // décalage d'orientation du modèle (il regarde vers +Z)
 
-let C = null, loading = false, ownT = 0, owns = false;
+let C = null, loading = false, ownT = 0, owns = false, lastShow = false;
+let ANIM = null;   // { kind: 'recall' | 'release', t, ... } : animation de rappel / de sortie en cours
+const vic = p => p && p.mons ? p.mons.find(m => m.dex === DEX) : null;
 
 function load(scene) {
   loading = true;
@@ -67,7 +74,38 @@ function load(scene) {
   }, undefined, () => { loading = false; });
 }
 
-const ownsVictini = p => !!(p && p.mons && p.mons.some(m => m.dex === DEX));
+const ownsVictini = p => !!vic(p);
+const handOf = p => { const ty = p.tyaw || 0; return new THREE.Vector3(p.tpos.x + Math.cos(ty) * 0.35 + Math.sin(ty) * 0.25, p.tpos.y + 1.25, p.tpos.z - Math.sin(ty) * 0.35 + Math.cos(ty) * 0.25); };
+/** termine tout de suite l'animation en cours (combat, bateau, changement de zone…) */
+function endAnim() {
+  if (!ANIM) return;
+  if (ANIM.beam) { ANIM.beam.parent && ANIM.beam.parent.remove(ANIM.beam); ANIM.beam.material.dispose(); }
+  if (ANIM.ball) ANIM.ball.parent && ANIM.ball.parent.remove(ANIM.ball);
+  if (ANIM.kind === 'recall') { ANIM.mon.rentre = true; if (C) { C.root.visible = false; C.shown = false; } }
+  if (C) { C.mesh.material.emissive.setRGB(0, 0, 0); C.mesh.material.emissiveIntensity = 1; }
+  ANIM = null;
+}
+/** état pour le HUD : null (pas de Victini), 'in' (dans sa ball) ou 'out' (il se balade) */
+export function companionStatus(p) { const m = vic(p); return m ? (m.rentre ? 'in' : 'out') : null; }
+/**
+ * Rentre Victini dans sa ball (rayon rouge, il rétrécit vers la main du dresseur)
+ * ou le fait sortir (la ball part en cloche à côté du dresseur, s'ouvre, il jaillit).
+ * Renvoie 'none' (pas de Victini), 'busy', 'in' ou 'out'.
+ */
+export function toggleCompanion(p) {
+  const m = vic(p); if (!m) return 'none';
+  if (ANIM) return 'busy';
+  if (!m.rentre) {
+    if (C && C.root.visible && C.shown && lastShow) {
+      const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.06, 1, 8, 1, true), new THREE.MeshBasicMaterial({ color: 0xff3b30, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }));
+      C.root.parent.add(beam); ANIM = { kind: 'recall', t: 0, mon: m, beam, start: C.pos.clone() }; Sound.absorb && Sound.absorb();
+    } else m.rentre = true;
+    return 'in';
+  }
+  delete m.rentre;
+  if (lastShow) { ANIM = { kind: 'release', t: 0, mon: m }; Sound.throw && Sound.throw(); }
+  return 'out';
+}
 
 /**
  * À appeler à chaque image.
@@ -75,9 +113,12 @@ const ownsVictini = p => !!(p && p.mons && p.mons.some(m => m.dex === DEX));
  */
 export function updateCompanion(dt, p, o) {
   ownT -= dt; if (ownT <= 0) { ownT = 1; owns = ownsVictini(p); }
-  const want = owns && o.show && p && p.tpos;
-  if (!want) { if (C) { C.root.visible = false; C.shown = false; } return; }
+  lastShow = !!(o.show && p && p.tpos);
+  const mon = owns ? vic(p) : null;
+  const want = owns && lastShow && mon && (!mon.rentre || ANIM);
+  if (!want) { endAnim(); if (C) { C.root.visible = false; C.shown = false; } return; }
   if (!C) { if (!loading) load(o.scene); return; }
+  if (ANIM && animate(dt, p, o)) return;   // rappel / sortie : l'animation pilote Victini
   const rawDt = Math.max(dt, 1e-4), rdt = Math.min(rawDt, 0.25); dt = Math.min(dt, 0.05);   // rdt : la physique rattrape les images lentes (sous-pas)
   const c = C, tp = p.tpos, ty = p.tyaw || 0;
   c.t += dt;
@@ -147,6 +188,37 @@ export function updateCompanion(dt, p, o) {
   c.root.position.copy(c.pos); c.root.rotation.set(0, c.yaw + spin, 0); c.root.scale.setScalar(H * Math.max(0.05, popS));
   c.body.rotation.set(c.pitch, 0, c.roll, 'YXZ'); c.body.scale.set(1 / Math.sqrt(st), st, 1 / Math.sqrt(st));
   c.root.visible = true;
+}
+
+/* rappel et sortie de la ball ; renvoie true tant que l'animation pilote Victini */
+function animate(dt, p, o) {
+  const c = C, A = ANIM, hand = handOf(p), mat = c.mesh.material;
+  if (A.kind === 'recall') {
+    A.t += Math.min(dt, 0.1) / 0.55; const e = Math.min(1, A.t), ee = e * e;
+    c.pos.lerpVectors(A.start, hand, ee * 0.85);
+    c.root.position.copy(c.pos); c.root.scale.setScalar(H * Math.max(0.02, 1 - Math.pow(e, 1.4)));
+    mat.emissive.setRGB(1, 0.18, 0.12); mat.emissiveIntensity = 0.4 + e * 1.6;   // il devient rouge en entrant dans la ball
+    const mid = c.pos.clone().add(new THREE.Vector3(0, 0.45 * H * (1 - e), 0)), d = mid.clone().sub(hand), L = d.length();
+    A.beam.position.copy(hand).addScaledVector(d, 0.5); A.beam.scale.set(1, Math.max(0.01, L), 1);
+    A.beam.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()); A.beam.material.opacity = 0.85 * (1 - e * 0.6);
+    if (e >= 1) { sparkle(hand, 0.4, '#ff5a4a', 10, 2); Sound.sfx && Sound.sfx('latch', 0.45); endAnim(); return true; }
+    return true;
+  }
+  // sortie : la ball part de la main, retombe à côté du dresseur, s'ouvre
+  if (!A.ball) {
+    const ty = p.tyaw || 0, tx = p.tpos.x + Math.cos(ty) * 1.5 + Math.sin(ty) * 1.2, tz = p.tpos.z - Math.sin(ty) * 1.5 + Math.cos(ty) * 1.2;
+    A.from = hand; A.to = new THREE.Vector3(tx, Math.max(o.ground(tx, tz, p.tpos.y), p.tpos.y - 0.5) + 0.2, tz);
+    A.ball = makeBall(A.mon.ball || 'poke', 0.14); c.root.parent.add(A.ball); c.root.visible = false;
+    p.throwT = 0.5; if (p.trainer && p.trainer.play) p.trainer.play('throw');
+  }
+  A.t += Math.min(dt, 0.1) / 0.6; const e = Math.min(1, A.t);
+  A.ball.position.lerpVectors(A.from, A.to, e); A.ball.position.y += Math.sin(e * Math.PI) * 1.1; A.ball.rotation.x += dt * 14;
+  c.root.visible = false;
+  if (e < 1) return true;
+  sparkle(A.to.clone().add(new THREE.Vector3(0, 0.3, 0)), 0.9, '#ffffff', 18, 3.5); sparkle(A.to, 0.6, '#ffc24a', 10, 2.5);
+  Sound.sfx && Sound.sfx('pop', 0.6); Sound.cry && Sound.cry(false);
+  c.pos.copy(A.to); c.vel.set(0, 3, 0); c.shown = true; c.pop = 0; c.hopV = 4; c.yaw = Math.atan2(p.tpos.x - A.to.x, p.tpos.z - A.to.z);
+  endAnim(); return false;   // il jaillit : la suite normale prend le relais (pop d'apparition)
 }
 
 /** pour les tests / le débogage */

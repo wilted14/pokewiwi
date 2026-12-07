@@ -20,7 +20,7 @@ import { snowPrint, snowSink } from './neige.js';
 import { ADV, REGION, groundKind, buildRegion, spawnNPCs, updateAdventure, advPrompt, advInteract, startPosition, introScene, healPlaceName, healSpot, placeStart, placeHeal, restoreRoom } from './aventure.js';
 import { makeChar } from './persos.js';
 import { floorAt } from './sol.js';
-import { updateCompanion } from './compagnon.js';
+import { updateCompanion, toggleCompanion, companionStatus } from './compagnon.js';
 import { maxHp as calcMaxHp, TYPE_INFO, STATUS_NAME, expProgress, MOVES } from './combat.js';
 import { DLG, dialogKey } from './dialogue.js';
 import { openWorldMap, preloadMap } from './carte.js';
@@ -1024,6 +1024,7 @@ addEventListener('keydown', e => {
   if (e.repeat) return;
   if (act === 'cap' && ADV.active && hasBoat(cur()) && !(cur().island && cur().island.interior)) { openCap(near.embark); return; }   // près du bateau : choisir une île fait aussi embarquer
   if (act === 'ball' && ADV.active) { boatBallKey(cur()); return; }
+  if (act === 'comp') { compKey(); return; }
   if (act === 'act') interact();
   else if (act === 'time') nextTimeOfDay();
   else if (act === 'mute') toggleMute();
@@ -1310,6 +1311,22 @@ function makeBoatBall() { const g = new THREE.Group(), b = makeBall('boatball', 
 function boatBeam() {
   const m = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 1, 10, 1, true).translate(0, 0.5, 0).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ff5a4a', transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }));
   m.userData.noToon = true; scene.add(m); return m;
+}
+/* Victini : le rentrer dans sa ball / le faire sortir (touche V ou bouton du HUD) ; le choix est gardé sur le Pokémon (sauvegarde) */
+function compKey() {
+  const p = cur(); if (!p || uiBlocked()) return;
+  const r = toggleCompanion(p);
+  if (r === 'none') { toast("Tu n'as pas encore de Victini pour se balader avec toi."); return; }
+  if (r === 'busy') return;
+  toast(r === 'in' ? '🔴 Reviens, Victini ! Il se repose dans sa ball.' : '✨ Victini, à toi ! Il se balade avec toi.', 2600);
+  compHudT = 0; saveGame();
+}
+let compHudT = 0, compHudSt;
+function refreshCompHud(dt, p) {
+  compHudT -= dt; if (compHudT > 0) return; compHudT = 0.5;
+  const st = p && state === 'play' ? companionStatus(p) : null; if (st === compHudSt) return; compHudSt = st;
+  const b = document.getElementById('abComp'); if (!b) return;
+  b.classList.toggle('hidden', !st); document.getElementById('abCompTxt').textContent = st === 'in' ? 'Sortir Victini' : 'Rentrer Victini';
 }
 function boatBallKey(p) {
   if (!p || !hasBoat(p) || bbFx || enc || ADV.lock || ADV.cine || uiBlocked()) return;
@@ -1823,6 +1840,7 @@ function loop(now) {
   updateBattle(bdt);
   updateStyle(dt);
   updateAdventure(dt, state === 'play' ? cur() : null);
+  refreshCompHud(dt, p);
   if (p) updateCompanion(dt, p, { scene, show: state === 'play' && p.mode === 'foot' && !enc && !ADV.ride && !!p.island, ground: (x, z, y) => floorAt(x, z, islandHeight(p.island, x, z), y) });   // Victini suit le dresseur s'il en possède un
   if (!!enc !== lastEncMusic) { lastEncMusic = !!enc; musicTimer = 0; }   // début / fin de combat : on change de musique aussitôt
   musicTimer -= dt; if (musicTimer <= 0) { musicTimer = 1; Sound.setMusic(musicKey(p)); Sound.setAmbience && Sound.setAmbience(ambKey(p), G.night); }
@@ -2117,6 +2135,7 @@ function ahDragEnd() {
 addEventListener('pointerup', ahDragEnd);
 addEventListener('pointercancel', ahDragEnd);
 $('abMenuBtn').addEventListener('click', () => openAdvMenu());
+$('abComp').addEventListener('click', () => compKey());
 
 /* ---------- menu principal (Échap) ---------- */
 /** grande carte de la région (touche C) */

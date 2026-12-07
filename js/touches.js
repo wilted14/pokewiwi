@@ -24,6 +24,7 @@ export const ACTIONS = [
   ['lots', '🏆 Lots', 'KeyL'],
   ['cap', '⛵ Choisir une île (près du bateau)', 'KeyT'],
   ['ball', '🔵 Boat Ball : ranger / relancer le bateau', 'KeyB'],
+  ['comp', '🔴 Victini : le rentrer / le faire sortir de sa ball', 'KeyV'],
   ['time', '🌓 Changer l’heure', 'KeyH'],
   ['mute', '🔊 Couper / remettre le son', 'KeyM'],
 ];
