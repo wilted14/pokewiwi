@@ -1980,7 +1980,7 @@ function titleLaunch() {
   // On essaie de la lancer tout de suite ; si le navigateur bloque le son avant le premier geste,
   // la vidéo tourne sans le son et le bouton « Activer la musique » le remet sans lancer la partie
   const snd = $('tsSound'), sndCheck = () => snd.classList.toggle('hidden', !tv.muted || Sound.muted);
-  const vidSound = () => { if (Sound.muted) return; tv.volume = Math.min(1, Math.max(0, Sound.musicVol / 0.42 * 0.75)); tv.muted = false;
+  const vidSound = () => { if (Sound.muted) return; tv.volume = Math.min(1, Math.max(0, Sound.musicVol / 0.42 * 0.28)); /* ≈ le niveau de la musique en jeu (0,7 × 0,42) */ tv.muted = false;
     tv.play().catch(() => { tv.muted = true; tv.play().catch(() => {}); sndCheck(); }); };
   Sound.init(); vidSound();
   snd.addEventListener('click', e => { e.stopPropagation(); Sound.unlock(); vidSound(); setTimeout(sndCheck, 400); });
