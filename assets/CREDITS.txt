@@ -71,3 +71,7 @@ Professeur Fougère (assets/persos/fougere, licence CC-BY-4.0 : l’auteur doit 
 
 Laboratoire (assets/labo, licence CC-BY-4.0 : l’auteur doit être cité)
 - This work is based on "Pokémon home (coloured)" (https://sketchfab.com/3d-models/pokemon-home-coloured-6bea65f87a7e4fdf8e3edec841ff404a) by Mikito11 (https://sketchfab.com/Mikito11) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+Gazon 3D (assets/gazon et assets/touffes)
+- "Patch of Grass" (https://sketchfab.com/3d-models/patch-of-grass-74d524a8fb4246fe9aaac63bcd5dec58) by assetfactory (https://sketchfab.com/assetfactory), licence Sketchfab Standard — un seul brin est repris, assemblé en touffes dans le jeu.
+- This work is based on "Grass" (https://sketchfab.com/3d-models/grass-c572f5724e20413faf9433e6a0a5d83e) by Adron (https://sketchfab.com/Adron) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/) — textures réduites.

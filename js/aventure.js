@@ -38,6 +38,7 @@ import { initSable, sablePatches, buildSable, sableSync, sableUpdate, sableNpcs,
 import { initQG, buildQG, qgSync, qgUpdate, qgNpcs, qgWalkers, qgObjective, qgSceneChars } from './qg.js';
 import { initFossiles, fossileNpcs, buildFossiles, fossilesUpdate } from './fossiles.js';
 import { wiwidexLines, checkWiwidex } from './wiwidex.js';
+import { loadGazon, initGazon, updateGazon } from './gazon.js';
 
 let X = null;
 const $ = id => document.getElementById(id);
@@ -2455,7 +2456,7 @@ export async function buildRegion(ctx) {
      la vidéo continue, le texte de chargement avance). ADV.loadT garde la durée de chaque étape (ms). */
   ADV.loadT = {}; let lastT = performance.now();
   const T = async (label, next) => { const now = performance.now(); ADV.loadT[label] = Math.round(now - lastT); (ADV.loadAt = ADV.loadAt || {})[label] = Math.round(now); if (next && X.progress) X.progress(next); await new Promise(r => setTimeout(r, 0)); lastT = performance.now(); };
-  await loadSignFont(); await loadCentreModel(); await loadLaboModel();
+  await loadSignFont(); await loadCentreModel(); await loadLaboModel(); await loadGazon();
   await Promise.all([buildInteriors(), loadMedieval(), loadVie()]);
   await T('modeles', 'Les grottes…');
   await buildCave(mon);
@@ -2636,15 +2637,20 @@ export function zoneAt(x, z) {
   return 'Galetville';
 }
 let bumpT = 0, popT = 0;
+/* gazon 3D (gazon.js) : seulement sur l'herbe, pas sous les bâtiments */
+let gazonOn = false;
+const gazonOk = (lx, lz) => { if (groundKind(RX + lx, RZ + lz, REGION) !== 'herbe') return false; const x = RX + lx, z = RZ + lz; for (const b of REGION.boxes) if (x > b.x0 - 0.6 && x < b.x1 + 0.6 && z > b.z0 - 0.6 && z < b.z1 + 0.6) return false; return true; };
 export function updateAdventure(dt, p) {
   if (ADV.active && p) {
     { const b6 = !!(F() && F().badge6); for (const n of ADV.npcs) if (n.ctv && !n.camHid) n.char.group.visible = b6; }   // le vendeur de CT apparaît avec le 6e badge
     const area = p.island && p.island.interior ? p.island : null;
     for (const n of ADV.npcs) { const g = n.char.group.position; setCharActive(n.char, (n.room ? ROOMS[n.room] : null) === area && (area || (g.x - p.tpos.x) ** 2 + (g.z - p.tpos.z) ** 2 < (n.villager ? 140 * 140 : 230 * 230))); }
     for (const c of ADV.crowd || []) setCharActive(c, c.room === area);
+    if (!gazonOn) { gazonOn = true; initGazon(scene, { RX, RZ, h: heightLocal, ok: gazonOk }); }
+    updateGazon(p.tpos.x, p.tpos.z, !area && p.island === REGION && p.mode !== 'boat' && VILLAGE.style !== 'ancien');
     cullChunks(p); cullZones(camera.position, !area); cullFar(); G.fogD = area ? 0 : (p.mode === 'boat' || (p.island && p.island !== REGION)) ? 0.00034 : 0.0011;
     if (ADV.fogD != null) G.fogD = ADV.fogD;   // vol au-dessus des nuages : on voit loin
-  } else if (ADV.ready) { cullChunks({}); cullZones(camera.position, true); cullFar(); }   // écran titre, création du perso : on ne dessine pas non plus le décor lointain
+  } else if (ADV.ready) { updateGazon(0, 0, false); cullChunks({}); cullZones(camera.position, true); cullFar(); }   // écran titre, création du perso : on ne dessine pas non plus le décor lointain
   updateChars(dt);
   if (!ADV.active || !p) return;
   for (const s of ADV.spin || []) s.rotation.y += dt * 0.8;
