@@ -4,7 +4,8 @@
    relief, sol, zone, obstacles sont branchés sur aventure.js
    (planetH, planetWD, planetBlocked, planetZone, planetGround).
    Étape 1 : le pas de tir, la prairie extraterrestre, le ciel violet,
-   la fusée du retour. (La ville et l'Arène de Krostoss : étapes suivantes.)
+   la fusée du retour. Étape 2 : la ville. Étape 3 : l'Arène de Krostoss (la Serre d'Acier)
+   et les hautes herbes violettes, à l'est du spatioport.
    ===================================================================== */
 import { THREE, scene, camera, G, TAU, canvasTex, glowTex, fbm, detailTex, monTexture } from './core.js';
 import { EXTRA_LANDS } from './world.js';
@@ -13,12 +14,14 @@ import { makeRocket, rocketYaw } from './espace.js';
 import { freezeStyle, inkSprite } from './style.js';
 import { monSize } from './combat.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { Sound } from './audio.js';
 
 let A = null;
 export function initPlanete(api) { A = api; }
 const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, k) => a + (b - a) * k;
+const L5 = (dex, level, extra = {}) => ({ dex, level, ...extra });
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 function rng(seed) { let a = seed >>> 0 || 1; return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 function glow(p, x, y, z, col, s, op = 1) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: col, transparent: true, opacity: op, depthWrite: false, blending: THREE.AdditiveBlending })); sp.position.set(x, y, z); sp.scale.setScalar(s); sp.userData.noToon = true; p.add(sp); return sp; }
@@ -53,6 +56,11 @@ const PLAZA = { x: -40, z: 4, r: 17 };                               // la place
 const PC8 = { x: -40, z: -42, w: 20, d: 12, ry: 0, signW: 10 }, SHOP8 = { x: -40, z: 50, w: 16, d: 10, ry: Math.PI, signW: 8 };
 const inEspl = (lx, lz) => { const x = lx - PL.x, z = lz - PL.z; return x > ESPL.x0 && x < ESPL.x1 && z > ESPL.z0 && z < ESPL.z1; };
 const RAIL = { r: 150, y: 19 };                                      // le monorail fait le tour de la ville et du spatioport
+// l'Arène de Krostoss, la Serre d'Acier (à l'est, au-delà du monorail), et les hautes herbes violettes tout autour
+const GYM8 = { x: 180, z: 0, w: 26, d: 34, ry: -Math.PI / 2 };       // w : largeur (voûte), d : longueur ; l'entrée regarde le pas de tir (ouest)
+const gymD = (lx, lz) => Math.hypot(Math.max(Math.abs(lx - PL.x - GYM8.x) - GYM8.d / 2 - 3, 0), Math.max(Math.abs(lz - PL.z - GYM8.z) - GYM8.w / 2 - 3, 0));
+const VIOLET = [[172, -42, 11], [202, -30, 8], [150, -72, 10], [184, -80, 9], [120, -112, 10], [172, 42, 11], [202, 30, 8], [150, 72, 10], [184, 80, 9], [120, 112, 10]];
+const violetD = (lx, lz) => { let d = 1e9; for (const [x, z, r] of VIOLET) d = Math.min(d, Math.hypot(lx - PL.x - x, lz - PL.z - z) - r); return d; };
 
 /** distance au domaine praticable (≤ 0 : on peut marcher) */
 export function planetWD(lx, lz) { return rr(lx, lz) - LAND_R; }
@@ -62,12 +70,13 @@ export function planetH(lx, lz) {
   if (cityIn(lx, lz)) return BASE + (cityStreet(lx, lz) ? -0.32 : 0);
   let h = BASE + (fbm(lx * 0.02, lz * 0.02, 3) - 0.5) * 2.2 * smooth(PAD_R + 6, PAD_R + 30, r) * smooth(0, 30, flatD(lx, lz));
   h += smooth(LAND_R - 30, LAND_R + 6, r) * -2.6;                  // la pente vers la plage
+  { const gd = gymD(lx, lz); if (gd < 14) h = lerp(h, BASE, 1 - smooth(0, 14, gd)); }   // le terre-plein de la Serre d'Acier
   h = lerp(h, -14, smooth(LAND_R + 10, LAND_R + 70, r));           // la mer
   return h;
 }
 export function planetBlocked(lx, lz) { return rr(lx, lz) > LAND_R - 1; }
-export function planetZone(lx, lz) { return rr(lx, lz) < PAD_R + 6 ? 'Lumibrise · Spatioport' : inTown(lx, lz, 14) ? 'Lumibrise' : 'Prairie de Lumibrise'; }
-export function planetGround(lx, lz) { const r = rr(lx, lz); return r < PAD_R + 2 || cityIn(lx, lz) || inEspl(lx, lz) ? 'pave' : r > LAND_R - 22 ? 'sable' : 'herbe'; }
+export function planetZone(lx, lz) { return rr(lx, lz) < PAD_R + 6 ? 'Lumibrise · Spatioport' : inTown(lx, lz, 14) ? 'Lumibrise' : gymD(lx, lz) < 6 ? 'Lumibrise · Serre d\'Acier' : violetD(lx, lz) < 3 ? 'Hautes herbes violettes' : 'Prairie de Lumibrise'; }
+export function planetGround(lx, lz) { const r = rr(lx, lz); return r < PAD_R + 2 || cityIn(lx, lz) || inEspl(lx, lz) || gymD(lx, lz) <= 0 ? 'pave' : violetD(lx, lz) < 1 ? 'hautes' : r > LAND_R - 22 ? 'sable' : 'herbe'; }
 const W = (lx, lz) => V3(A.RX + lx, planetH(lx, lz), A.RZ + lz);
 
 /* ---------- construction ---------- */
@@ -88,12 +97,13 @@ export function buildPlanete() {
 function terrain(g) {
   const S = 2 * (LAND_R + 110), N = 240, geo = new THREE.PlaneGeometry(S, S, N, N); geo.rotateX(-Math.PI / 2); geo.translate(PL.x, 0, PL.z);
   const P = geo.attributes.position, col = new Float32Array(P.count * 3), c = new THREE.Color();
-  const grass = new THREE.Color('#46c4a6'), grass2 = new THREE.Color('#7fe3c4'), lav = new THREE.Color('#a68be6'), stone = new THREE.Color('#d6cfe8'), sand = new THREE.Color('#f2c6dc'), deep = new THREE.Color('#4a2d82');
+  const grass = new THREE.Color('#46c4a6'), grass2 = new THREE.Color('#7fe3c4'), lav = new THREE.Color('#a68be6'), stone = new THREE.Color('#d6cfe8'), sand = new THREE.Color('#f2c6dc'), deep = new THREE.Color('#4a2d82'), violetG = new THREE.Color('#6a3cb4');
   for (let i = 0; i < P.count; i++) {
     const x = P.getX(i), z = P.getZ(i), h = cityIn(x, z, -4) ? BASE - 0.6 : planetH(x, z), r = rr(x, z); P.setY(i, h);   // sous la ville : caché sous les dalles du modèle
     const n = fbm(x * 0.03 + 7, z * 0.03, 3), m = fbm(x * 0.008, z * 0.008 + 3, 2);
     c.copy(grass).lerp(grass2, smooth(0.35, 0.7, n)).lerp(lav, smooth(0.55, 0.72, m) * 0.85);
     if (r < PAD_R + 4) c.lerp(stone, smooth(PAD_R + 4, PAD_R + 1, r));
+    c.lerp(violetG, (1 - smooth(-3, 4, violetD(x, z))) * 0.85);   // le sol violet sous les hautes herbes
     c.lerp(sand, smooth(LAND_R - 30, LAND_R - 8, r)); c.lerp(deep, smooth(LAND_R + 14, LAND_R + 50, r));
     col.set([c.r, c.g, c.b], i * 3);
   }
@@ -181,8 +191,117 @@ function ville(g) {
   const DOMES = [[-52, 74, '#ff8ad8'], [-28, 80, '#7affd8'], [-4, 72, '#ffd36a'], [18, 80, '#b07aff'], [-40, 100, '#ffb86a'], [-14, 104, '#7affd8'],
     [-52, -66, '#7affd8'], [-28, -72, '#ff8ad8'], [-4, -64, '#b07aff'], [18, -72, '#ffd36a'], [-40, -94, '#ff8ad8'], [-14, -98, '#7affd8']];
   DOMES.forEach(([x, z, col], i) => domeHouse(V, x, z, col, Math.atan2(PLAZA.x - x, PLAZA.z - z) + (i % 2 ? 0.2 : -0.2)));
+  // à l'est : l'Arène de Krostoss et les hautes herbes violettes (réservées avant le monorail et le décor)
+  gym8(V); violetDeco(V);
+  for (const [x, z, r] of VIOLET) { const [a, b] = RP(x, z); PS.res.push([a, b, r + 1]); }
+  PS.res.push([...RP(150, 0), 3]);   // pas de pilier du monorail au milieu de l'allée de l'Arène
   monorail(V); hoverCars(V); fieldGarden(V); life(V);
   freezeStyle(V);
+}
+/* ---------- l'Arène de Krostoss : la Serre d'Acier ----------
+   une grande serre en voûte de verre sur une armature d'acier ; dedans, un arbre d'acier aux feuilles lumineuses.
+   Des lianes d'acier grimpent aux piliers d'angle, deux fleurs d'acier géantes gardent l'entrée, des engrenages tournent sur le pignon. */
+function gearMesh(p, r, n, mat, hubMat) {
+  const gq = new THREE.Group(); p.add(gq);
+  add(gq, new THREE.CylinderGeometry(r, r, 0.45, 28).rotateX(Math.PI / 2), mat, 0, 0, 0, false);
+  for (let k = 0; k < n; k++) { const a = k / n * TAU, t = add(gq, new THREE.BoxGeometry(0.5, r * 0.28, 0.45), mat, Math.cos(a) * r * 1.08, Math.sin(a) * r * 1.08, 0, false); t.rotation.z = a - Math.PI / 2; }
+  add(gq, new THREE.CylinderGeometry(r * 0.32, r * 0.32, 0.6, 18).rotateX(Math.PI / 2), hubMat, 0, 0, 0.05, false);
+  for (let k = 0; k < 4; k++) { const s = add(gq, new THREE.BoxGeometry(r * 1.4, 0.18, 0.5), mat, 0, 0, 0, false); s.rotation.z = k * Math.PI / 4; }
+  return gq;
+}
+function gym8(V) {
+  const B = GYM8, [lx, lz] = RP(B.x, B.z), h = new THREE.Group(); h.position.set(lx, BASE - 0.02, lz); h.rotation.y = B.ry; V.add(h);
+  const W = B.w, D = B.d, R = W / 2, HW = 3.6, Y0 = 0.2 + HW;   // largeur, longueur, rayon de la voûte, hauteur des murets
+  const steel = mm('#a4aebc', { metalness: 0.75, roughness: 0.28 }), dark = mm('#4a5262', { metalness: 0.6, roughness: 0.45 }), plate = mm('#d6dbe4', { metalness: 0.4, roughness: 0.38 });
+  const green = glowM('#3aff8a', 1.0), violet = glowM('#b07aff', 1.2), leafM = mm('#2fd07a', { emissive: '#1aa85a', emissiveIntensity: 0.5, roughness: 0.4, side: THREE.DoubleSide });
+  const glass = mm('#c8ffe8', { emissive: '#3affb0', emissiveIntensity: 0.16, roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.3, side: THREE.DoubleSide, depthWrite: false });
+  // le socle, les murets d'acier riveté et leur bandeau lumineux
+  add(h, new THREE.BoxGeometry(W + 5, 0.4, D + 5), dark, 0, 0, 0);
+  add(h, new THREE.BoxGeometry(W, HW, D), plate, 0, 0.2 + HW / 2, 0);
+  add(h, new THREE.BoxGeometry(W + 0.3, 0.45, D + 0.3), green, 0, Y0 - 0.2, 0, false);
+  for (const s of [-1, 1]) for (let k = 0; k < 7; k++) add(h, new THREE.BoxGeometry(0.25, HW - 0.6, 0.25), steel, s * (W / 2 + 0.12), 0.2 + HW / 2, -D / 2 + 2 + k * (D - 4) / 6, false);
+  // la voûte de verre, ses pignons et ses arceaux d'acier
+  add(h, new THREE.CylinderGeometry(R, R, D, 44, 1, true, Math.PI / 2, Math.PI).rotateX(Math.PI / 2), glass, 0, Y0, 0, false);
+  for (const s of [-1, 1]) add(h, new THREE.CircleGeometry(R, 44, 0, Math.PI), glass, 0, Y0, s * D / 2, false);
+  for (let k = 0; k <= 8; k++) add(h, new THREE.TorusGeometry(R + 0.05, 0.22, 6, 44, Math.PI), steel, 0, Y0, -D / 2 + k * D / 8, false);
+  for (const a of [Math.PI / 4, Math.PI / 2, 3 * Math.PI / 4]) { const b = add(h, new THREE.BoxGeometry(0.4, 0.4, D + 0.4), steel, Math.cos(a) * (R + 0.05), Y0 + Math.sin(a) * (R + 0.05), 0, false); b.rotation.z = a; }
+  // dans la serre : l'arbre d'acier aux feuilles lumineuses, des buissons qui brillent, des fleurs violettes
+  { const tr = new THREE.Group(); tr.position.set(0, Y0, -4); h.add(tr);
+    add(tr, new THREE.CylinderGeometry(0.8, 1.5, 8.5, 10), steel, 0, 4.25, 0, false);
+    const crowns = [];
+    for (let k = 0; k < 6; k++) { const a = k / 6 * TAU, br = new THREE.CatmullRomCurve3([V3(0, 6.5, 0), V3(Math.cos(a) * 2.2, 8, Math.sin(a) * 2.2), V3(Math.cos(a) * 4.2, 8.8, Math.sin(a) * 4.2)]);
+      add(tr, new THREE.TubeGeometry(br, 10, 0.32, 6), steel, 0, 0, 0, false);
+      crowns.push(add(tr, new THREE.SphereGeometry(1.9, 14, 10), mm('#5affa8', { emissive: '#2fd07a', emissiveIntensity: 0.9, roughness: 0.5 }), Math.cos(a) * 4.2, 9.4, Math.sin(a) * 4.2, false)); }
+    crowns.push(add(tr, new THREE.SphereGeometry(2.4, 14, 10), mm('#7affc0', { emissive: '#3aff8a', emissiveIntensity: 1, roughness: 0.5 }), 0, 9.9, 0, false));
+    const tg = glow(tr, 0, 9, 0, '#7affb0', 22, 0.4);
+    PS.fx.push((dt, t) => { crowns.forEach((c, i) => c.scale.setScalar(1 + 0.05 * Math.sin(t * 1.6 + i))); tg.material.opacity = 0.32 + 0.1 * Math.sin(t * 1.3); }); }
+  for (const s of [-1, 1]) for (let k = 0; k < 5; k++) { const z = -D / 2 + 4 + k * (D - 8) / 4, x = s * (R - 3.2);
+    add(h, new THREE.SphereGeometry(1.5 + (k % 2) * 0.5, 12, 9), mm(k % 2 ? '#3ad08a' : '#5ae0a0', { emissive: '#1a9a5a', emissiveIntensity: 0.5 }), x, Y0 + 1, z, false);
+    if (k % 2 === 0) add(h, new THREE.SphereGeometry(0.6, 10, 8), violet, x * 0.8, Y0 + 2.4, z + 0.8, false); }
+  glow(h, 0, Y0 + 6, 0, '#9affd0', 30, 0.22);
+  // les piliers d'angle et leurs lianes d'acier
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    const px = sx * (W / 2 + 1.1), pz = sz * (D / 2 + 1.1), H = Y0 + 5.5;
+    add(h, new THREE.CylinderGeometry(0.55, 0.7, H, 12), steel, px, H / 2, pz); add(h, new THREE.SphereGeometry(0.75, 12, 10), green, px, H + 0.4, pz, false);
+    const pts = []; for (let i = 0; i <= 40; i++) { const t = i / 40, a = t * TAU * 3 + sx; pts.push(V3(px + Math.cos(a) * 0.85, 0.3 + t * (H - 0.6), pz + Math.sin(a) * 0.85)); }
+    add(h, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 80, 0.16, 6), mm('#7a8696', { metalness: 0.85, roughness: 0.25 }), 0, 0, 0, false);
+    for (let i = 2; i < 40; i += 4) { const q = pts[i], lf = add(h, new THREE.ConeGeometry(0.28, 0.8, 4), leafM, q.x + (q.x - px) * 0.3, q.y, q.z + (q.z - pz) * 0.3, false); lf.rotation.set(Math.PI / 2, 0, Math.atan2(q.z - pz, q.x - px)); lf.scale.z = 0.3; }
+  }
+  // l'entrée (côté +z local, face au pas de tir) : un portique d'acier, des portes de verre qui coulissent
+  const fz = D / 2;
+  for (const s of [-1, 1]) add(h, new THREE.BoxGeometry(0.8, 7.2, 0.8), steel, s * 3.2, 3.6, fz + 0.4);
+  add(h, new THREE.BoxGeometry(7.6, 0.8, 0.9), steel, 0, 7.4, fz + 0.4); add(h, new THREE.BoxGeometry(6.2, 0.2, 0.2), green, 0, 6.95, fz + 0.86, false);
+  const doorM = mm('#2a4a3a', { emissive: '#7affc0', emissiveIntensity: 0.3, roughness: 0.1, transparent: true, opacity: 0.85 });
+  const leaves = [-1, 1].map(s => add(h, new THREE.BoxGeometry(2.7, 6.6, 0.14), doorM, s * 1.4, 3.5, fz + 0.95, false));
+  // l'enseigne et les engrenages qui tournent sur le pignon de verre
+  const sg = fancySign(['ARÈNE DE LUMIBRISE', 'Champion : Krostoss · Plante / Acier'], 'labo', 13); sg.position.set(0, 10.6, fz + 0.45); h.add(sg);
+  const gears = [[-2.1, 15.3, 1.5, 12, 1], [1.95, 15.3, 1.5, 12, -1], [5.6, 14.2, 1.0, 9, 1.5], [-5.7, 14.2, 1.0, 9, -1.5]].map(([x, y, r, n, sp]) => { const q = gearMesh(h, r, n, steel, green); q.position.set(x, y, fz + 0.3); return { q, sp }; });
+  // deux fleurs d'acier géantes de part et d'autre de l'entrée
+  const flowers = [];
+  for (const s of [-1, 1]) {
+    const fl = new THREE.Group(); fl.position.set(s * 8, 0.2, fz + 5); h.add(fl);
+    add(fl, new THREE.CylinderGeometry(1.4, 1.7, 0.9, 16), dark, 0, 0.45, 0);
+    add(fl, new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V3(0, 0.6, 0), V3(s * 0.5, 3, 0.2), V3(0, 5.5, 0)]), 12, 0.22, 8), steel, 0, 0, 0);
+    for (const k of [-1, 1]) { const lf = add(fl, new THREE.SphereGeometry(0.9, 10, 6), steel, k * 0.8, 2.4 + k * 0.4, 0); lf.scale.set(1.1, 0.18, 0.5); lf.rotation.z = k * 0.5; }
+    const head = new THREE.Group(); head.position.set(0, 5.6, 0); head.rotation.x = 0.5; fl.add(head);
+    for (let k = 0; k < 8; k++) { const a = k / 8 * TAU, pe = add(head, new THREE.SphereGeometry(0.85, 10, 6), steel, Math.cos(a) * 1.1, 0, Math.sin(a) * 1.1); pe.scale.set(1.2, 0.16, 0.55); pe.rotation.y = -a; }
+    add(head, new THREE.SphereGeometry(0.55, 14, 10), violet, 0, 0.15, 0, false); const fg = glow(head, 0, 0.3, 0, '#c89aff', 4, 0.7);
+    flowers.push({ head, fg, s });
+    const wx = lx + Math.cos(B.ry) * fl.position.x + Math.sin(B.ry) * fl.position.z, wz = lz - Math.sin(B.ry) * fl.position.x + Math.cos(B.ry) * fl.position.z;
+    A.REGION.colliders.push({ x: A.RX + wx, z: A.RZ + wz, r: 1.8 });
+  }
+  // les colonnes du portique (repères monde) et les obstacles du bâtiment
+  for (const s of [-1, 1]) { const X = s * 3.2, Z = fz + 0.4; A.REGION.colliders.push({ x: A.RX + lx + Math.cos(B.ry) * X + Math.sin(B.ry) * Z, z: A.RZ + lz - Math.sin(B.ry) * X + Math.cos(B.ry) * Z, r: 0.55 }); }
+  A.solid(lx, lz, D, W); PS.res.push([lx, lz, Math.hypot(W, D) / 2 + 3]);
+  A.addDoor(lx, lz, B.ry, D / 2, 'arene8', { none: true, labelY: 8.6 });
+  // l'allée lumineuse depuis le pas de tir
+  for (let x = PAD_R + 6; x < B.x - D / 2 - 2; x += 4) for (const s of [-1, 1]) { const [a, b] = RP(x, s * 3.6); add(V, new THREE.CylinderGeometry(0.22, 0.22, 0.12, 10), glowM(x % 8 < 4 ? '#3aff8a' : '#b07aff', 1.4), a, planetH(a, b) + 0.06, b, false); }
+  // l'animation : engrenages, fleurs, portes
+  const dx = A.RX + lx + Math.sin(B.ry) * (D / 2), dz = A.RZ + lz + Math.cos(B.ry) * (D / 2); let k = 0;
+  PS.fx.push((dt, t) => {
+    for (const g of gears) g.q.rotation.z = t * 0.45 * g.sp;
+    for (const f of flowers) { f.head.rotation.y = t * 0.3 * f.s; f.fg.material.opacity = 0.55 + 0.2 * Math.sin(t * 2 + f.s); }
+    const p = PS.p, near = p && (p.tpos.x - dx) ** 2 + (p.tpos.z - dz) ** 2 < 64 ? 1 : 0; k += (near - k) * Math.min(1, dt * 6);
+    leaves.forEach((l, i) => { l.position.x = (i ? 1 : -1) * (1.4 + k * 2.4); });
+  });
+}
+/* les lucioles violettes qui dansent au-dessus des hautes herbes */
+function violetDeco(V) {
+  const R = rng(31), flies = [];
+  for (const [x, z, r] of VIOLET) for (let i = 0; i < 5; i++) { const [a, b] = RP(x, z), s = glow(V, a, 0, b, i % 2 ? '#d8a0ff' : '#ff9ae8', 0.7, 0.8); flies.push({ s, a, b, r: r * 0.8, ph: R() * TAU, sp: 0.2 + R() * 0.3, y: 1.2 + R() * 2.5 }); }
+  PS.fx.push((dt, t) => { for (const f of flies) { const an = f.ph + t * f.sp; f.s.position.set(f.a + Math.cos(an) * f.r * (0.5 + 0.5 * Math.sin(an * 1.7)), BASE + f.y + Math.sin(t * 1.4 + f.ph) * 0.6, f.b + Math.sin(an) * f.r * (0.5 + 0.5 * Math.cos(an * 1.3))); f.s.material.opacity = 0.45 + 0.4 * Math.sin(t * 2.6 + f.ph); } });
+}
+/** les hautes herbes violettes : des Pokémon venus des étoiles, qu'on ne voit nulle part sur Terre */
+export function planetePatches() {
+  const mon = A.mon, J = { time: 'jour' }, N = { time: 'nuit' };
+  const sp = [
+    mon(173, 's', 'c', 1.2), mon(35, 's', 'c', 1), mon(374, 's', 'c', 1), mon(436, 's', 'c', 1), mon(337, 's', 'c', 0.9, N), mon(338, 's', 'c', 0.9, J), mon(120, 's', 'c', 0.8), mon(420, 's', 'c', 1), mon(343, 's', 'c', 0.8),
+    mon(121, 's', 'u', 0.5), mon(36, 's', 'u', 0.3), mon(375, 's', 'u', 0.4), mon(437, 's', 'u', 0.35), mon(421, 's', 'u', 0.5), mon(344, 's', 'u', 0.3), mon(345, 's', 'u', 0.4), mon(280, 's', 'u', 0.5), mon(281, 's', 'u', 0.3), mon(137, 's', 'u', 0.4), mon(433, 's', 'u', 0.5), mon(358, 's', 'u', 0.4),
+    mon(282, 's', 'r', 0.12), mon(376, 's', 'r', 0.06), mon(233, 's', 'r', 0.1), mon(470, 's', 'r', 0.12), mon(700, 's', 'r', 0.1), mon(346, 's', 'r', 0.12), mon(495, 's', 'r', 0.1), mon(387, 's', 'r', 0.1), mon(906, 's', 'r', 0.1), mon(981, 's', 'r', 0.12),
+    mon(385, 's', 'r', 0.02, N), mon(251, 's', 'r', 0.02, J), mon(492, 's', 'r', 0.025, J), mon(488, 's', 'r', 0.015, N), mon(386, 's', 'r', 0.01),   // les légendes des étoiles : Jirachi, Celebi, Shaymin, Cresselia, Deoxys
+  ];
+  const ok = (x, z) => A.REGION.walkable(x, z) && gymD(x - A.RX, z - A.RZ) > 1;
+  VIOLET.forEach(([x, z, r], i) => { const [lx, lz] = RP(x, z); A.REGION.patches.push({ lx, lz, x: A.RX + lx, z: A.RZ + lz, r, lv: i % 5 === 4 ? [57, 61] : [55, 60], spawns: sp, count: r >= 10 ? 4 : 3, ok, violet: true }); });
 }
 /* l'esplanade : un grand parvis pavé, la rosace de la place, des lampadaires, des bancs, des jardinières */
 function esplanade(V) {
@@ -458,9 +577,17 @@ export function planeteUpdate(dt, p) {
 }
 /** l'objectif affiché quand on est sur Lumibrise */
 export function planeteObjective(p) {
-  if (!p || p.island !== A.REGION || !inPlanet(p.tpos.x - A.RX)) return null;
-  const [x, z] = RP(PC8.x, PC8.z + PC8.d / 2 + 2);
-  return { t: 'Visite Lumibrise, la ville des étoiles !', s: 'Centre Pokémon au sud de la place, boutique au nord · l\'Arène de Krostoss ouvre bientôt · la LUMI-1 te ramène sur Terre', at: W(x, z) };
+  if (!p) return null;
+  const room = p.island && p.island.interior ? p.island : null, f = A.F() || {};
+  if (room ? !['arene8', 'centre8', 'boutique8'].includes(room.id) : p.island !== A.REGION || !inPlanet(p.tpos.x - A.RX)) return null;
+  const by = A.ADV.byId || {}, door = A.ADV.doorOf && A.ADV.doorOf.arene8, atDoor = door ? V3(door.x, BASE, door.z) : null;
+  if (!f.badge8) {
+    if (room && room.id === 'arene8') { const k = by.krostoss; return { t: 'Bats Krostoss, Champion de Lumibrise', s: 'Plante / Acier : le Feu est 4 fois plus efficace ; le Sol et le Combat frappent ses Pokémon Acier', at: k && k.char.group.visible ? k.char.group.position : null, room: 'arene8', badge: true }; }
+    return { t: 'Défie Krostoss à la Serre d\'Acier', s: 'L\'Arène de Lumibrise : à l\'est du spatioport, suis l\'allée de lumières vertes', at: atDoor };
+  }
+  if (room) return null;
+  const [x, z] = RP(-22, 0);
+  return { t: 'Huit badges ! Explore Lumibrise ou rentre sur Terre', s: 'Des Pokémon rares vivent dans les hautes herbes violettes, à l\'est · la LUMI-1 te ramène sur Terre', at: W(x, z) };
 }
 
 /* ---------- les habitants de Lumibrise ---------- */
@@ -479,7 +606,7 @@ export function planeteNpcs(C) {
     { id: 'orion8', name: 'Orion', title: 'Agent du spatioport', look: LOOK.agent, at: at(-25.5, -7, Math.PI / 2), talk: n => A.talk(n, [
       'Bienvenue à Lumibrise, {nom} ! Ici, la gravité est un peu plus légère : ne saute pas trop haut, tu risquerais de toucher le monorail.',
       'Le {b}Centre Pokémon{/b} est au sud de la place, la {b}Boutique{/b} au nord. Le vieux hangar rouge, en face, c\'est le cœur de la ville.',
-      'L\'Arène de {b}Krostoss{/b} ? Elle est encore en travaux : le Champion y fait pousser des lianes d\'acier. Reviens bientôt, elle ouvrira ses portes !']) },
+      'L\'Arène de {b}Krostoss{/b}, la {b}Serre d\'Acier{/b}, est à l\'est du spatioport, juste après le monorail. Suis l\'allée de lumières vertes !']) },
     { id: 'lyra8', name: 'Lyra', title: 'Astronome', look: LOOK.astronome, at: at(-49, -8, 0.6), talk: n => A.chat(n, [
       'Tu vois la grosse planète à anneaux dans le ciel ? C\'est Vespéra. Ses anneaux sont faits de glace et de poussière d\'étoiles.',
       'Les deux lunes s\'appellent Lumi et Brise. Les jours où elles s\'alignent, les Mélofée dansent autour de la fontaine.']) },
@@ -491,7 +618,8 @@ export function planeteNpcs(C) {
       'Aujourd\'hui, les fusées se posent au spatioport, et le monorail fait le tour de la ville en deux minutes. De mon temps, on y allait à pied !']) },
     { id: 'sylve8', name: 'Sylve', title: 'Botaniste', look: LOOK.botaniste, at: at(-23, 33, -1.2), talk: n => A.chat(n, [
       'Ces arbres-sucettes poussent d\'un mètre par nuit ! La terre de Lumibrise est pleine de spores de lumière.',
-      'On raconte qu\'au-delà du monorail, dans de {b}hautes herbes violettes{/b}, vivent des Pokémon qu\'on ne voit nulle part sur Terre… Mais personne n\'a encore osé y aller.']) },
+      'À l\'est, au-delà du monorail, autour de la Serre d\'Acier, poussent de {b}hautes herbes violettes{/b}. Il y vit des Pokémon qu\'on ne voit nulle part sur Terre…',
+      'Certains disent même y avoir aperçu {b}Jirachi{/b}, une nuit d\'étoiles filantes. Moi, j\'y ai surtout vu des Mélo. Des centaines de Mélo.']) },
     { id: 'gus8', name: 'Gus', title: 'Mécano', look: LOOK.mecano, at: at(-100, 37.5, 0), talk: n => A.chat(n, [
       'Ces vieilles voitures, je les retape une par une. Un jour, elles voleront toutes, comme celles qui tournent entre les tours !',
       'Mon Magnéti me sert de tournevis. Il adore ça. Enfin, je crois.']) },
@@ -503,6 +631,35 @@ export function planeteNpcs(C) {
     { id: 'capa8', name: 'Mémoria', title: 'Maîtresse des Capacités', look: C.capa, room: 'centre8', at: [-5, -8.6, 0], talk: A.talkCapa },
     { id: 'vendeur8', name: 'Cosmo', title: 'Vendeur', look: C.vendeur, room: 'boutique8', at: [5.6, -7.4, 0], talk: async n => { await A.talk(n, ['Bienvenue à la Boutique de Lumibrise ! Nos Balls ont été testées en apesanteur : elles ne ratent jamais leur cible.']); A.X().openShop({ role: 'balls', only: 'balls', name: 'Cosmo', title: 'Vendeur de Lumibrise', icon: '🛒', line: 'Des Balls venues des étoiles !' }); } },
     { id: 'soin8', name: 'Astrée', title: 'Pharmacienne', look: C.vendeuse, room: 'boutique8', at: [10.4, -7.4, 0], talk: async n => { await A.talk(n, ['Rayon soins de Lumibrise ! Ici, les Potions pétillent un peu : c\'est l\'air mentholé.']); A.X().openShop({ role: 'balls', only: 'heal', name: 'Astrée', title: 'Pharmacienne · rayon soins', icon: '🧪', line: 'Une Potion, et ça repart !' }); } },
+    // ---------- l'Arène de Krostoss : la Serre d'Acier ----------
+    { id: 'guide8', name: 'Guide de l\'Arène', look: C.guide, room: 'arene8', at: [13, 35.2, -0.9], talk: n => A.talk(n, A.F().badge8 ? ['Le Badge Spatial ! Huit badges… Tu te rends compte ? Moi, j\'en ai deux. Et l\'un des deux est un bouchon de soda.'] : [
+      'Bienvenue à la Serre d\'Acier ! Les {b}lianes d\'acier{/b} de Krostoss bloquent le passage. Pour les faire reculer, il faut remettre la serre en marche.',
+      'Les {b}quatre engrenages-fleurs{/b} doivent tous pointer leur pétale vers l\'{b}étoile{/b}, au-dessus des lianes. Mais attention : les engrenages s\'entraînent ! Quand tu en tournes un, ses voisins tournent dans l\'autre sens.',
+      'Krostoss utilise des Pokémon {b}Plante{/b} et {b}Acier{/b}. Le {b}Feu{/b} est ton meilleur ami : contre un Pokémon Plante / Acier, c\'est quatre fois plus efficace !',
+      'Le {b}Sol{/b} et le {b}Combat{/b} font très mal à ses Pokémon Acier… mais son Magnézone flotte, et son Pokémon fétiche, le {b}Bouldeneu d\'acier{/b}, connaît Séisme. Il a pensé à tout.',
+      'Ses Pokémon sont lents mais très résistants : ils endorment, empoisonnent, posent des pièges et se soignent. Prends des {b}Total Soin{/b} et des {b}Réveil{/b} !']) },
+    { id: 'mirabelle8', name: 'Mirabelle', title: 'Jardinière', look: { model: 'woman3', colors: { Shirt: '#3ad08a', Pants: '#2a3a34', Hair: '#c89aff', Jacket: '#8a95a5' } }, room: 'arene8', at: [-12.5, 12, 1.4], trainer: { team: [L5(421, 58, { moves: ['energy-ball', 'dazzling-gleam', 'leech-seed', 'protect'] }), L5(455, 58, { moves: ['power-whip', 'knock-off', 'sleep-powder', 'synthesis'] }), L5(407, 59, { moves: ['giga-drain', 'sludge-bomb', 'toxic-spikes', 'shadow-ball'] })], prize: 2900, aura: '#3aff8a', intro: ['Chut ! Tu vas réveiller les fleurs d\'acier. Elles détestent qu\'on les dérange.'], lose: ['Mes fleurs se referment… Tu as la main verte, toi.'], win: 'Une fleur fanée, ça se soigne. Un dresseur fané aussi : file au Centre Pokémon !', after: 'Krostoss arrose ses lianes d\'acier avec de l\'huile de moteur. Et elles adorent ça.' } },
+    { id: 'ferdinand8', name: 'Ferdinand', title: 'Ingénieur de la serre', look: { model: 'worker', colors: { Worker_Vest: '#a4aebc', Worker_Yellow: '#3aff8a' } }, room: 'arene8', at: [7, -1.5, -0.4], trainer: { team: [L5(82, 59, { moves: ['thunderbolt', 'flash-cannon', 'thunder-wave', 'light-screen'] }), L5(411, 59, { moves: ['iron-defense', 'body-press', 'stealth-rock', 'rock-slide'] }), L5(305, 60, { moves: ['iron-head', 'rock-slide', 'earthquake', 'rock-polish'] })], prize: 3200, aura: '#a4aebc', intro: ['C\'est moi qui graisse les engrenages de la serre. Et mes Pokémon Acier ne rouillent jamais !'], lose: ['Grincement… crac. Bon. Il va falloir resserrer quelques boulons.'], win: 'Ton équipe manque d\'huile. Repasse quand elle tournera rond !', after: 'Un conseil d\'ingénieur : garde ton Pokémon Feu pour le Bouldeneu d\'acier. C\'est lui le dernier, et c\'est lui le plus coriace.' } },
+    { id: 'krostoss', name: 'Krostoss', title: 'Champion', look: { model: 'adventurer', colors: { Green: '#3c4652', LightGreen: '#2f9a5a', Brown: '#8a95a5', Brown2: '#2a2f38', Gold: '#7affd8' }, scale: 1.14, acc: 'acier' }, room: 'arene8', at: [0, -16, 0], leader: true,
+      badge: { id: 'spatial', name: 'Badge Spatial', flag: 'badge8', n: 8, reward: { hyperball: 10 },
+        lines: ['Prends le {b}Badge Spatial{/b}. C\'est le dernier, et le plus rare : il brille même dans le noir de l\'espace.', 'Et ces 10 {b}Hyper Balls{/b}. Les hautes herbes violettes, autour de ma serre, abritent des Pokémon qu\'on ne voit nulle part sur Terre. Elles te serviront.', 'Huit badges… Sur Terre, les meilleurs dresseurs t\'attendent. Rentre avec la LUMI-1 quand tu seras prêt.'] },
+      trainer: { team: [   // le dernier Champion : des murs d'acier qui posent des pièges, endorment et se soignent, puis le Bouldeneu d'acier
+          L5(437, 60, { item: 'restes', moves: ['stealth-rock', 'gyro-ball', 'earthquake', 'light-screen'] }),
+          L5(407, 61, { item: 'ceinture_force', moves: ['giga-drain', 'sludge-bomb', 'sleep-powder', 'toxic-spikes'] }),
+          L5(462, 61, { item: 'casque_brut', moves: ['thunderbolt', 'flash-cannon', 'volt-switch', 'thunder-wave'] }),
+          L5(497, 61, { item: 'sitrus', moves: ['leaf-blade', 'leech-seed', 'protect', 'swords-dance'] }),
+          L5(376, 62, { item: 'orbe_vie', moves: ['meteor-mash', 'zen-headbutt', 'earthquake', 'bullet-punch'] }),
+          L5(465, 63, { ace: true, nick: 'Bouldeneu d\'acier', types: ['Plante', 'Acier'], tint: '#b8d8cc', aura: '#3aff8a', item: 'restes', moves: ['power-whip', 'iron-head', 'earthquake', 'leech-seed'] })], prize: 17000, aura: '#3aff8a',
+        intro: async () => {
+          await A.say('Krostoss', 'Ah ! Un dresseur venu de la Terre. Bienvenue dans ma Serre d\'Acier.');
+          await A.say('Krostoss', 'Ici, les plantes poussent sur le métal, et le métal fleurit. Il m\'a fallu vingt ans pour faire fleurir ma première liane d\'acier.');
+          Sound.p3 && Sound.p3('roar', 0.5, 0.6);
+          await A.say('Krostoss', 'Tu as sept badges. Mais le huitième ne se cueille pas comme une fleur : il faut des racines solides. Montre-moi les tiennes !');
+        },
+        aceLine: ['Bouldeneu… Déploie tes lianes d\'acier. Montre-lui que rien ne pousse plus fort que nous.'],
+        lose: ['… Mes lianes ont plié. Elles ne cassent jamais, mais elles ont plié. Bravo.'],
+        win: 'Une plante sans racines ne résiste pas à la tempête. Reviens quand ton équipe sera bien plantée.',
+        after: ['Mon Bouldeneu d\'acier est né ici. Une graine tombée d\'une météorite, au pied d\'un vieux réacteur…', 'Depuis, il pousse un peu chaque nuit. Un jour, il touchera la voûte de verre. Ce jour-là, il faudra agrandir la serre !'] } },
   ];
 }
 export const planeteWalkers = () => {

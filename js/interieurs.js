@@ -656,6 +656,74 @@ const gymExtra = (T = ROCK) => (g, room) => {
       for (const q of wisps) { const an = q.a + t * 0.25; q.h.position.set(Math.cos(an) * q.r, q.y + Math.sin(t * 1.3 + q.a) * 0.7, fz + Math.sin(an) * q.r * 1.3); q.h.material.opacity = 0.45 + 0.3 * Math.sin(t * 3 + q.a); }
     });
   }
+  if (T.deco === 'serre') {
+    // la Serre d'Acier de Krostoss : poutres d'acier riveté sous une verrière, jardinières lumineuses le long des murs,
+    // lianes d'acier qui grimpent aux murs, un grand arbre d'acier derrière l'estrade, des spores qui flottent. (Les engrenages : enigmes.js)
+    room.lampColor = '#e4ffee'; room.lampI = 190;
+    const steelM = M('#a4aebc', { metalness: 0.75, roughness: 0.28 }), darkM = M('#3c4652', { metalness: 0.6, roughness: 0.45 }), vineM = M('#7a8696', { metalness: 0.85, roughness: 0.25 });
+    const leafM = new THREE.MeshStandardMaterial({ color: '#3ad08a', emissive: '#1aa85a', emissiveIntensity: 0.55, roughness: 0.45 });
+    const glowG = new THREE.MeshStandardMaterial({ color: '#9affc8', emissive: '#3aff8a', emissiveIntensity: 1.6 }), glowV = new THREE.MeshStandardMaterial({ color: '#e0c8ff', emissive: '#b07aff', emissiveIntensity: 1.6 });
+    const halo = (col, s, op) => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: col, transparent: true, opacity: op, depthWrite: false, blending: THREE.AdditiveBlending })); sp.scale.setScalar(s); sp.userData.noToon = true; return sp; };
+    // le terrain : mousse et dalles d'acier, une grande feuille gravée au centre
+    const fz = T.fieldZ ?? -4, fd = T.fieldD || 44;
+    const mossT = canvasTex(512, 768, (c, W, H) => {
+      c.fillStyle = '#4f8a6a'; c.fillRect(0, 0, W, H);
+      for (let i = 0; i < 1600; i++) { c.fillStyle = `rgba(${R() < 0.5 ? '120,200,140' : '40,90,60'},${0.2 + R() * 0.3})`; c.beginPath(); c.arc(R() * W, R() * H, 2 + R() * 5, 0, TAU); c.fill(); }
+      c.strokeStyle = 'rgba(30,40,50,.35)'; c.lineWidth = 3; for (let x = 0; x <= W; x += 64) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, H); c.stroke(); } for (let y = 0; y <= H; y += 64) { c.beginPath(); c.moveTo(0, y); c.lineTo(W, y); c.stroke(); }
+      c.strokeStyle = '#c8d0dc'; c.lineWidth = 12; c.strokeRect(18, 18, W - 36, H - 36); c.beginPath(); c.moveTo(18, H / 2); c.lineTo(W - 18, H / 2); c.stroke();
+      c.strokeStyle = '#7affb0'; c.lineWidth = 7; c.shadowColor = '#3aff8a'; c.shadowBlur = 14;
+      c.beginPath(); c.ellipse(W / 2, H / 2, 60, 110, 0.5, 0, TAU); c.stroke(); c.beginPath(); c.moveTo(W / 2 - 55, H / 2 + 95); c.lineTo(W / 2 + 55, H / 2 - 95); c.stroke();
+      for (let k = -3; k <= 3; k++) { const x = W / 2 + k * 15, y = H / 2 - k * 26; c.beginPath(); c.moveTo(x, y); c.lineTo(x + 38, y + 10); c.stroke(); c.beginPath(); c.moveTo(x, y); c.lineTo(x - 18, y - 30); c.stroke(); }
+      c.shadowBlur = 0;
+    });
+    const mf = new THREE.Mesh(new THREE.PlaneGeometry(22, fd).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: mossT, roughness: 0.85, metalness: 0.15 })); mf.position.set(0, 0.07, fz); mf.receiveShadow = true; g.add(mf);
+    // la verrière : des poutres d'acier en travers, une verrière vert pâle au plafond
+    for (let k = 0; k < 7; k++) { const z = -d / 2 + 4 + k * (d - 8) / 6; box(g, w, 0.7, 0.7, steelM, 0, 13.2, z); for (const sx of [-1, 1]) { const brace = box(g, 0.4, 4.6, 0.4, steelM, sx * (w / 2 - 1.8), 11.4, z); brace.rotation.z = sx * 0.6; } }
+    box(g, 0.7, 0.7, d, steelM, 0, 13.5, 0);
+    const roof = new THREE.Mesh(new THREE.PlaneGeometry(w - 2, d - 2).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#c8ffe8', emissive: '#6affc0', emissiveIntensity: 0.35, transparent: true, opacity: 0.5 })); roof.position.set(0, 13.85, 0); roof.userData.noToon = true; g.add(roof);
+    // des jardinières le long des murs : buissons lumineux, fleurs violettes
+    for (const sx of [-1, 1]) {
+      box(g, 3.2, 1.2, d - 14, darkM, sx * (w / 2 - 2), 0.6, 2); room.boxes.push({ x0: room.x + sx * (w / 2 - 2) - 1.6, x1: room.x + sx * (w / 2 - 2) + 1.6, z0: room.z + 2 - (d - 14) / 2, z1: room.z + 2 + (d - 14) / 2 });
+      for (let i = 0; i < 12; i++) { const z = -d / 2 + 9 + i * (d - 16) / 11, b = new THREE.Mesh(new THREE.SphereGeometry(1 + R() * 0.6, 12, 9), leafM); b.position.set(sx * (w / 2 - 2), 1.6 + R() * 0.4, z); b.scale.y = 0.8; g.add(b);
+        if (i % 2) { const fl = new THREE.Mesh(new THREE.SphereGeometry(0.35, 10, 8), i % 4 === 1 ? glowV : glowG); fl.position.set(sx * (w / 2 - 2.6), 2.5, z + 0.5); g.add(fl); } }
+    }
+    // des lianes d'acier qui grimpent aux murs, avec leurs feuilles
+    for (const sx of [-1, 1]) for (let i = 0; i < 6; i++) {
+      const z0 = -d / 2 + 8 + i * (d - 16) / 5, pts = []; for (let k = 0; k <= 24; k++) { const t = k / 24; pts.push(new THREE.Vector3(sx * (w / 2 - 0.35), 1.2 + t * 11.5, z0 + Math.sin(t * 9 + i) * 1.3)); }
+      const vine = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 48, 0.14, 6), vineM); g.add(vine);
+      for (let k = 2; k < 24; k += 3) { const q = pts[k], lf = new THREE.Mesh(new THREE.SphereGeometry(0.4, 8, 6), leafM); lf.position.set(q.x - sx * 0.25, q.y, q.z + 0.3); lf.scale.set(0.3, 0.6, 1); g.add(lf); }
+    }
+    // des pots suspendus qui se balancent doucement
+    const pots = [];
+    for (const [x, z] of [[-14, -12], [14, -12], [-14, 8], [14, 8], [-9, 24], [9, 24]]) { const pg = new THREE.Group(); pg.position.set(x, 13, z); g.add(pg);
+      box(pg, 0.06, 3.2, 0.06, steelM, 0, -1.6, 0); const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.55, 0.9, 12), darkM); pot.position.y = -3.6; pg.add(pot);
+      for (let k = 0; k < 5; k++) { const l = new THREE.Mesh(new THREE.ConeGeometry(0.18, 1.6, 4), leafM); l.position.set(Math.cos(k * 1.3) * 0.5, -4.4, Math.sin(k * 1.3) * 0.5); l.rotation.x = Math.PI; pg.add(l); }
+      const gl = halo('#9affc8', 2.2, 0.55); gl.position.y = -3.3; pg.add(gl); pots.push(pg); }
+    // de part et d'autre de la bannière : deux arbres d'acier aux feuilles qui brillent, un engrenage qui tourne sur chaque tronc
+    const crowns = [], gearsT = [], halos = [];
+    for (const sx of [-1, 1]) {
+      const tree = new THREE.Group(); tree.position.set(sx * 16.5, 0, -d / 2 + 2.6); g.add(tree);
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 1.4, 9, 12), steelM); trunk.position.y = 4.5; tree.add(trunk);
+      for (let k = 0; k < 6; k++) { const a = Math.PI * (0.12 + k * 0.76 / 5), br = new THREE.CatmullRomCurve3([new THREE.Vector3(0, 6.5, 0), new THREE.Vector3(Math.cos(a) * 2.4, 8.3 + Math.sin(a) * 1.2, 0.4), new THREE.Vector3(Math.cos(a) * 4.6, 8.9 + Math.sin(a) * 2.2, 0.8)]);
+        tree.add(new THREE.Mesh(new THREE.TubeGeometry(br, 12, 0.3, 7), steelM)); const cr = new THREE.Mesh(new THREE.SphereGeometry(1.6, 14, 10), leafM); cr.position.set(Math.cos(a) * 4.6, 9.3 + Math.sin(a) * 2.2, 0.9); tree.add(cr); crowns.push(cr); }
+      const th = halo('#7affb0', 15, 0.35); th.position.set(0, 9.5, 1); tree.add(th); halos.push(th);
+      const gr = new THREE.Group(); gr.position.set(0, 4.2, 1.5); tree.add(gr); gearsT.push({ gr, sx });
+      gr.add(new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 0.35, 24).rotateX(Math.PI / 2), steelM));
+      for (let k = 0; k < 12; k++) { const a = k / 12 * TAU, t2 = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.55, 0.35), steelM); t2.position.set(Math.cos(a) * 1.65, Math.sin(a) * 1.65, 0); t2.rotation.z = a; gr.add(t2); }
+      const core = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.45, 18).rotateX(Math.PI / 2), glowG); core.position.z = 0.1; gr.add(core);
+      room.boxes.push({ x0: room.x + sx * 16.5 - 2, x1: room.x + sx * 16.5 + 2, z0: room.z - d / 2, z1: room.z - d / 2 + 4.6 });
+    }
+    // spores lumineuses en suspension
+    const n = 240, pos = new Float32Array(n * 3); for (let i = 0; i < n; i++) { pos[i * 3] = (R() - 0.5) * w * 0.85; pos[i * 3 + 1] = R() * 12 + 0.5; pos[i * 3 + 2] = (R() - 0.5) * d * 0.85; }
+    const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const spores = new THREE.Points(pg, new THREE.PointsMaterial({ color: '#c8ffe0', size: 0.16, transparent: true, opacity: 0.75, depthWrite: false, blending: THREE.AdditiveBlending })); spores.userData.noToon = true; spores.frustumCulled = false; g.add(spores);
+    room.fx.push(t => {
+      spores.rotation.y = t * 0.02; spores.position.y = Math.sin(t * 0.4) * 0.5;
+      pots.forEach((q, i) => { q.rotation.z = Math.sin(t * 0.8 + i) * 0.05; q.rotation.x = Math.cos(t * 0.6 + i) * 0.04; });
+      crowns.forEach((c, i) => c.scale.setScalar(1 + 0.05 * Math.sin(t * 1.5 + i))); for (const h of halos) h.material.opacity = 0.3 + 0.1 * Math.sin(t * 1.2);
+      for (const q of gearsT) q.gr.rotation.z = t * 0.35 * q.sx;
+    });
+  }
 };
 DEFS.arene = { name: 'Arène de Galetville', w: 52, d: 76, floor: ['pierre'], wall: '#7d7264', low: '#5a5046', wallH: 14, windows: 0, door: 8, music: 'tropical', extra: gymExtra(ROCK) };
 DEFS.centre.model = { src: 'assets/pokecenter-rse/scene.gltf', depth: 26, closeRight: 'Wall', closeW: 3.6, wallT: 1.7, panel: { u: [0, 0.125], v: [0.5, 0.719], w: 3.467 }, panelSide: { u: [0.25, 0.375], v: [0.5, 0.719], w: 3.467 }, enclose: { wall: '#f6ecdf', low: '#e07a2e', ceil: '#f2dcc2' }, posters: [CARTE('pika'), CARTE('meganium')], hide: ['TY_Chansey', 'Occlusion'],
@@ -720,6 +788,10 @@ DEFS.arene7.art = { banners: ['arcanin', 'darkrai', 'lunala', 'mimiki'] };
 DEFS.centre8 = { ...DEFS.centre, name: 'Centre Pokémon de Lumibrise', ox: 8300 };
 DEFS.boutique8 = { ...DEFS.boutique, name: 'Boutique de Lumibrise', ox: 8440 };
 DEFS.centre8.art = { frames: [CARTE('mew'), CARTE('arceus')], gap: 20, y: 4.2, side: [CARTE('rayquaza'), CARTE('dialga')] };
+// Lumibrise : la Serre d'Acier (Arène Plante / Acier de Krostoss)
+const SERRE = { field: '#4f8a6a', fire: ['#d8ffe8', '#3aff8a'], crystal: ['#c8ffe0', '#3aff8a'], banner: ['KROSTOSS', 'Champion · Plante / Acier'], bg: ['#1e3a30', '#0c1a16'], fg: '#c8ffe0', emblem: ['#d6dbe4', '#3aff8a'], stone: '#6f7a8a', stand: ['#4a5262', '#5a6272'], deco: 'serre', fieldZ: -10, fieldD: 30, standZ: -9, pillarZ: [-31, -25], noFlags: true };
+DEFS.arene8 = { name: 'Arène de Lumibrise', w: 52, d: 76, floor: ['carreaux', '#cdd6d2', '#b7c4be'], wall: '#55665f', low: '#2c3a36', wallH: 14, windows: 0, door: 8, music: 'sanctuaire', extra: gymExtra(SERRE), ox: 8600 };
+DEFS.arene8.art = { banners: ['meganium', 'cisayox', 'jirashi', 'lucario'] };
 DEFS.centre7.art = { frames: [CARTE('arcanin'), CARTE('mimiki')], gap: 20, y: 4.2, side: [CARTE('zarbi'), CARTE('toutenkafer')] };
 
 /* =====================================================================
@@ -727,8 +799,8 @@ DEFS.centre7.art = { frames: [CARTE('arcanin'), CARTE('mimiki')], gap: 20, y: 4.
    ===================================================================== */
 export async function buildInteriors() {
   // boîte noire autour des pièces : on ne voit pas le reste du monde depuis l'intérieur
-  const voidBox = new THREE.Mesh(new THREE.BoxGeometry(5600, 500, 500), new THREE.MeshBasicMaterial({ color: '#100c0a', side: THREE.BackSide, fog: false }));
-  voidBox.position.set(BASE.x + 2300, BASE.y + 150, BASE.z); voidBox.userData.noToon = true; voidBox.visible = false; scene.add(voidBox); ROOMS._void = voidBox;
+  const voidBox = new THREE.Mesh(new THREE.BoxGeometry(6400, 500, 500), new THREE.MeshBasicMaterial({ color: '#100c0a', side: THREE.BackSide, fog: false }));
+  voidBox.position.set(BASE.x + 2700, BASE.y + 150, BASE.z); voidBox.userData.noToon = true; voidBox.visible = false; scene.add(voidBox); ROOMS._void = voidBox;
   let i = 0; for (const [id, def] of Object.entries(DEFS)) await buildRoom(id, i++, def);
   // éclairage doux d'intérieur (déplacé dans la pièce où l'on se trouve)
   const lamp = new THREE.PointLight('#ffe2b8', 0, 70, 1.4); scene.add(lamp); ROOMS._lamp = lamp;

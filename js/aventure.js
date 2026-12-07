@@ -32,7 +32,7 @@ import { chooseStarter } from './starter.js';
 import { levelCap } from './regles.js';
 import { badgeAward } from './badges.js';
 import { initGare, gareWD, garePlateau, gareDip, gareBlocked, gareTint, gareClear, fenceSkip, gareZone, garePatches, buildGare, gareSync, gareUpdate, gareNpcs, gareWalkers, gareObjective } from './gare.js';
-import { PLANET_X, planetH, planetWD, planetBlocked, planetZone, planetGround, planeteNpcs, planeteWalkers } from './planete.js';
+import { PLANET_X, planetH, planetWD, planetBlocked, planetZone, planetGround, planeteNpcs, planeteWalkers, planetePatches } from './planete.js';
 import { NORD_Z, initNeige, neigeWD, neigeH, aeroFlat, neigeBlocked, neigeSurface, neigeGround, neigeZone, neigeFenceSkip, neigePatches, buildNeige, neigeSync, neigeUpdate, neigeNpcs, neigeWalkers, neigeObjective } from './neige.js';
 import { initSable, sablePatches, buildSable, sableSync, sableUpdate, sableNpcs, sableWalkers, sableObjective } from './sable.js';
 import { initQG, buildQG, qgSync, qgUpdate, qgNpcs, qgWalkers, qgObjective, qgSceneChars } from './qg.js';
@@ -368,6 +368,13 @@ function tallGrass(group, R) {
   sandMat.defines = mat.defines; sandMat.onBeforeCompile = mat.onBeforeCompile; sandMat.customProgramCacheKey = () => 'tallgrass-sand'; sandMat.userData.foliage = true;
   const sandCapMat = new THREE.MeshStandardMaterial({ color: '#ecd096', roughness: 1, emissive: '#7a5a28', emissiveIntensity: 0.2, flatShading: true });
   sandCapMat.defines = mat.defines; sandCapMat.onBeforeCompile = mat.onBeforeCompile; sandCapMat.customProgramCacheKey = () => 'tallgrass-sandcap'; sandCapMat.userData.foliage = true;
+  // hautes herbes violettes de Lumibrise : les mêmes brins, recolorés du violet profond au lilas lumineux
+  const violetMat = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.85, emissive: '#5a1aa8', emissiveIntensity: 0.32 });
+  violetMat.defines = mat.defines; violetMat.onBeforeCompile = mat.onBeforeCompile; violetMat.customProgramCacheKey = () => 'tallgrass-violet'; violetMat.userData.foliage = true;
+  const toViolet = g => { const v = g.clone(), c = v.attributes.color; if (!c) return v; const a = new THREE.Color('#2a0f5a'), b = new THREE.Color('#8a4ae0'), t = new THREE.Color('#f0b8ff'), q = new THREE.Color();
+    const arr = new Float32Array(c.array.length); for (let i = 0; i < c.count; i++) { const k = Math.min(1, Math.max(0, (c.getY(i) - 0.14) / 0.72)); q.copy(a).lerp(b, Math.min(1, k * 1.6)).lerp(t, Math.max(0, k - 0.6) / 0.4); arr[i * 3] = q.r; arr[i * 3 + 1] = q.g; arr[i * 3 + 2] = q.b; }
+    v.setAttribute('color', new THREE.BufferAttribute(arr, 3)); return v; };
+  const vGeos = geos.map(toViolet), vNeo = neoGeos.map(toViolet);
   for (const pt of REGION.patches) {
     const lists = geos.map(() => []), caps = [];
     const n = Math.round(pt.r * pt.r * (pt.snow || pt.sand ? 3 : 2.6));
@@ -381,9 +388,10 @@ function tallGrass(group, R) {
     if (caps.length) { const im = new THREE.InstancedMesh(capGeo, pt.sand ? sandCapMat : capMat, caps.length); caps.forEach((m, i) => im.setMatrixAt(i, m)); im.castShadow = false; im.receiveShadow = true; im.userData.kind = 'grass'; im.computeBoundingSphere(); group.add(im); }
     geos.forEach((g, k) => {
       if (!lists[k].length) return;
-      const im = new THREE.InstancedMesh(g, pt.snow ? snowMat : pt.sand ? sandMat : mat, lists[k].length); lists[k].forEach((m, i) => im.setMatrixAt(i, m));
+      const im = new THREE.InstancedMesh(pt.violet ? vGeos[k] : g, pt.snow ? snowMat : pt.sand ? sandMat : pt.violet ? violetMat : mat, lists[k].length); lists[k].forEach((m, i) => im.setMatrixAt(i, m));
       im.castShadow = false; im.receiveShadow = true; im.userData.kind = 'grass'; im.computeBoundingSphere(); group.add(im);
-      VILLAGE.swaps.push(s => { im.geometry = s !== 'ancien' ? neoGeos[k] : g; });   // nouveau style : brins aux tons plus doux
+      if (pt.violet) VILLAGE.swaps.push(s => { im.geometry = s !== 'ancien' ? vNeo[k] : vGeos[k]; });
+      else VILLAGE.swaps.push(s => { im.geometry = s !== 'ancien' ? neoGeos[k] : g; });   // nouveau style : brins aux tons plus doux
     });
   }
 }
@@ -2286,7 +2294,7 @@ export async function buildRegion(ctx) {
     const note = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 1.2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#f4f1ea' })); note.position.set(-2, 0.05, 1.5); note.rotation.y = 0.4; dr.add(note);
     g1.colliders = g1.colliders || []; } }
   await T('arenes', 'Le terrain…');
-  definePatches(); garePatches(); neigePatches(); sablePatches();
+  definePatches(); garePatches(); neigePatches(); sablePatches(); planetePatches();
   buildTerrain(group);
   await T('terrain', 'Les villes…');
   // Bourg-Pépère

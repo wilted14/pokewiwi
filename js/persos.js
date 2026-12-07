@@ -353,6 +353,23 @@ function buildAccessory(kind, sc) {
     const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.6, 6), M('#8a8f99', { metalness: 0.7 })); ant.position.set(0.18, 0.6, 0); pack.add(ant);
     const tip = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 8), M('#fff7a0', { emissive: '#ffd000', emissiveIntensity: 2 })); tip.position.set(0.18, 0.92, 0); pack.add(tip);
     item(pack, 'chest', 0, -0.1, -0.28);
+  } else if (kind === 'acier') {
+    // Krostoss (Champion Plante / Acier) : une couronne de feuilles d'acier, une liane d'acier enroulée en bandoulière
+    // avec ses feuilles lumineuses, et un petit engrenage qui flotte au-dessus de son épaule
+    const steel = M('#b4bec8', { metalness: 0.8, roughness: 0.25 }), leaf = M('#3ad08a', { emissive: '#1aa85a', emissiveIntensity: 0.7, roughness: 0.4 });
+    const crown = new THREE.Group(); const band = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.035, 6, 24), steel); band.rotation.x = Math.PI / 2; crown.add(band);
+    for (let k = 0; k < 9; k++) { const a = k / 9 * Math.PI * 2, lf = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.26, 4), k % 3 ? steel : leaf); lf.position.set(Math.cos(a) * 0.3, 0.11, Math.sin(a) * 0.3); lf.rotation.set(Math.sin(a) * 0.35, 0, -Math.cos(a) * 0.35); crown.add(lf); }
+    item(crown, 'head', 0, 0.34, 0);
+    const vine = new THREE.Group(), pts = []; for (let k = 0; k <= 20; k++) { const t = k / 20, a = t * Math.PI * 2; pts.push(new THREE.Vector3(Math.cos(a) * 0.3, (t - 0.5) * 0.7, Math.sin(a) * 0.24)); }
+    vine.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true), 40, 0.03, 5, true), steel)); vine.rotation.z = 0.7;
+    for (let k = 0; k < 20; k += 3) { const lf = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), leaf); lf.position.copy(pts[k]).multiplyScalar(1.12); lf.scale.set(1, 0.45, 1.6); vine.add(lf); }
+    item(vine, 'chest', 0, 0.05, 0);
+    const gear = new THREE.Group(), inner = new THREE.Group(); gear.add(inner);
+    const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.04, 14).rotateX(Math.PI / 2), steel); inner.add(disc);
+    for (let k = 0; k < 8; k++) { const a = k / 8 * Math.PI * 2, t = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.05, 0.04), steel); t.position.set(Math.cos(a) * 0.12, Math.sin(a) * 0.12, 0); t.rotation.z = a; inner.add(t); }
+    const core = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), M('#9affc8', { emissive: '#3aff8a', emissiveIntensity: 2.2 })); core.position.z = 0.03; inner.add(core);
+    gear.userData.anim = t => { inner.rotation.z = t * 1.6; inner.position.set(Math.cos(t * 0.9) * 0.08, Math.sin(t * 1.7) * 0.06, Math.sin(t * 0.9) * 0.08); };
+    item(gear, 'chest', -0.52, 0.62, -0.05);
   }
   return out;
 }

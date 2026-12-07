@@ -7,6 +7,7 @@
    - Combat (Lacsérène)   : frapper les mannequins dans l'ordre des ceintures → les portes du dojo coulissent
    - Dragon/Glace (Cimegivre) : glisser sur le lac gelé jusqu'aux 4 écailles du Dragon → la porte de glace vole en éclats
    - Spectre (Sables-d'Or) : tourner les miroirs de bronze pour conduire le rayon de soleil → la porte du Soleil s'enfonce
+   - Plante/Acier (Lumibrise) : tourner les engrenages-fleurs (qui s'entraînent) vers l'étoile → les lianes d'acier reculent
    Chaque énigme bloque le hall d'entrée (z > 20) ; une fois résolue, c'est sauvegardé.
    ===================================================================== */
 import { THREE, G, TAU, canvasTex, glowTex } from './core.js';
@@ -613,10 +614,94 @@ function miroirPuzzle(room) {
   return P;
 }
 
+/* ===================== 8) ARÈNE PLANTE / ACIER : les engrenages-fleurs ===================== */
+// Quatre engrenages qui s'entraînent : tourner l'un d'un quart de tour (sens horaire) fait tourner ses voisins
+// d'un quart de tour dans l'autre sens. Le but : que les quatre pétales pointent vers l'étoile (en haut).
+// (4 engrenages en ligne : toute position a une solution ; avec 5, certaines n'en auraient pas.)
+function gearPuzzle(room) {
+  const g = room.group, P = { room, flag: 'puz_arene8', badge: 'badge8', done: false, title: 'Énigme : les engrenages-fleurs', hint: 'Tourne les engrenages (E) : chacun entraîne ses voisins dans l\'autre sens. Les quatre pétales doivent viser l\'étoile', win: '⚙️ Les quatre fleurs visent l\'étoile : la serre se remet en marche et les lianes d\'acier reculent !' };
+  const halo = (col, s, op) => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: col, transparent: true, opacity: op, depthWrite: false, blending: THREE.AdditiveBlending })); sp.scale.setScalar(s); sp.userData.noToon = true; return sp; };
+  const steel = M('#a4aebc', { metalness: 0.75, roughness: 0.28 }), dark = M('#3c4652', { metalness: 0.6, roughness: 0.45 }), vineM = M('#7a8696', { metalness: 0.85, roughness: 0.25 });
+  const leafM = M('#3ad08a', { emissive: '#1aa85a', emissiveIntensity: 0.5, roughness: 0.45 });
+  const WZ = 20, GZ = 27.5, GY = 3.4, GR = 2.45, XS = [-9, -3, 3, 9];
+  // le mur de lianes d'acier en travers de la serre ; au milieu, un rideau de lianes plus épais (la porte)
+  for (const [x0, x1] of [[-26, -3.2], [3.2, 26]]) {
+    mesh(g, new THREE.BoxGeometry(x1 - x0, 0.6, 1.4), dark, (x0 + x1) / 2, 0.3, WZ);
+    for (let x = x0 + 0.6; x < x1; x += 1.1) { const pts = []; for (let k = 0; k <= 8; k++) pts.push(new THREE.Vector3(x + Math.sin(k * 1.3 + x) * 0.25, k * 0.7, WZ + Math.cos(k * 1.1 + x) * 0.3)); mesh(g, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 16, 0.16, 6), vineM); if ((x * 10 | 0) % 3 === 0) { const lf = mesh(g, new THREE.SphereGeometry(0.35, 8, 6), leafM, x + 0.2, 2 + ((x * 7) % 3), WZ + 0.35); lf.scale.set(1, 0.4, 0.6); } }
+    mesh(g, new THREE.BoxGeometry(x1 - x0, 0.5, 0.5), steel, (x0 + x1) / 2, 5.8, WZ);
+    addBox(room, x0, x1, WZ - 0.8, WZ + 0.8);
+  }
+  const curtain = new THREE.Group(); g.add(curtain);
+  for (let i = 0; i < 9; i++) { const x = -2.8 + i * 0.7, pts = []; for (let k = 0; k <= 8; k++) pts.push(new THREE.Vector3(x + Math.sin(k * 1.7 + i) * 0.2, k * 0.72, WZ + Math.cos(k * 1.2 + i) * 0.25)); curtain.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 16, 0.2, 6), vineM)); }
+  for (let i = 0; i < 10; i++) { const lf = new THREE.Mesh(new THREE.SphereGeometry(0.4, 8, 6), leafM); lf.position.set(-2.5 + (i % 5) * 1.25, 1 + (i >> 1) * 1.0, WZ + 0.4); lf.scale.set(1, 0.4, 0.6); curtain.add(lf); }
+  const gate = addBox(room, -3.2, 3.2, WZ - 0.8, WZ + 0.8);
+  // l'étoile au-dessus des lianes : elle s'allume quand les quatre fleurs la visent
+  const star = new THREE.Group(); star.position.set(0, 8.2, WZ + 0.2); g.add(star);
+  { const sh = new THREE.Shape(); for (let k = 0; k < 10; k++) { const a = Math.PI / 2 + k / 10 * TAU, r = k % 2 ? 0.55 : 1.4; sh[k ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r); } sh.closePath();
+    mesh(star, new THREE.ExtrudeGeometry(sh, { depth: 0.3, bevelEnabled: false }), M('#fff2b0', { emissive: '#ffd040', emissiveIntensity: 0.6, metalness: 0.4, roughness: 0.3 })); }
+  const sHalo = halo('#ffe080', 5, 0.35); sHalo.position.z = 0.4; star.add(sHalo);
+  // le bâti d'acier des engrenages
+  mesh(g, new THREE.BoxGeometry(26, 0.5, 1.2), dark, 0, 0.25, GZ - 0.5);
+  for (const x of [-12.6, 12.6]) mesh(g, new THREE.BoxGeometry(0.6, GY + 3.2, 0.6), steel, x, (GY + 3.2) / 2, GZ - 0.5);
+  mesh(g, new THREE.BoxGeometry(25.8, 0.4, 0.4), steel, 0, GY + 3, GZ - 0.5);
+  addBox(room, -13, 13, GZ - 1.2, GZ + 0.3);
+  // les quatre engrenages-fleurs (état : quarts de tour dans le sens horaire, 0 = le pétale vise l'étoile)
+  const START = [3, 3, 3, 1];
+  const gears = XS.map((x, i) => {
+    const base = new THREE.Group(); base.position.set(x, GY, GZ); g.add(base);
+    mesh(base, new THREE.CylinderGeometry(0.25, 0.25, 1.4, 10).rotateX(Math.PI / 2), steel, 0, 0, -0.5);
+    const rot = new THREE.Group(); base.add(rot);
+    mesh(rot, new THREE.CylinderGeometry(GR, GR, 0.4, 32).rotateX(Math.PI / 2), steel);
+    for (let k = 0; k < 14; k++) { const a = (k + (i % 2) * 0.5) / 14 * TAU, t = mesh(rot, new THREE.BoxGeometry(0.55, 0.55, 0.4), steel, Math.cos(a) * (GR + 0.2), Math.sin(a) * (GR + 0.2), 0); t.rotation.z = a; }
+    for (let k = 0; k < 4; k++) { const hole = mesh(rot, new THREE.CylinderGeometry(0.42, 0.42, 0.42, 14).rotateX(Math.PI / 2), dark, Math.cos(k * Math.PI / 2 + Math.PI / 4) * 1.4, Math.sin(k * Math.PI / 2 + Math.PI / 4) * 1.4, 0.02); void hole; }
+    // la fleur : un cœur lumineux et un grand pétale qui sert d'aiguille
+    const petalM = M('#c89aff', { emissive: '#8a4aff', emissiveIntensity: 0.7, roughness: 0.35 });
+    const petal = mesh(rot, new THREE.SphereGeometry(0.62, 14, 10), petalM, 0, 1.25, 0.32); petal.scale.set(0.75, 1.6, 0.3);
+    for (const s of [-1, 1]) { const small = mesh(rot, new THREE.SphereGeometry(0.4, 10, 8), leafM, s * 0.62, -0.45, 0.3); small.scale.set(1.2, 0.6, 0.3); small.rotation.z = s * 0.6; }
+    const heart = mesh(rot, new THREE.SphereGeometry(0.42, 14, 10), M('#fff2b0', { emissive: '#ffd040', emissiveIntensity: 0.9 }), 0, 0, 0.35);
+    const ok = halo('#7affb0', 3.2, 0); ok.position.set(0, 1.4, 0.6); rot.add(ok);
+    const gq = { i, x, s: START[i], vis: -START[i] * Math.PI / 2, rot, petalM, ok, heart };
+    rot.rotation.z = gq.vis;
+    spot(room, x, GZ + 1.7, 'Tourner l\'engrenage-fleur', async () => {
+      if (P.done) return C.say(null, 'Les quatre fleurs visent déjà l\'étoile. La serre ronronne.');
+      turn(i); C.sfx('step', 0.4); C.sfx('confirm', 0.25); check();
+    });
+    return gq;
+  });
+  // tourner l'engrenage i d'un quart de tour (horaire) : ses voisins tournent d'un quart de tour dans l'autre sens
+  function turn(i) { for (const [j, d] of [[i, 1], [i - 1, -1], [i + 1, -1]]) { const q = gears[j]; if (!q) continue; q.s = (q.s + d + 4) % 4; q.target = (q.target ?? q.vis) - d * Math.PI / 2; } }
+  plaque(room, g, -17, 34.5, ['« Quand les quatre fleurs regardent l\'étoile, la serre s\'éveille et les lianes s\'écartent. » — Krostoss', 'Chaque {b}engrenage-fleur{/b} tourne d\'un quart de tour quand tu le touches (touche E)… et ses {b}voisins{/b} tournent d\'un quart de tour {b}dans l\'autre sens{/b} : ils sont engrenés !', 'Le but : que les quatre grands pétales violets pointent vers l\'{b}étoile{/b}, tout en haut, au-dessus des lianes. Une fleur bien tournée s\'illumine de vert.'], '#8a95a5');
+  let lit = false;
+  function check() {
+    if (gears.every(q => q.s === 0) && !P.done) { lit = true; solved(P); }
+  }
+  // la solution (pour l'indice) : nombre de quarts de tour à donner à chaque engrenage, en partant de l'état actuel
+  function solution() {
+    for (let m = 0; m < 256; m++) { const x = [m & 3, (m >> 2) & 3, (m >> 4) & 3, (m >> 6) & 3];
+      if (gears.every((q, i) => (q.s + x[i] - (x[i - 1] || 0) - (x[i + 1] || 0) + 400) % 4 === 0)) return x; }
+    return null;
+  }
+  P.update = (dt) => {
+    const t = G.time;
+    for (const q of gears) { if (q.target !== undefined) { q.vis += (q.target - q.vis) * Math.min(1, dt * 8); q.rot.rotation.z = q.vis; }
+      const good = q.s === 0; q.ok.material.opacity = good ? 0.55 + 0.2 * Math.sin(t * 4 + q.i) : 0; q.petalM.emissive.set(good ? '#3aff8a' : '#8a4aff'); q.petalM.color.set(good ? '#9affc8' : '#c89aff'); }
+    const all = gears.every(q => q.s === 0); sHalo.material.opacity = all ? 0.75 + 0.2 * Math.sin(t * 5) : 0.25 + 0.08 * Math.sin(t * 2); star.rotation.y = Math.sin(t * 0.8) * 0.25;
+    if (P.anim !== undefined && P.anim < 1) { P.anim = Math.min(1, P.anim + dt * 0.4); curtain.position.y = -P.anim * 6.2; curtain.scale.y = 1 - P.anim * 0.6; }
+    void lit;
+  };
+  P.open = quiet => {
+    removeBox(room, gate);
+    if (quiet) { for (const q of gears) { q.s = 0; q.vis = 0; q.target = 0; q.rot.rotation.z = 0; } P.anim = 1; curtain.position.y = -6.2; curtain.visible = false; return; }
+    P.anim = 0; Sound.thump && Sound.thump(0.5, 70, 30, 0.6); C.sfx('door', 0.6);
+  };
+  P.focus = () => { const x = solution(); const k = x ? x.findIndex(v => v > 0) : -1; return k >= 0 ? room.toWorld(XS[k], GZ + 1.7) : room.toWorld(0, WZ); };
+  return P;
+}
+
 /** construit les énigmes (après les intérieurs) */
 export function buildPuzzles(ctx, ROOMS) {
   C = ctx; PUZZLES.length = 0;
-  for (const [id, fn] of [['arene', rockPuzzle], ['arene2', waterPuzzle], ['arene3', elecPuzzle], ['arene4', kitchenPuzzle], ['arene5', dojoPuzzle], ['arene6', glacePuzzle], ['arene7', miroirPuzzle]]) {
+  for (const [id, fn] of [['arene', rockPuzzle], ['arene2', waterPuzzle], ['arene3', elecPuzzle], ['arene4', kitchenPuzzle], ['arene5', dojoPuzzle], ['arene6', glacePuzzle], ['arene7', miroirPuzzle], ['arene8', gearPuzzle]]) {
     const room = ROOMS[id]; if (!room) continue;
     const P = fn(room); room.puzzle = P; P.gateZ = P.gateZ ?? 20; PUZZLES.push(P);
   }
