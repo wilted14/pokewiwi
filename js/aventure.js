@@ -31,7 +31,7 @@ import { pokeHouse, pokeGym, mergeByMat, doorPixTex, stoneTex, pixMat, tiledBox,
 import { chooseStarter } from './starter.js';
 import { levelCap } from './regles.js';
 import { badgeAward } from './badges.js';
-import { initGare, gareWD, garePlateau, gareDip, gareBlocked, gareTint, gareClear, fenceSkip, gareZone, garePatches, buildGare, gareSync, gareUpdate, gareNpcs, gareWalkers, gareObjective } from './gare.js';
+import { GR, initGare, gareWD, garePlateau, gareDip, gareBlocked, gareTint, gareClear, fenceSkip, gareZone, garePatches, buildGare, gareSync, gareUpdate, gareNpcs, gareWalkers, gareObjective } from './gare.js';
 import { PLANET_X, planetH, planetWD, planetBlocked, planetZone, planetGround, planeteNpcs, planeteWalkers, planetePatches } from './planete.js';
 import { NORD_Z, initNeige, neigeWD, neigeH, aeroFlat, neigeBlocked, neigeSurface, neigeGround, neigeZone, neigeFenceSkip, neigePatches, buildNeige, neigeSync, neigeUpdate, neigeNpcs, neigeWalkers, neigeObjective } from './neige.js';
 import { initSable, sablePatches, buildSable, sableSync, sableUpdate, sableNpcs, sableWalkers, sableObjective } from './sable.js';
@@ -111,7 +111,7 @@ function floorAt(x, z) { let y = -Infinity; for (const f of FLOORS) { const dx =
 const REGION = {
   id: 'lumibrise', name: 'Région de Lumibrise', onName: 'à Lumibrise', biome: 'prairie', x: RX, z: RZ, R: 330, lim: 420, limX: 620, limZ: 940,
   colliders: [], boxes: [], islets: [], shape: {}, levels: [2, 6], spawns: [], patches: [], noItems: true,
-  heightFn: (x, z) => { const lx = x - RX, lz = z - RZ, h = heightLocal(lx, lz); return Math.max(onBridge(lx, lz) ? Math.max(h, bridgeDeck()) : h, floorAt(x, z)); },   // sur le pont, on marche SUR les planches
+  heightFn: (x, z) => { const lx = x - RX, lz = z - RZ, h = heightLocal(lx, lz); return Math.max(onBridge(lx, lz) ? Math.max(h, bridgeDeck()) : h + paveLift(lx, lz), floorAt(x, z)); },   // sur le pont, on marche SUR les planches
   walkable: (x, z) => { const lx = x - RX, lz = z - RZ; return wdist(lx, lz) <= 1.5 && !(Math.abs(lz - RIVER_Z) < 4.6 && lz < -380 && !onBridge(lx, lz)) && !inSea(lx, lz); },
   blocked: (x, z) => {
     const lx = x - RX, lz = z - RZ;
@@ -204,7 +204,7 @@ function buildNature(group) {
     const lx = -400 + R() * 620, lz = 290 - R() * 1140, d = wdist(lx, lz); if (d > 1 || d < -40) continue;
     if (Math.abs(lz - RIVER_Z) < 9 || rectD(lx, lz, RECTS.brume) < 2) continue;
     const dp = lz < 170 && lz > -110 ? lineD(lx, lz, PATH) : 99; if (dp < 5) continue;
-    if (inPatch(lx, lz) || inBourgSol(lx, lz, -1) || nearBuilding(lx, lz) || rectD(lx, lz, RECTS.arene) < 3 || gareClear(lx, lz)) continue;
+    if (inPatch(lx, lz) || inBourgSol(lx, lz, -1) || townSolK(lx, lz) > 0.3 || nearBuilding(lx, lz) || rectD(lx, lz, RECTS.arene) < 3 || gareClear(lx, lz)) continue;
     const r = R();
     if (d > -5 && r < 0.45) add('bush', lx, lz, 0.9 + R() * 0.6, { col: 0.9 });
     else if (r < 0.8) add('bloom', lx, lz, 0.9 + R() * 0.5, { cast: false });
@@ -370,6 +370,12 @@ function grassClump(R) {
   const n = g.attributes.normal; for (let i = 0; i < n.count; i++) { n.setXYZ(i, n.getX(i) * 0.35, 1, n.getZ(i) * 0.35); } n.needsUpdate = true; g.normalizeNormals();
   return g;
 }
+/** une touffe peut-elle pousser ici ? (au Grand Nord et aux Sables d'Or, la distance vaut 0 à l'intérieur : on teste la neige, le sable ; dans la prairie de Lacsérène, le test de la zone elle-même) */
+function grassOff(pt, lx, lz) {
+  if (pt.snow || pt.sand) return wdist(lx, lz) > 0.5 || neigeBlocked(lx, lz) || neigeSurface(lx, lz);
+  if (pt.meadow) return !pt.ok(RX + lx, RZ + lz);
+  return wdist(lx, lz) > -0.8 || (Math.abs(lz - RIVER_Z) < 6 && lz < -380);
+}
 function tallGrass(group, R) {
   const geos = [grassClump(R), grassClump(R), grassClump(R)], neoGeos = geos.map(softenGeo);
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.95 });
@@ -415,7 +421,7 @@ function tallGrass(group, R) {
     const n = Math.round(pt.r * pt.r * (pt.snow || pt.sand ? 3 : 2.6));
     for (let i = 0; i < n; i++) {
       const a = R() * TAU, d = Math.sqrt(R()) * (pt.r + 0.8), lx = pt.lx + Math.cos(a) * d, lz = pt.lz + Math.sin(a) * d;
-      if ((pt.snow || pt.sand ? wdist(lx, lz) > 0.5 || neigeBlocked(lx, lz) || neigeSurface(lx, lz) : wdist(lx, lz) > -0.8) || (Math.abs(lz - RIVER_Z) < 6 && lz < -380)) continue;   // au Grand Nord, la distance vaut 0 (et pas moins) à l'intérieur
+      if (grassOff(pt, lx, lz)) continue;   // au Grand Nord, la distance vaut 0 (et pas moins) à l'intérieur
       const edge = 1 - smooth(pt.r - 1.5, pt.r + 0.8, d), sc = (0.75 + R() * 0.4) * (0.55 + 0.45 * edge);
       const m = compose(RX + lx, heightLocal(lx, lz) - 0.15, RZ + lz, 0, R() * TAU, 0, sc * 1.15, sc * (1 + R() * 0.25), sc * 1.15);
       lists[i % 3].push(m); if ((pt.snow || pt.sand) && R() < 0.62) caps.push(m);
@@ -426,7 +432,7 @@ function tallGrass(group, R) {
       const R4 = rnd(Math.round(pt.lx * 31 + pt.lz * 17) | 0);
       for (let i = 0; i < n * 4.5; i++) {
         const a = R4() * TAU, d = Math.sqrt(R4()) * (pt.r + 0.6), lx = pt.lx + Math.cos(a) * d, lz = pt.lz + Math.sin(a) * d;
-        if ((pt.snow || pt.sand ? wdist(lx, lz) > 0.5 || neigeBlocked(lx, lz) || neigeSurface(lx, lz) : wdist(lx, lz) > -0.8) || (Math.abs(lz - RIVER_Z) < 6 && lz < -380)) continue;
+        if (grassOff(pt, lx, lz)) continue;
         const edge = 1 - smooth(pt.r - 1.5, pt.r + 0.6, d), sc = (0.8 + R4() * 0.4) * (0.6 + 0.4 * edge);
         plists[Math.floor(R4() * pool.length)].push(compose(RX + lx, heightLocal(lx, lz) - 0.15, RZ + lz, 0, R4() * TAU, 0, sc * 1.6, sc * (1.1 + R4() * 0.3), sc * 1.6));
       }
@@ -457,7 +463,7 @@ function grassUnderlay(pg, pt) {
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i), z = pos.getZ(i), lx = pt.lx + x, lz = pt.lz + z, d = Math.hypot(x, z);
     pos.setY(i, heightLocal(lx, lz) + 0.05);
-    const a = (1 - smooth(pt.r - 1, pt.r + 2.6, d)) * (wdist(lx, lz) > -0.8 ? 0 : 0.72);
+    const a = (1 - smooth(pt.r - 1, pt.r + 2.6, d)) * (grassOff(pt, lx, lz) ? 0 : 0.72);
     col[i * 4] = c.r; col[i * 4 + 1] = c.g; col[i * 4 + 2] = c.b; col[i * 4 + 3] = a;
   }
   geo.setAttribute('color', new THREE.BufferAttribute(col, 4)); geo.computeVertexNormals();
@@ -475,7 +481,7 @@ export function groundKind(x, z, isl) {
   if (lx > PLANET_X) return planetGround(lx, lz);
   if (rectD(lx, lz, RECTS.ponton) <= 0 || onBridge(lx, lz)) return 'bois';
   if (rectD(lx, lz, RECTS.arene) <= 0) return 'terre';
-  if (inBourgSol(lx, lz, -2)) return 'pave';   // Bourg-Pépère : dalles de pierre
+  if (inBourgSol(lx, lz, -2) || townSolK(lx, lz) > 0.5) return 'pave';   // Bourg-Pépère et les autres villes : dalles de pierre
   if (heightLocal(lx, lz) < 1.5 || (lz < -838 && rectD(lx, lz, RECTS.plage) < 2)) return 'sable';
   if (rectD(lx, lz, [-372, -248, -462, -328]) <= 0 || rectD(lx, lz, [-6, 130, -840, -660]) <= 0 || rectD(lx, lz, [-36, 36, 176, 206]) < 1 || rectD(lx, lz, [-6, 6, 160, 262]) < 0.5 || rectD(lx, lz, [-60, 64, -200, -128]) <= 0) return 'pave';
   const dp = lz < 172 && lz > -112 ? lineD(lx, lz, PATH) : 1e9;
@@ -1100,6 +1106,58 @@ const BOURG_CHEMINS = [
   [[31.4, 194.3], [24, 194.3], [18, 198], [1, 198]], // Laboratoire du Prof. Fougère (porte décalée vers le sud)
   [[1, 232], [12, 232], [16, 222]],                  // l'étal du revendeur
 ];
+/* ---------- les autres villes : le même sol de dalles que Bourg-Pépère (Cimegivre et Sables-d'Or gardent la neige et le sable) ----------
+   r : rectangle couvert ; k : où la pierre s'arrête à l'intérieur (eau, plage, étangs) */
+const TOWN_SOLS = [
+  { id: 'Galetville', r: RECTS.ville },
+  { id: 'Port-Brume', r: [RECTS.brume[0], RECTS.brume[1], -834, RECTS.brume[3]], k: (lx, lz, h) => smooth(1.9, 3.1, h) },   // pas sur la plage ni sur les quais
+  { id: 'Mont-Éclair', r: RECTS.eclair },
+  { id: 'Castelmijot', r: RECTS.mijot },
+  { id: 'Lacsérène', get r() { return GR.lacV; }, k: lx => 1 },   // lu au moment voulu (gare.js est un autre module)
+];
+TOWN_SOLS[4].k = (lx, lz) => 1 - smooth(0.04, 0.5, gareDip(lx, lz) + gareDip(lx + 1.5, lz) * 0.5 + gareDip(lx, lz + 1.5) * 0.5 + gareDip(lx - 1.5, lz) * 0.5 + gareDip(lx, lz - 1.5) * 0.5);   // le ruisseau et les bassins restent dans l'herbe
+/** les dalles et les pas japonais sont posés au-dessus du terrain : on marche dessus (et pas les pieds dedans) */
+function paveLift(lx, lz) {
+  if (VILLAGE.style === 'ancien') return 0;
+  if (inBourgSol(lx, lz)) {
+    const [x0, x1, z0, z1] = BOURG_SOL, inner = Math.min(lx - x0, x1 - lx, lz - z0, z1 - lz), k = smooth(0, 5, inner + (fbm(lx * 0.09, lz * 0.09, 3) - 0.5) * 6);
+    let dp = 99; for (const l of BOURG_CHEMINS) dp = Math.min(dp, lineD(lx, lz, l));
+    return Math.max(PAVE_Y * smooth(0, 0.04, k), STONE_Y * (1 - smooth(1.1, 1.45, dp)));
+  }
+  return PAVE_Y * smooth(0, 0.04, townSolK(lx, lz));
+}
+const PAVE_Y = 0.07, STONE_Y = 0.2;   // hauteur de la nappe de dalles, du dessus des pas japonais
+/** part de dalles à cet endroit (0 : pas de dalles, 1 : en plein dedans) */
+function townSolK(lx, lz) {
+  for (const t of TOWN_SOLS) { const [x0, x1, z0, z1] = t.r; if (lx < x0 || lx > x1 || lz < z0 || lz > z1) continue;
+    const inner = Math.min(lx - x0, x1 - lx, lz - z0, z1 - lz), n = fbm(lx * 0.09, lz * 0.09, 3);
+    return smooth(0, 5, inner + (n - 0.5) * 6) * (t.k ? t.k(lx, lz, heightLocal(lx, lz)) : 1); }
+  return 0;
+}
+/** une nappe de dalles qui épouse le relief : alpha par sommet (bords fondus), assombrie sous les chemins (lanes) */
+function dallesSheet(wrap, tex, rect, kFn, lanes = []) {
+  const [x0, x1, z0, z1] = rect, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, TILE = 6.5;
+  const geo = new THREE.PlaneGeometry(x1 - x0, z1 - z0, Math.round(x1 - x0), Math.round(z1 - z0)).rotateX(-Math.PI / 2);
+  const pos = geo.attributes.position, uv = geo.attributes.uv, col = new Float32Array(pos.count * 4);
+  for (let i = 0; i < pos.count; i++) {
+    const lx = cx + pos.getX(i), lz = cz + pos.getZ(i), n = fbm(lx * 0.09, lz * 0.09, 3);
+    pos.setXYZ(i, RX + lx, heightLocal(lx, lz) + PAVE_Y, RZ + lz); uv.setXY(i, lx / TILE, lz / TILE);
+    const v = 0.88 + n * 0.2, dp = lanes.length ? Math.min(...lanes.map(l => lineD(lx, lz, l))) : 99, lane = (1 - smooth(1.5, 2.4, dp)) * 0.62;   // bordure de terre sombre sous les chemins : on les voit de loin
+    col[i * 4] = v * 1.02 * (1 - lane) + 0.36 * lane; col[i * 4 + 1] = v * (1 - lane) + 0.29 * lane; col[i * 4 + 2] = v * 0.96 * (1 - lane) + 0.2 * lane; col[i * 4 + 3] = kFn(lx, lz);
+  }
+  // on retire les triangles entièrement transparents (eau, plage) : moins de surface dessinée
+  const idx = geo.index.array, keep = []; for (let t = 0; t < idx.length; t += 3) if (col[idx[t] * 4 + 3] > 0.01 || col[idx[t + 1] * 4 + 3] > 0.01 || col[idx[t + 2] * 4 + 3] > 0.01) keep.push(idx[t], idx[t + 1], idx[t + 2]);
+  geo.setIndex(keep); geo.setAttribute('color', new THREE.BufferAttribute(col, 4)); geo.computeVertexNormals(); geo.computeBoundingSphere();
+  const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: tex, vertexColors: true, transparent: true, roughness: 0.92, polygonOffset: false }));
+  m.receiveShadow = true; m.userData.noFloor = true; m.renderOrder = -1; wrap.add(m); return m;
+}
+async function townSols(group) {
+  const tex = await new THREE.TextureLoader().loadAsync('assets/sol/dalles.jpg').catch(() => null); if (!tex) return;
+  tex.wrapS = tex.wrapT = THREE.MirroredRepeatWrapping; tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+  const wrap = new THREE.Group(); wrap.userData.noCull = true; group.add(wrap);
+  for (const t of TOWN_SOLS) { const [x0, x1, z0, z1] = t.r; dallesSheet(wrap, tex, t.r, (lx, lz) => { const inner = Math.min(lx - x0, x1 - lx, lz - z0, z1 - lz), n = fbm(lx * 0.09, lz * 0.09, 3); return smooth(0, 5, inner + (n - 0.5) * 6) * (t.k ? t.k(lx, lz, heightLocal(lx, lz)) : 1); }); }
+  const vis = s => { wrap.visible = s !== 'ancien'; }; vis(VILLAGE.style); VILLAGE.swaps.push(vis);
+}
 async function bourgSol(group) {
   const tl = new THREE.TextureLoader(), soft = p => p.catch(e => { console.warn('Sol du bourg', e); return null; });
   const [tex, ptex, gl] = await Promise.all([soft(tl.loadAsync('assets/sol/dalles.jpg')), soft(tl.loadAsync('assets/sol/pas-japonais.jpg')), soft(new GLTFLoader().loadAsync('assets/sol/pas/scene.gltf'))]);
@@ -1107,18 +1165,8 @@ async function bourgSol(group) {
   // 1) dalles : une nappe qui épouse le relief, fondue sur les bords (texture en miroir : pas de couture visible)
   if (tex) {
     tex.wrapS = tex.wrapT = THREE.MirroredRepeatWrapping; tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
-    const [x0, x1, z0, z1] = BOURG_SOL, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, TILE = 6.5;
-    const geo = new THREE.PlaneGeometry(x1 - x0, z1 - z0, x1 - x0, z1 - z0).rotateX(-Math.PI / 2);
-    const pos = geo.attributes.position, uv = geo.attributes.uv, col = new Float32Array(pos.count * 4);
-    for (let i = 0; i < pos.count; i++) {
-      const lx = cx + pos.getX(i), lz = cz + pos.getZ(i), inner = Math.min(lx - x0, x1 - lx, lz - z0, z1 - lz), n = fbm(lx * 0.09, lz * 0.09, 3);
-      pos.setXYZ(i, RX + lx, heightLocal(lx, lz) + 0.07, RZ + lz); uv.setXY(i, lx / TILE, lz / TILE);
-      const v = 0.88 + n * 0.2, dp = Math.min(...BOURG_CHEMINS.map(l => lineD(lx, lz, l))), lane = (1 - smooth(1.5, 2.4, dp)) * 0.62;   // bordure de terre sombre sous les chemins : on les voit de loin
-      col[i * 4] = v * 1.02 * (1 - lane) + 0.36 * lane; col[i * 4 + 1] = v * (1 - lane) + 0.29 * lane; col[i * 4 + 2] = v * 0.96 * (1 - lane) + 0.2 * lane; col[i * 4 + 3] = smooth(0, 5, inner + (n - 0.5) * 6);
-    }
-    geo.setAttribute('color', new THREE.BufferAttribute(col, 4)); geo.computeVertexNormals(); geo.computeBoundingSphere();
-    const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: tex, vertexColors: true, transparent: true, roughness: 0.92, polygonOffset: false }));
-    m.receiveShadow = true; m.userData.noFloor = true; m.renderOrder = -1; wrap.add(m);
+    const [x0, x1, z0, z1] = BOURG_SOL;
+    dallesSheet(wrap, tex, BOURG_SOL, (lx, lz) => { const inner = Math.min(lx - x0, x1 - lx, lz - z0, z1 - lz), n = fbm(lx * 0.09, lz * 0.09, 3); return smooth(0, 5, inner + (n - 0.5) * 6); }, BOURG_CHEMINS);
   }
   // 2) pas japonais : la dalle du pack (9 pierres plates) est couchée puis posée bout à bout le long de chaque chemin ; ce sont de vrais objets (on marche dessus)
   if (gl) {
@@ -1139,7 +1187,7 @@ async function bourgSol(group) {
           const [ax, az] = line[k], [bx, bz] = line[k + 1], L = Math.hypot(bx - ax, bz - az), dx = (bx - ax) / L, dz = (bz - az) / L, n = Math.max(1, Math.round(L / TL)), step = L / n;
           for (let i = 0; i < n; i++) {
             const lx = ax + dx * step * (i + 0.5), lz = az + dz * step * (i + 0.5), flip = R() < 0.5, mx = R() < 0.5 ? 1 : -1;
-            const g = tile.clone(); g.applyMatrix4(m4.compose(new THREE.Vector3(RX + lx, heightLocal(lx, lz) + 0.2, RZ + lz), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.atan2(dx, dz) + (flip ? Math.PI : 0), 0)), new THREE.Vector3(mx, 1, step / TL)));
+            const g = tile.clone(); g.applyMatrix4(m4.compose(new THREE.Vector3(RX + lx, heightLocal(lx, lz) + STONE_Y, RZ + lz), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.atan2(dx, dz) + (flip ? Math.PI : 0), 0)), new THREE.Vector3(mx, 1, step / TL)));
             if (mx < 0 && g.index) g.index.array.reverse();   // dalle retournée en miroir : on remet les faces à l'endroit
             parts.push(g);
           }
@@ -2509,7 +2557,7 @@ export async function buildRegion(ctx) {
   kprop(group, 'stall-green', 16, 210, 0, 4.2, 2.4); kprop(group, 'stall-red', 24, -162, 0, 4.2, 2.4); kprop(group, 'stall-red', 28, -700, 0, 4.2, 2.4);
   for (const [lx, lz, ry] of [[16, 210, 0], [24, -162, 0], [28, -700, 0], [-300, -398, Math.PI]]) { const sg = fancySign(['Revendeur', 'Je rachète vos Pokémon !'], 'marche', 4.6); sg.position.set(RX + lx, heightLocal(lx, lz) + 6.6, RZ + lz); sg.rotation.y = ry; group.add(sg); }
   decorateWorld(group);
-  await bourgSol(group);   // Bourg-Pépère : dalles de pierre et pas japonais vers chaque maison
+  await bourgSol(group); townSols(group);   // Bourg-Pépère : dalles de pierre et pas japonais vers chaque maison
   await T('decor', 'Les panneaux et les habitants…');
   signpost(group, 10, 158, ['Bourg-Pépère', 'Même les Roucool font la grasse mat\'']);
   signpost(group, -12, -100, ['Galetville', 'La ville au cœur de pierre (et tendre)']);

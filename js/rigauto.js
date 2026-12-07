@@ -69,6 +69,7 @@ export async function buildRigged(R, baseData, loader) {
     placeAt(B['UpperLeg' + S], M(J.hip)); aimAt(B['UpperLeg' + S], B['LowerLeg' + S], M(J.knee)); aimAt(B['LowerLeg' + S], B['LowerLeg' + S + '_end'], M(J.ankle));
   }
   root.updateMatrixWorld(true);
+  const restQ = {}; for (const n of ['Neck', 'Head']) restQ[n] = B[n].getWorldQuaternion(new THREE.Quaternion());   // orientation du cou et de la tête du modèle source (pose de liaison)
   // 2. les segments d'os (pour les poids)
   const P = n => wpos(B[n]);
   const segs = [
@@ -147,9 +148,22 @@ export async function buildRigged(R, baseData, loader) {
       if (R.fingers && /^(Index|Middle|Ring|Pinky|Thumb)[0-9][LR]$/.test(bn)) continue;   // doigts pilotés à la main (poing en courant)
       if (t.name.endsWith('.position')) { if (bn !== 'Body') continue;   // (les épaules aussi ont une piste de position : on garde celle du modèle)
         const t2 = t.clone(); for (let i = 0; i < t2.values.length; i++) t2.values[i] *= ry; tracks.push(t2); }
-      else tracks.push(t);
+      else tracks.push(R.straightHead && /^(Neck|Head)$/.test(bn) ? t.clone() : t);   // (copie : on va les corriger sans toucher au modèle de base)
     }
     const c2 = new THREE.AnimationClip(c.name, c.duration, tracks); clips[k] = c2; anims.push(c2);
+  }
+  /* 5. tête droite : au repos, le cou et la tête du modèle de base penchent en avant ; sur un modèle aux proportions différentes,
+     la tête pique du nez. On tourne leurs pistes pour qu'à la première image du repos, cou et tête retrouvent l'orientation du modèle source
+     (les mouvements de l'animation sont gardés, seul le décalage fixe disparaît) ; R.headUp ajoute un léger redressement (radians) */
+  const neu = clips.Idle_Neutral || clips.Idle;
+  if (R.straightHead && neu) for (const n of ['Neck', 'Head']) {
+    const mx = new THREE.AnimationMixer(root); mx.clipAction(neu).play(); mx.update(0); root.updateMatrixWorld(true);
+    const Pq = B[n].parent.getWorldQuaternion(new THREE.Quaternion()), Wq = B[n].getWorldQuaternion(new THREE.Quaternion());
+    const D = restQ[n].clone().multiply(Wq.invert());
+    if (n === 'Head' && R.headUp) D.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -R.headUp));
+    const corr = Pq.clone().invert().multiply(D).multiply(Pq), q = new THREE.Quaternion();
+    for (const c of anims) for (const t of c.tracks) if (t.name === n + '.quaternion') for (let i = 0; i < t.values.length; i += 4) { q.fromArray(t.values, i).premultiply(corr); q.toArray(t.values, i); }
+    mx.stopAllAction(); mx.uncacheRoot(root);
   }
   return { scene: root, animations: anims, clips, skeleton, atlases: [...byTex.keys()], recolor: byTex.size ? multiRecolorer(byTex) : null };
 }

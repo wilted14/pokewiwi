@@ -1374,7 +1374,7 @@ export const gareWalkers = () => [
    ===================================================================== */
 export function garePatches() {
   const mon = A.mon, ok = (x, z) => A.REGION.walkable(x, z) && !gareBlocked(x - A.RX, z - A.RZ);
-  const P = (lx, lz, r, lv, spawns, count) => A.REGION.patches.push({ lx, lz, x: A.RX + lx, z: A.RZ + lz, r, lv, spawns, count, ok });
+  const P = (lx, lz, r, lv, spawns, count) => A.REGION.patches.push({ lx, lz, x: A.RX + lx, z: A.RZ + lz, r, lv, spawns, count, ok, meadow: true });
   const J = { time: 'jour' }, N = { time: 'nuit' };
   const prairie = [
     mon(28, 's', 'c', 1.6), mon(232, 's', 'u', 1), mon(111, 's', 'u', 0.9),   // Sol

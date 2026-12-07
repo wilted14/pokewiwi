@@ -123,7 +123,6 @@ export function neigeGround(lx, lz) {
   const sg = sableGround(lx, lz); if (sg) return sg;
   if (onBridgeN(lx, lz)) return 'bois';
   for (const [x, z, r] of ICE) if ((lx - x) ** 2 + (lz - z) ** 2 < r * r) return 'carreaux';
-  if (rectD(lx, lz, CITY) <= 0 && STREETS.some(s => lineD(lx, lz, s) < 3.4)) return 'pave';
   return 'neige';
 }
 /** nom de la zone (bannière, musique, ambiance) */
@@ -343,7 +342,7 @@ function buildTerrainN(g) {
     const dr6 = Math.min(lineD(lx, lz, R6), lineD(lx, lz, LEG_PATH)); tk = Math.max(tk, 1 - smooth(3, 7, dr6));
     if (dr6 < 3.4) c.lerp(cPath, 0.3);
     if (rectD(lx, lz, SA) < 4) tk = Math.max(tk, 0.5);
-    if (rectD(lx, lz, CITY) <= 0) { tk = Math.max(tk, 0.6); for (const s of STREETS) if (lineD(lx, lz, s) < 3.6) { c.lerp(cStreet, 0.62); sk *= 0.35; } if (Math.hypot(lx - PLAZA[0], lz - PLAZA[1]) < PLAZA[2]) { c.lerp(cStreet, 0.5); sk *= 0.5; } }
+    if (rectD(lx, lz, CITY) <= 0) { tk = Math.max(tk, 0.6); for (const s of STREETS) if (lineD(lx, lz, s) < 3.6) { c.lerp(cStreet, 0.22); tk = 1; } if (Math.hypot(lx - PLAZA[0], lz - PLAZA[1]) < PLAZA[2]) { c.lerp(cStreet, 0.18); tk = Math.max(tk, 0.85); } }   // rues et place de Cimegivre : neige tassée, pleine de traces
     if (Math.abs(lz - RAV.z) < 7 && h < ROUTE_H(lz) - 12) { c.lerp(cIce, 0.85); sk *= 0.15; }
     sk *= smooth(0.2, 1.4, h) * (1 - sableK(lx, lz));
     snw[i * 2] = sk; snw[i * 2 + 1] = tk;
@@ -778,7 +777,7 @@ export function neigePatches() {
     mon(58, 's', 'u', 0.5), mon(77, 's', 'r', 0.3), mon(228, 's', 'u', 0.5, N), mon(126, 's', 'r', 0.2),   // Feu (pour se réchauffer)
     mon(478, 's', 'r', 0.1), mon(473, 's', 'r', 0.08), mon(471, 's', 'r', 0.12), mon(866, 's', 'r', 0.1), mon(131, 's', 'r', 0.06),   // raretés du Grand Nord
   ];
-  for (const [lx, lz, r, lv] of [[-24, 1150, 7, [40, 42]], [30, 1372, 9, [40, 42]], [62, 1394, 10, [41, 43]], [44, 1420, 8, [41, 43]], [80, 1364, 7, [40, 42]], [-30, 1482, 6, [41, 43]],
+  for (const [lx, lz, r, lv] of [[-24, 1150, 7, [40, 42]], [30, 1372, 9, [40, 42]], [62, 1394, 10, [41, 43]], [44, 1420, 8, [41, 43]], [80, 1364, 7, [40, 42]], [-44, 1480, 6, [41, 43]],
     [-160, 1614, 9, [42, 44]], [-100, 1664, 9, [42, 44]], [-170, 1706, 8, [43, 45]], [48, 1664, 8, [42, 44]], [2, 1622, 8, [42, 44]], [-34, 1676, 6, [43, 45]]]) P(lx, lz, r, lv, neige, 4);
 }
 
@@ -841,8 +840,7 @@ export function snowPrint(x, z, yaw, side, k = 1) {
 export function snowSink(x, z) {
   if (!A || !NS.north) return 0;
   const lx = x - A.RX, lz = z - A.RZ; if (lz < NORD_Z || lz > NB[3] || sableK(lx, lz) > 0.3 || neigeGround(lx, lz) !== 'neige') return 0;
-  for (const [dx, dz, r] of DRIFT) if ((lx - dx) ** 2 + (lz - dz) ** 2 < r * r * 0.8) return 0.2;
-  return 0.07;
+  return 0;   // on marche SUR la neige : les pieds ne s'enfoncent plus (les traces de pas suffisent)
 }
 function updatePrints(dt) {
   if (!PR.im) return; let any = false;

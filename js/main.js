@@ -1463,7 +1463,7 @@ function footPhysics(p, dt) {
   const si = tr._fb ? tr.steps : Math.floor(p.walkPhase / Math.PI); if (si !== p.lastStep) { p.lastStep = si; if (walking && p.tGround) { const gk = groundKind(p.tpos.x, p.tpos.z, isl); Sound.step(gk, spd > 10 ? 1.25 : 1); if ((gk === 'neige' || gk === 'sable') && isl === REGION) snowPrint(p.tpos.x, p.tpos.z, p.tyaw, si & 1 ? 1 : -1, (tr.height || 2.9) / 2.9); if (spd > 10 && p.tpos.y > 0.05 && !isl.interior) dust(p.tpos, 2, 0.45, DUST_COL[gk] || DUST_COL.herbe); } }
   // dans la neige du Grand Nord, les pieds s'enfoncent (beaucoup plus dans les congères)
   p.sink = lerp(p.sink || 0, p.tGround && isl === REGION ? snowSink(p.tpos.x, p.tpos.z) : 0, 1 - Math.exp(-dt * 8));
-  tr.group.position.set(p.tpos.x, p.tpos.y - p.sink + (walking ? Math.abs(Math.sin(p.walkPhase)) * 0.08 : 0), p.tpos.z);
+  tr.group.position.set(p.tpos.x, p.tpos.y + 0.02 - p.sink + (walking ? Math.abs(Math.sin(p.walkPhase)) * 0.08 : 0), p.tpos.z);
   tr.group.rotation.y = enc ? lerpAngle(tr.group.rotation.y, p.tyaw, kk) : p.tyaw;
   if (isl.port) return;
   for (const c of chests) {

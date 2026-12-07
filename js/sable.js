@@ -102,7 +102,6 @@ export function sableSurface(lx, lz) {
 export function sableGround(lx, lz) {
   if (lx < 110 || lz < 1640) return null;
   if (lx < 200) return 'pierre';
-  if ((rectD(lx, lz, CITY7) <= 0 || rectD(lx, lz, SPACE) <= 0) && (STREETS7.some(s => lineD(lx, lz, s) < 3.4) || Math.hypot(lx - PLAZA7[0], lz - PLAZA7[1]) < PLAZA7[2])) return 'pave';
   if (rectD(lx, lz, SPACE) <= 0) return 'pave';
   return 'sable';
 }
@@ -176,7 +175,7 @@ export function sandWeights(lx, lz, h, out = [0, 0]) {
   let sw = smooth(185, 255, lx), dm = clamp((1 - dunesRidge(lx, lz)) * 0.75 + (n - 0.5) * 0.9 + fbm(lx * 0.011 + 7, lz * 0.011, 2) * 0.5 - 0.3, 0, 1);
   if (d > 6) sw *= 1 - smooth(6, 40, d) * (0.35 + 0.35 * n2) * 0.8;                       // la roche des mesas reprend le dessus
   const pd = lineD(lx, lz, R7); if (pd < 4.5) dm = Math.max(dm, smooth(4.5, 2, pd) * 0.85);  // la route : sable piétiné
-  if (rectD(lx, lz, CITY7) <= 0) { for (const s of STREETS7) if (lineD(lx, lz, s) < 3.6) sw *= 0.3; if (Math.hypot(lx - PLAZA7[0], lz - PLAZA7[1]) < PLAZA7[2]) sw *= 0.25; }
+  if (rectD(lx, lz, CITY7) <= 0) { for (const s of STREETS7) if (lineD(lx, lz, s) < 3.6) dm = 1; if (Math.hypot(lx - PLAZA7[0], lz - PLAZA7[1]) < PLAZA7[2]) dm = Math.max(dm, 0.8); }   // rues et place de Sables-d'Or : sable piétiné
   if (rectD(lx, lz, SPACE) <= 0) sw *= 0.12;
   for (const [x, z, r] of QS) { const q = 1 - Math.hypot(lx - x, lz - z) / (r + 1.2); if (q > 0) { dm = Math.max(dm, smooth(0, 0.35, q)); sw *= 1 - smooth(0, 0.35, q) * 0.35; } }
   if (A) for (const q of A.REGION.patches) if (q.sand) { const k = 1 - Math.hypot(lx - q.lx, lz - q.lz) / (q.r + 1.5); if (k > 0) sw *= 1 - smooth(0, 0.3, k) * 0.55; }

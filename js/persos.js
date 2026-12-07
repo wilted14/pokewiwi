@@ -42,7 +42,7 @@ const RIGS = {
     parts: { cap: { mesh: '^[.]001', y: [1.17, 9], pix: 'dark' }, top: { mesh: '^[.]001', y: [0.6, 1.17], pix: 'red' },
       bottom: { mesh: '^[.]001', y: [0.25, 0.8], pix: 'grey' }, bag: { mesh: '^bag', pix: 'light' }, hair: { mesh: '^hair', pix: 'all' } } },
   // la dresseuse : modèle déjà riggé mais sans animation, en T (paumes vers le bas), en mètres
-  acef: { src: 'assets/persos/acef/scene.gltf', base: 'casual', unit: 1, noChibi: true, fingers: true, palm: [0, -1, 0], midX: 0.03, headY: 1.31,
+  acef: { src: 'assets/persos/acef/scene.gltf', base: 'casual', unit: 1, noChibi: true, straightHead: true, fingers: true, palm: [0, -1, 0], midX: 0.03, headY: 1.31,
     rigid: { '7_mesh0': 'Head' },
     parts: { cap: { mesh: '7_mesh1', y: [1.45, 9], pix: 'blue' }, top: { mesh: '7_mesh1', y: [0.72, 1.33], pix: 'blue' }, bottom: { mesh: '7_mesh1', y: [0.55, 0.86], pix: 'dark' },
       hair: [{ mesh: '7_mesh1', y: [1.3, 9], pix: 'brown' }, { mesh: '7_mesh0', pix: 'fringe' }] },
@@ -50,7 +50,7 @@ const RIGS = {
       clavicle: [0.039, 1.25, -0.02], shoulder: [0.105, 1.222, -0.02], elbow: [0.334, 1.222, -0.02], wrist: [0.563, 1.222, -0.02], hand: [0.74, 1.222, -0.02],
       hip: [0.072, 0.783, 0], knee: [0.072, 0.444, 0], ankle: [0.072, 0.105, 0], toe: [0.072, 0.036, 0.13] } },
   // le professeur Fougère : modèle riggé sans animation, en T (paumes vers le bas), ~6,6 unités de haut
-  fougere: { src: 'assets/persos/fougere/scene.gltf', base: 'casual', unit: 1, noChibi: true, fingers: true, palm: [0, -1, 0], midX: 0.1, headY: 5.2,
+  fougere: { src: 'assets/persos/fougere/scene.gltf', base: 'casual', unit: 1, noChibi: true, straightHead: true, fingers: true, palm: [0, -1, 0], midX: 0.1, headY: 5.2,
     rigid: { 'eye|hair': 'Head' },
     J: { hips: [0, 2.85, 0.1], abdomen: [0, 3.16, 0.12], torso: [0, 3.68, 0.14], chest: [0, 4.19, 0.16], neck: [0, 4.86, 0.06], head: [0, 5.11, 0.13], headTop: [0, 6.55, 0.15],
       clavicle: [0.193, 4.786, 0.079], shoulder: [0.607, 4.546, 0.052], elbow: [1.531, 4.548, 0.005], wrist: [2.423, 4.546, 0.052], hand: [3.2, 4.546, 0.05],
