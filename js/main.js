@@ -20,6 +20,7 @@ import { snowPrint, snowSink } from './neige.js';
 import { ADV, REGION, groundKind, buildRegion, spawnNPCs, updateAdventure, advPrompt, advInteract, startPosition, introScene, healPlaceName, healSpot, placeStart, placeHeal, restoreRoom } from './aventure.js';
 import { makeChar } from './persos.js';
 import { floorAt } from './sol.js';
+import { updateCompanion } from './compagnon.js';
 import { maxHp as calcMaxHp, TYPE_INFO, STATUS_NAME, expProgress, MOVES } from './combat.js';
 import { DLG, dialogKey } from './dialogue.js';
 import { openWorldMap, preloadMap } from './carte.js';
@@ -1822,6 +1823,7 @@ function loop(now) {
   updateBattle(bdt);
   updateStyle(dt);
   updateAdventure(dt, state === 'play' ? cur() : null);
+  if (p) updateCompanion(dt, p, { scene, show: state === 'play' && p.mode === 'foot' && !enc && !ADV.ride && !!p.island, ground: (x, z, y) => floorAt(x, z, islandHeight(p.island, x, z), y) });   // Victini suit le dresseur s'il en possède un
   if (!!enc !== lastEncMusic) { lastEncMusic = !!enc; musicTimer = 0; }   // début / fin de combat : on change de musique aussitôt
   musicTimer -= dt; if (musicTimer <= 0) { musicTimer = 1; Sound.setMusic(musicKey(p)); Sound.setAmbience && Sound.setAmbience(ambKey(p), G.night); }
   Sound.ambTick && Sound.ambTick(dt);

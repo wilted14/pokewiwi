@@ -189,3 +189,8 @@ o29.glb — « Flowers » par Quaternius — CC0 1.0 (domaine public) — https:
 o42.glb — « Mushroom » par Quaternius — CC0 1.0 (domaine public) — https://poly.pizza/m/db1tjMhmiA
 o47.glb — « Fern » par Quaternius — CC0 1.0 (domaine public) — https://poly.pizza/m/jqcanvH7D6
 o57.glb — « Green Cactus » par Daniel Melchior — CC-BY 3.0 (https://creativecommons.org/licenses/by/3.0/) — https://poly.pizza/m/2Kng1KnfMEc
+
+=== Compagnon Victini (dossier assets/victini/, ajouté en décembre 2026) ===
+scene.gltf — « Victini » par adriaFranqueasa — CC-BY 4.0 (http://creativecommons.org/licenses/by/4.0/) — https://sketchfab.com/3d-models/victini-33b4e544f3d348ab85d64baa4911200b
+This work is based on "Victini" (https://sketchfab.com/3d-models/victini-33b4e544f3d348ab85d64baa4911200b) by adriaFranqueasa (https://sketchfab.com/adriaFranqueasa) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+Modifications : géométrie recentrée et mise à l'échelle, animation procédurale (vol, oreilles, bras) ajoutée par le jeu.
