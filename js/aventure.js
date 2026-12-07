@@ -188,6 +188,7 @@ function buildNature(group) {
   const add = (type, lx, lz, sc, opts = {}) => {
     const q = pickNature(type, R); if (!q) return;
     const h = heightLocal(lx, lz), ck = Math.floor(lx / 120) + ',' + Math.floor(lz / 120), tree = type === 'pine' || type === 'broad' || type === 'grandArbre', bourg = tree && type !== 'grandArbre' && inStyled(lx, lz), key = q.name + (opts.tint || '') + '@' + ck + (bourg ? '#bourg' : '');
+    if (tree) { const cd = cableDist(lx, lz); if (cd < 9) { R(); return; } if (cd < 110) CABLE_TREES.push([RX + lx, h, RZ + lz, sc]); }   // pas d'arbre sous le téléphérique (la cabine passerait dedans) ; on tire quand même le hasard pour garder le reste de la forêt identique
     let b = batches.get(key); if (!b) batches.set(key, b = { parts: q.parts, ms: [], tint: opts.tint, cast: opts.cast !== false, ck, tree, name: q.name, pine: type === 'pine', bourg });
     if (bourg) VILLAGE.trees.push([RX + lx, h - 0.2, RZ + lz, (Math.abs(lx * 12.9898 + lz * 78.233) % TAU), sc]);
     b.ms.push(compose(RX + lx, h - 0.2, RZ + lz, opts.rx || 0, R() * TAU, opts.rz || 0, sc * q.k));
@@ -786,6 +787,15 @@ function shop(group, lx, lz, room, ry = 0) {
 const ST = (() => { const A = [-310, -312], B = [-412, -170], dx = B[0] - A[0], dz = B[1] - A[1], L = Math.hypot(dx, dz), d = [dx / L, dz / L]; return { A, B, d, aA: Math.atan2(-d[0], -d[1]), aB: Math.atan2(d[0], d[1]) }; })();
 /** point d'une gare : (x, z) dans le repère de la gare (+z = entrée, −z = côté câble) → coordonnées locales de la région */
 const stLocal = (S, a, x, z) => [S[0] + Math.cos(a) * x + Math.sin(a) * z, S[1] - Math.sin(a) * x + Math.cos(a) * z];
+/** sous le câble : couloir où passent les deux cabines (les deux voies ±LANE, la cabine, la couronne d'un arbre) */
+function cableDist(lx, lz) {
+  const [ax, az] = stLocal(ST.A, ST.aA, 0, -2.6), [bx, bz] = stLocal(ST.B, ST.aB, 0, -2.6), dx = bx - ax, dz = bz - az;
+  const t = clamp(((lx - ax) * dx + (lz - az) * dz) / (dx * dx + dz * dz), 0, 1);
+  return Math.hypot(lx - ax - dx * t, lz - az - dz * t);
+}
+const underCable = (lx, lz) => cableDist(lx, lz) < 9;
+/** arbres près du téléphérique (monde : x, sol, z, taille) : les plans de caméra du trajet les évitent */
+const CABLE_TREES = [];
 const CABLE = { lanes: [], cabins: [], ride: null, dockCols: [] };
 const LANE = 2.4, HANG = 7.6;   // écart des câbles ; hauteur du câble au-dessus du quai
 /** une gare : dalle, hall couvert, grande roue du câble, guichet, garde-corps (tout est solide) */
@@ -917,28 +927,90 @@ async function rideCable(up) {
   const sky = roll < 0.1 ? { dex: [384, 249, 250, 144, 145, 146, 380, 381][Math.floor(Math.random() * 8)], legend: true } : roll < 0.4 ? { dex: [149, 334, 227, 18, 142, 6][Math.floor(Math.random() * 6)], legend: false } : null;
   // une volée d'oiseaux Pokémon qui accompagne la cabine
   const birds = [396, 16, 276, 396, 16].map(dx => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: monTexture(dx, false), transparent: true, alphaTest: 0.08 })); s.userData.noToon = true; s.scale.setScalar(1.6); s.visible = false; scene.add(s); return s; });
+  // le Pokémon du ciel est créé dès maintenant (caché) : rien de neuf à préparer pendant le trajet
+  const skyFx = sky ? (() => {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: monTexture(sky.dex, false), transparent: true, fog: false, depthWrite: false })); sp.userData.noToon = true; const s = sky.legend ? 26 : 12; sp.scale.set(s, s, 1); sp.visible = false; scene.add(sp);
+    const trail = []; for (let i = 0; i < 14; i++) { const g = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: sky.legend ? '#ffe9a0' : '#bfe6ff', transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })); g.userData.noToon = true; g.visible = false; scene.add(g); trail.push(g); }
+    return { sp, trail };
+  })() : null;
   const say1 = new Set(), voice = (k, key, txt) => { if (!say1.has(key) && k > +key) { say1.add(key); X.toast(txt, 3600); } };
   let flyer = null, said = false;
-  const seatW = new THREE.Vector3(), tmp = new THREE.Vector3();
-  const frame = t => {
-    const k = Math.min(1, t * 1000 / DUR), e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2, u = up ? e : 1 - e;
-    const c = placeCabin(C, u, t, Math.sin(k * Math.PI)); placeCabin(O, 1 - u, t + 2, Math.sin(k * Math.PI));
+  const seatW = new THREE.Vector3(), tmp = new THREE.Vector3(), V3 = THREE.Vector3;
+  // ---- plans de caméra : calculés sans rien bouger (on peut les tester à l'avance) ----
+  const ease = k => k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+  const S0 = up ? ST.A : ST.B, a0 = up ? ST.aA : ST.aB, S1 = up ? ST.B : ST.A, a1 = up ? ST.aB : ST.aA;
+  const toSt = (S, a, w) => { const dx = w.x - RX - S[0], dz = w.z - RZ - S[1]; return [Math.cos(a) * dx - Math.sin(a) * dz, Math.sin(a) * dx + Math.cos(a) * dz]; };
+  const s0 = Math.sign(toSt(S0, a0, cableAt(C.lane, up ? 0 : 1).p)[0]) || 1, s1 = Math.sign(toSt(S1, a1, cableAt(C.lane, up ? 1 : 0).p)[0]) || 1;
+  // vue de quai : hors du hall, côté câble, à hauteur d'homme sous le toit, entre les piliers et la colonne de la roue
+  const quai = (S, a, q, out) => { const [ex, ez] = stLocal(S, a, q.s * q.x, q.z), fl = heightLocal(S[0], S[1]) + 0.22; return out.set(RX + ex, Math.max(fl + 6, heightLocal(ex, ez) + 2.5) + q.lift, RZ + ez); };
+  const Q = [{ s: s0, x: 10, z: -18, lift: 0 }, null, null, null, { s: s1, x: 10, z: -18, lift: 0 }];
+  const shotOf = k => k < 0.16 ? 0 : k < 0.42 ? 1 : k < 0.62 ? 2 : k < 0.84 ? 3 : 4;
+  const LIFT = [0, 0, 0, 0, 0];
+  // côté « extérieur » de la voie de notre cabine (les pylônes et l'autre câble sont de l'autre côté)
+  const out = (() => { const c = cableAt(C.lane, 0.5), s = new V3(c.dir.z, 0, -c.dir.x); return Math.sign(c.p.clone().sub(cableAt(O.lane, 0.5).p).dot(s)) || 1; })();
+  const SGN = [1, out, out, -out, 1];
+  const pose = (t, o) => {
+    const k = Math.min(1, t * 1000 / DUR), u = up ? ease(k) : 1 - ease(k), c = cableAt(C.lane, u), cab = c.p, i = shotOf(k);
+    const side = new V3(c.dir.z, 0, -c.dir.x).normalize(), fwd = new V3(c.dir.x, 0, c.dir.z).normalize().multiplyScalar(up ? 1 : -1);
+    const eye = o.eye || (o.eye = new V3()), look = o.look || (o.look = new V3()), gnd = v => heightLocal(v.x - RX, v.z - RZ), sg = SGN[i];
+    if (i === 0) { quai(S0, a0, Q[0], eye); look.copy(cab); look.y -= 5; }
+    else if (i === 1) { eye.copy(cab).addScaledVector(side, sg * (20 + Math.sin(k * 7) * 3)).addScaledVector(fwd, -4); eye.y += 2 + k * 10; eye.y = Math.max(eye.y, gnd(eye) + 8); look.copy(cab); look.y -= 4.8; }
+    else if (i === 2) { eye.copy(cab).addScaledVector(fwd, 7.8).addScaledVector(side, sg * (4.8 + Math.sin(k * 9) * 0.6)); eye.y -= 4.4; eye.y = Math.max(eye.y, gnd(eye) + 3); look.copy(cab); look.y -= 5.4; }   // trois-quarts face : on voit le dresseur derrière la vitre
+    else if (i === 3) { eye.copy(cab).addScaledVector(side, sg * 46).addScaledVector(fwd, -18); eye.y += 16; eye.y = Math.max(eye.y, gnd(eye) + 12); look.copy(cab).addScaledVector(fwd, 6); look.y -= 5; }
+    else { quai(S1, a1, Q[4], eye); look.copy(cab); look.y -= 5.2; }
+    eye.y += LIFT[i];
+    o.k = k; o.u = u; o.c = c; o.side = side; o.fwd = fwd; o.i = i; return o;
+  };
+  // rien entre la caméra et la cabine : ni le relief, ni un bâtiment, ni un arbre (on monte la caméra du plan s'il le faut)
+  const tall = (x, z) => { for (const b of REGION.boxes) if (x > b.x0 - 1 && x < b.x1 + 1 && z > b.z0 - 1 && z < b.z1 + 1) return true; for (const q of REGION.colliders) if ((x - q.x) ** 2 + (z - q.z) ** 2 < (q.r + 1.2) ** 2) return true; return false; };
+  const P0 = new V3(), blocked = (eye, look) => { for (let j = 0; j <= 12; j++) { P0.lerpVectors(eye, look, j / 12); if (P0.distanceTo(look) < 4) break; const h = heightLocal(P0.x - RX, P0.z - RZ); if (P0.y < h + 1.5 || (P0.y < h + 14 && tall(P0.x, P0.z))) return true;
+      for (const q of CABLE_TREES) if ((P0.x - q[0]) ** 2 + (P0.z - q[2]) ** 2 < (3.6 * q[3]) ** 2 && P0.y < q[1] + 16 * q[3]) return true; } return false; };
+  // pour chaque plan : le côté puis la hauteur (au plus +12 m) où la cabine est le moins souvent cachée ; à égalité, le plus bas
+  { const o = {}; for (const [i, k0, k1] of [[1, 0.16, 0.42], [2, 0.42, 0.62], [3, 0.62, 0.84]]) {
+    let best = null; const s0i = SGN[i];
+    for (const sg of i === 2 ? [s0i] : [s0i, -s0i]) for (let lift = 0; lift <= 12; lift += 2) {
+      SGN[i] = sg; LIFT[i] = lift; let n = 0;
+      for (let s = 0; s <= 16; s++) { const t = (k0 + (k1 - k0) * Math.min(0.999, s / 16)) * DUR / 1000; if (blocked(pose(t, o).eye, o.look)) n++; }
+      if (!best || n < best.n) best = { n, sg, lift }; if (!n) break;
+    }
+    SGN[i] = best.sg; LIFT[i] = best.lift;
+  } }
+  // vues de quai : de vrais rayons contre le décor autour de la gare (arbres, piliers…) ; on garde la première place où rien ne cache la cabine
+  { const rc = new THREE.Raycaster(), o = {}, D = new V3(), mine = new Set(); for (const cb of [C, O]) cb.mesh.traverse(m => mine.add(m));
+    // ce que le style des villes cache (ancienne ou nouvelle version) ne compte pas ; ce qui est seulement masqué au loin, si
+    const off = new Set(), V = VILLAGE, anc = V.style === 'ancien'; if (V.oldG) off.add(anc ? V.neoG : V.oldG); for (const q of V.pairs) off.add(anc ? q.neo : q.old);
+    const near = S => { const c = new V3(RX + S[0], heightLocal(S[0], S[1]), RZ + S[1]), sp = new THREE.Sphere(), list = [];
+      REGION.group.updateMatrixWorld(true);
+      const walk = m => { if (off.has(m) || mine.has(m)) return; if (m.isMesh && m.geometry && !m.isSprite) { const g = m.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); if (m.isInstancedMesh && !m.boundingSphere) m.computeBoundingSphere(); sp.copy(m.isInstancedMesh ? m.boundingSphere : g.boundingSphere).applyMatrix4(m.matrixWorld); if ((g.index ? g.index.count : g.attributes.position.count) < 450000 && sp.center.distanceTo(c) < 45 + sp.radius) list.push(m); } for (const ch of m.children) walk(ch); };
+      walk(REGION.group); return list; };   // (le terrain, ~400 000 triangles et ~30 ms par rayon, est testé par sa hauteur : sous le relief)
+    const underGround = (e, d, L) => { for (let j = 1; j < 10; j++) { P0.copy(e).addScaledVector(d, L * j / 10); if (P0.y < heightLocal(P0.x - RX, P0.z - RZ) + 0.5) return true; } return false; };
+    for (const [i, S, k0, k1] of [[0, S0, 0, 0.16], [4, S1, 0.84, 1]]) {
+      const list = near(S), s = Q[i].s; let best = null;
+      cand: for (const q of [[s, 10, -18], [-s, 10, -18], [s, 8, -15], [-s, 8, -15], [s, 12, -21], [-s, 12, -21]]) for (const lift of [0, 2.5]) {
+        Q[i] = { s: q[0], x: q[1], z: q[2], lift }; let n = 0;
+        for (const f of [0, 0.35, 0.7, 1]) { pose((k0 + (k1 - k0) * Math.min(0.999, f)) * DUR / 1000, o); D.copy(o.look).sub(o.eye); const L = D.length(); rc.set(o.eye, D.normalize()); rc.far = L - 2.2; if (underGround(o.eye, D, L - 2.2) || rc.intersectObjects(list, false).length) n++; }
+        if (!best || n < best.n) best = { n, q: Q[i] }; if (!n) break cand;
+      }
+      Q[i] = best.q;
+    }
+  }
+  ADV.cableShots = { SGN: SGN.slice(), LIFT: LIFT.slice(), Q: Q.filter(Boolean) };
+  const PO = {}; let shotNow = -1;
+  const frame = (t, pre) => {
+    const { k, u, c, side, fwd, eye, look, i: shot } = pose(t, PO);
+    // changement de plan : le décor est trié tout de suite depuis la nouvelle caméra (sinon il apparaît quelques images plus tard)
+    if (shot !== shotNow || pre) { shotNow = shot; camera.position.copy(eye); farK = 0; cullFar(); cullChunks(p); cullZones(camera.position, true); }
+    placeCabin(C, u, t, Math.sin(k * Math.PI)); placeCabin(O, 1 - u, t + 2, Math.sin(k * Math.PI));
     // le dresseur est debout dans la cabine, face à la vitre (il suit la cabine)
     C.mesh.updateMatrixWorld(true); seatW.set(-0.6, -7.28, 0.2).applyMatrix4(C.mesh.matrixWorld);
-    p.tpos.copy(seatW); p.tvy = 0; p.tGround = true; p.tyaw = Math.atan2(c.dir.x, c.dir.z) * (up ? 1 : 1) + (up ? 0 : Math.PI); tr.group.position.copy(seatW); tr.group.rotation.y = p.tyaw;
-    const side = tmp.set(c.dir.z, 0, -c.dir.x).normalize(), fwd = new THREE.Vector3(c.dir.x, 0, c.dir.z).normalize().multiplyScalar(up ? 1 : -1);
-    const cab = C.mesh.position, eye = new THREE.Vector3(), look = new THREE.Vector3();
-    // plans : départ du quai → travelling latéral → dans la cabine → plan large (les deux cabines se croisent) → arrivée
-    if (k < 0.16) { eye.copy(cab).addScaledVector(fwd, -14).addScaledVector(side, 6).add(new THREE.Vector3(0, -2.5, 0)); look.copy(cab).add(new THREE.Vector3(0, -5, 0)); }
-    else if (k < 0.42) { eye.copy(cab).addScaledVector(side, 20 + Math.sin(k * 7) * 3).addScaledVector(fwd, -4).add(new THREE.Vector3(0, 2 + k * 10, 0)); look.copy(cab).add(new THREE.Vector3(0, -4.8, 0)); }
-    else if (k < 0.62) { eye.copy(cab).addScaledVector(fwd, 8.5).addScaledVector(side, 3.4 + Math.sin(k * 9) * 0.6).add(new THREE.Vector3(0, -4.4, 0)); look.copy(cab).add(new THREE.Vector3(0, -5.4, 0)); }   // trois-quarts face : on voit le dresseur derrière la vitre
-    else if (k < 0.84) { eye.copy(cab).addScaledVector(side, -46).addScaledVector(fwd, -18).add(new THREE.Vector3(0, 16, 0)); look.copy(cab).addScaledVector(fwd, 6).add(new THREE.Vector3(0, -5, 0)); }
-    else { const dst = cableAt(C.lane, up ? 1 : 0).p; eye.copy(dst).addScaledVector(fwd, 12).addScaledVector(side, 9).add(new THREE.Vector3(0, -2.5, 0)); look.copy(cab).add(new THREE.Vector3(0, -5.2, 0)); }
+    p.tpos.copy(seatW); p.tvy = 0; p.tGround = true; p.tyaw = Math.atan2(c.dir.x, c.dir.z) + (up ? 0 : Math.PI); tr.group.position.copy(seatW); tr.group.rotation.y = p.tyaw;
+    const cab = C.mesh.position;
     ADV.cine.pos.copy(eye); ADV.cine.look.copy(look); ADV.cine.snap = true;   // caméra calée sur le plan (pas de retard si l'image saccade)
     for (const w of CABLE.wheels || []) w.rotation.y += 0.05;
     // oiseaux : ils volent à côté de la cabine pendant un moment
-    const bOn = k > 0.22 && k < 0.6;
-    birds.forEach((b, i) => { b.visible = bOn; if (!bOn) return; const ph = t * 1.4 + i * 1.3; b.position.copy(cab).addScaledVector(side, 9 + (i % 3) * 3).addScaledVector(fwd, 4 + i * 2.6 + Math.sin(ph) * 1.5).add(new THREE.Vector3(0, -2 + Math.sin(ph * 1.7) * 1.2 + (i % 2) * 1.6, 0)); const fl = 0.75 + Math.abs(Math.sin(t * 9 + i)) * 0.5; b.scale.set(1.6 * (fwd.x * side.z - fwd.z * side.x > 0 ? 1 : -1), 1.6 * fl, 1); });
+    const bOn = pre || (k > 0.22 && k < 0.6);
+    birds.forEach((b, i) => { b.visible = bOn; if (!bOn) return; const ph = t * 1.4 + i * 1.3; b.position.copy(cab).addScaledVector(side, 9 + (i % 3) * 3).addScaledVector(fwd, 4 + i * 2.6 + Math.sin(ph) * 1.5).add(tmp.set(0, -2 + Math.sin(ph * 1.7) * 1.2 + (i % 2) * 1.6, 0)); const fl = 0.75 + Math.abs(Math.sin(t * 9 + i)) * 0.5; b.scale.set(1.6 * (fwd.x * side.z - fwd.z * side.x > 0 ? 1 : -1), 1.6 * fl, 1); });
+    if (pre) return k;   // préparation pendant le fondu : ni annonces, ni rencontre
     // annonces du haut-parleur
     voice(k, '0.04', '🎙️ « Bienvenue à bord ! Merci de rester à l\'intérieur de la cabine, même pour caresser les Roucool. »');
     voice(k, '0.3', up ? '🎙️ « Sur votre gauche : les éoliennes du Mont-Éclair… et des Étourmi qui nous font la course ! »' : '🎙️ « Sous la cabine : la ville du Mont-Éclair et ses éoliennes. »');
@@ -946,29 +1018,37 @@ async function rideCable(up) {
     voice(k, '0.66', '🎙️ « Et voici la cabine n° ' + (C === CABLE.cabins[0] ? 2 : 1) + ' qui nous croise. Faites coucou ! »');
     voice(k, '0.86', up ? '🎙️ « Prochain arrêt : plateau de la Route 4. Attention à la marche… et aux très gros Pokémon. »' : '🎙️ « Prochain arrêt : Mont-Éclair. Attention à la marche ! »');
     // rencontre dans le ciel (rare, ou légendaire 1 fois sur 10)
-    if (sky && !flyer && k > 0.45) {
-      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: monTexture(sky.dex, false), transparent: true, fog: false, depthWrite: false })); sp.userData.noToon = true; const s = sky.legend ? 26 : 12; sp.scale.set(s, s, 1); scene.add(sp);
-      const trail = []; for (let i = 0; i < 14; i++) { const g = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: sky.legend ? '#ffe9a0' : '#bfe6ff', transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })); g.userData.noToon = true; scene.add(g); trail.push(g); }
-      flyer = { sp, trail, t0: t, hist: [] };
-    }
+    if (skyFx && !flyer && k > 0.45) flyer = { sp: skyFx.sp, trail: skyFx.trail, t0: t, hist: [] };
     if (flyer) {
       const ft = (t - flyer.t0) / 5.5, cam = ADV.cine.pos, fw = ADV.cine.look.clone().sub(cam).normalize(), right = new THREE.Vector3(-fw.z, 0, fw.x).normalize();
       const pos = cam.clone().addScaledVector(fw, 170).addScaledVector(right, (ft - 0.5) * 320).add(new THREE.Vector3(0, 55 + Math.sin(ft * Math.PI) * 25, 0));
       flyer.sp.position.copy(pos); flyer.sp.material.opacity = Math.min(1, Math.sin(Math.min(1, Math.max(0, ft)) * Math.PI) * 1.6); flyer.sp.visible = ft < 1;
       flyer.hist.unshift(pos.clone()); flyer.hist.length = Math.min(flyer.hist.length, 40);
-      flyer.trail.forEach((g, i) => { const h = flyer.hist[Math.min(flyer.hist.length - 1, i * 3)]; if (h) g.position.copy(h); g.scale.setScalar((sky.legend ? 16 : 8) * (1 - i / 16)); g.material.opacity = ft < 1.3 ? (1 - i / 14) * 0.7 * Math.min(1, (1.3 - ft) * 2) : 0; });
+      flyer.trail.forEach((g, i) => { const h = flyer.hist[Math.min(flyer.hist.length - 1, i * 3)]; if (h) g.position.copy(h); g.visible = true; g.scale.setScalar((sky.legend ? 16 : 8) * (1 - i / 16)); g.material.opacity = ft < 1.3 ? (1 - i / 14) * 0.7 * Math.min(1, (1.3 - ft) * 2) : 0; });
       if (!said && ft > 1) { said = true; if (sky.legend) say(null, 'Qu\'est-ce que c\'était ?! Une silhouette incroyable vient de traverser le ciel…').then(() => closeDialog()); else X.toast(`✨ Un ${DEX[sky.dex] ? DEX[sky.dex].name : 'Pokémon'} rare vole au loin…`, 3500); }
     }
     return k;
   };
   ADV.cine = { snap: true, pos: new THREE.Vector3(), look: new THREE.Vector3() };
+  // pendant l'écran noir : on passe une fois par chaque plan pour que tout soit prêt (shaders, textures, décor) → pas d'à-coup pendant le trajet
+  ADV.ride = () => {};
+  const nextFrame = () => new Promise(r => requestAnimationFrame(() => r()));
+  // champ de vision élargi pendant la préparation : on couvre aussi ce que chaque plan découvre en suivant la cabine
+  const fov0 = camera.fov; camera.fov = Math.min(110, fov0 + 35); camera.updateProjectionMatrix();
+  for (const kk of [0.02, 0.15, 0.17, 0.3, 0.41, 0.43, 0.6, 0.63, 0.75, 0.83, 0.845, 0.92, 1]) {
+    frame(kk * DUR / 1000, true);
+    if (skyFx) { const cam = ADV.cine.pos, fw = tmp.copy(ADV.cine.look).sub(cam).normalize(); skyFx.sp.visible = true; skyFx.sp.material.opacity = 1; skyFx.sp.position.copy(cam).addScaledVector(fw, 120); skyFx.trail.forEach((g, i) => { g.visible = true; g.material.opacity = 0.5; g.position.copy(cam).addScaledVector(fw, 100 + i); }); }
+    await nextFrame(); await nextFrame();
+  }
+  camera.fov = fov0; camera.updateProjectionMatrix();
+  if (skyFx) { skyFx.sp.visible = false; skyFx.trail.forEach(g => { g.visible = false; g.material.opacity = 0; }); }
   let rt = 0, run = false, done = null;
   ADV.ride = dt => { if (run) rt += Math.min(dt, 0.05); const k = frame(rt); if (run && k >= 1 && done) { run = false; done(); } };
-  ADV.ride(0); ADV.cine.snap = true;
-  await wait(120); await fade(false);
+  ADV.ride(0); farK = 0; ADV.cine.snap = true;
+  await nextFrame(); await nextFrame(); await fade(false);
   await new Promise(res => { done = res; run = true; });
   Sound.sfx && Sound.sfx('latch', 0.7);
-  if (flyer) { scene.remove(flyer.sp); flyer.trail.forEach(g => scene.remove(g)); }
+  if (skyFx) { scene.remove(skyFx.sp); skyFx.trail.forEach(g => scene.remove(g)); }
   birds.forEach(b => scene.remove(b)); if (buddy) C.mesh.remove(buddy);
   await fade(true); await wait(200);
   ADV.ride = null; placeCabin(C, up ? 1 : 0); placeCabin(O, up ? 0 : 1);
@@ -2836,7 +2916,7 @@ export function updateAdventure(dt, p) {
     if (!gazonOn) { gazonOn = true; initGazon(scene, GAZON_REGION); }
     { const isl = !area && p.island && p.island !== REGION && p.island.gazonCtx ? p.island : null;   // sur une île verte : le gazon la suit, son herbe procédurale est masquée
       GAZON_ISL.isl = isl && p.mode !== 'boat' ? isl : null;
-      updateGazon(p.tpos.x, p.tpos.z, isl ? p.mode !== 'boat' : !area && p.island === REGION && p.mode !== 'boat' && VILLAGE.style !== 'ancien', isl ? isl.gazonCtx : GAZON_REGION); }
+      updateGazon(p.tpos.x, p.tpos.z, !CABLE.ride && (isl ? p.mode !== 'boat' : !area && p.island === REGION && p.mode !== 'boat' && VILLAGE.style !== 'ancien'), isl ? isl.gazonCtx : GAZON_REGION); }   // en téléphérique : pas de gazon (il suivrait la cabine en l'air)
     cullChunks(p); cullZones(camera.position, !area); cullFar(); G.fogD = area ? 0 : (p.mode === 'boat' || (p.island && p.island !== REGION)) ? 0.00034 : 0.0011;
     if (ADV.fogD != null) G.fogD = ADV.fogD;   // vol au-dessus des nuages : on voit loin
   } else if (p && !ADV.active) {   // mode libre (îles) : gazon 3D sur les îles vertes

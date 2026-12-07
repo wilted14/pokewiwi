@@ -140,11 +140,9 @@ function fakeSitPose(model, group) {
   return out.length >= 4 ? out : null;
 }
 /** applique (on) ou retire la pose assise fabriquée ; un os que l'animation ne touche pas garde sa rotation d'origine (pas d'accumulation) */
-function applyFakeSit(list, on) {
-  for (const [b, q, base, last] of list) {
-    if (b.quaternion.equals(last)) b.quaternion.copy(base); else base.copy(b.quaternion);
-    if (on) { b.quaternion.multiply(q); last.copy(b.quaternion); } else last.set(2, 0, 0, 0);
-  }
+function applyFakeSit(list) {
+  // l'os est déjà revenu à la valeur de l'animation (voir « own » dans makeChar) : on ajoute juste le pli
+  for (const [b, q] of list) b.quaternion.multiply(q);
 }
 /**
  * def = { model, colors: { NomMatériau: '#couleur' }, scale }
@@ -194,13 +192,20 @@ export async function makeChar(def) {
   const getAction = name => {
     if (actions[name]) return actions[name];
     const clip = (ANIM[name] || [name]).map(n => data.clips[n]).find(Boolean); if (!clip) return null;
-    const a = mixer.clipAction(clip); if (ONCE.has(name)) { a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; }
+    // « assis » : ces animations font passer de debout à assis puis restent assises ; jouées en boucle, le perso se relevait
+    // et s'enfonçait dans le siège à chaque tour → une seule fois, figée sur la dernière image (voir _fade)
+    const a = mixer.clipAction(clip); if (ONCE.has(name) || name === 'sit') { a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; }
     return actions[name] = a;
   };
   const dummy = () => new THREE.Object3D();
   /* mouvement « ample » des modèles riggés : cadence des pas réglée sur la vitesse réelle, buste penché en avant quand on court,
      corps incliné dans les virages et bras qui balancent plus largement (comme dans un Zelda) */
-  const amp = data.rig ? { sp: 0, yr: 0, m: 0, lean: 0, bank: 0, px: null, pz: 0, yaw: 0, arms: [], fingers: [], fist: 0.15, abd: [], ab: 0.08, own: [] } : null;
+  /* os que nous retouchons par-dessus l'animation (bras écartés, pose assise fabriquée) : [os, valeur de l'animation, valeur écrite].
+     Le mixeur n'écrit un os que si sa valeur animée change ; s'il ne l'a pas réécrit, on repart de la valeur animée (sinon nos
+     retouches s'additionnent d'une image à l'autre et les bras partent dans tous les sens). */
+  const own = [];
+  const ownAdd = o => { if (!own.some(a => a[0] === o)) own.push([o, o.quaternion.clone(), new THREE.Quaternion(2, 0, 0, 0)]); };
+  const amp = data.rig ? { sp: 0, yr: 0, m: 0, lean: 0, bank: 0, px: null, pz: 0, yaw: 0, arms: [], fingers: [], fist: 0.15, abd: [], ab: 0.08 } : null;
   if (amp) model.traverse(o => { if (o.isBone && o.userData.curl) amp.fingers.push([o, new THREE.Vector3(...o.userData.curl), { Middle2: 1.35, Middle3: 1.5, Middle4: 1.1 }[o.name.slice(0, -1)] || 1, o.quaternion.clone()]); });
   if (amp) model.traverse(o => { if (o.isBone) { const k = /^UpperArm[LR]$/.test(o.name) ? 1.3 : 0; if (k) amp.arms.push([o, k, new THREE.Quaternion()]); } });
   const _aq = new THREE.Quaternion();
@@ -216,14 +221,11 @@ export async function makeChar(def) {
     const lean = moving ? Math.min(0.16, amp.sp * (run ? 0.0085 : 0.006)) : 0, bank = moving ? Math.max(-0.28, Math.min(0.28, -amp.yr * amp.sp * 0.006)) : 0;
     amp.lean += (lean - amp.lean) * (1 - Math.exp(-5 * dt)); amp.bank += (bank - amp.bank) * (1 - Math.exp(-6 * dt));
     model.rotation.x = amp.lean; model.rotation.z = amp.bank;
-    // un os de bras que l'animation en cours ne pilote pas garde notre dernière valeur : on repart de la sienne (sinon ça s'accumule)
-    for (const a of amp.own) { if (a[0].quaternion.equals(a[2])) a[0].quaternion.copy(a[1]); else a[1].copy(a[0].quaternion); }
     if (amp.m > 0.01) for (const [b, k, rest] of amp.arms) { _aq.copy(rest).slerp(b.quaternion, 1 + (k - 1) * amp.m); b.quaternion.copy(_aq); }
     // bras écartés du corps : ils balancent le long du corps sans rentrer dedans (veste, sac, hanches plus larges que le modèle de base)
     const ab = c.onceT > 0 ? 0 : moving ? (run ? 0.3 : 0.2) : 0.1;
     amp.ab += (ab - amp.ab) * (1 - Math.exp(-8 * dt));
     for (const [b, ax, sg, f] of amp.abd) b.quaternion.premultiply(_aq.setFromAxisAngle(ax, sg * amp.ab * f));
-    for (const a of amp.own) a[2].copy(a[0].quaternion);
     // les mains : poing fermé en courant, à moitié en marchant, détendues au repos, ouvertes pendant un geste (salut, parler…)
     const fist = c.onceT > 0 ? 0 : run ? 1 : c.base === 'walk' ? 0.45 : 0.15;
     amp.fist += (fist - amp.fist) * (1 - Math.exp(-10 * dt));
@@ -235,18 +237,19 @@ export async function makeChar(def) {
     base: 'idle', cur: null, onceT: 0, emoteSprite: null, emoteT: 0,
     /** animation de fond : idle / walk / run */
     setBase(name) {
-      if (this.base === name) return; if (this.base === 'sit' && this.fakeSit) applyFakeSit(this.fakeSit, false); this.base = name;
-      if (name === 'sit' && !getAction('sit')) { if (this.fakeSit === undefined) this.fakeSit = fakeSitPose(model, group); if (this.onceT <= 0) this._fade('idle'); return; }
+      if (this.base === name) return; this.base = name;
+      if (name === 'sit' && !getAction('sit')) { if (this.fakeSit === undefined) { this.fakeSit = fakeSitPose(model, group); if (this.fakeSit) for (const f of this.fakeSit) ownAdd(f[0]); } if (this.onceT <= 0) this._fade('idle'); return; }
       if (this.onceT <= 0) this._fade(name);
     },
     _fade(name, dur = 0.25) {
       const a = getAction(name); if (!a || a === this.cur) return;
-      a.reset(); a.setEffectiveWeight(1); a.play(); if (this.cur) this.cur.crossFadeTo(a, dur, false); this.cur = a;
+      a.reset(); if (name === 'sit') a.time = a.getClip().duration;   // directement assis (pas la descente)
+      a.setEffectiveWeight(1); a.play(); if (this.cur) this.cur.crossFadeTo(a, dur, false); this.cur = a;
     },
     /** animation ponctuelle (salut, parler, coup…) puis retour à l'animation de fond */
+    play(name) { if (face) face.onAnim(name); const a = getAction(name); if (!a) return 0; this._fade(name, 0.18); this.onceT = a.getClip().duration * 0.92; return this.onceT; },
     /** expression du visage (personnages VRoid) : joy, angry, sorrow, fun */
     expr(name, sec, amount) { if (face) face.set(name, sec, amount); },
-    play(name) { if (face) face.onAnim(name); const a = getAction(name); if (!a) return 0; this._fade(name, 0.18); this.onceT = a.getClip().duration * 0.92; return this.onceT; },
     emote(sym, sec = 1.8) {
       if (!this.emoteSprite) { this.emoteSprite = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthTest: false })); this.emoteSprite.renderOrder = 20; this.emoteSprite.userData.noToon = true; group.add(this.emoteSprite); }
       this.emoteSprite.material.map = emoteTexture(sym); this.emoteSprite.material.needsUpdate = true; this.emoteSprite.visible = true; this.emoteT = sec;
@@ -255,9 +258,11 @@ export async function makeChar(def) {
     update(dt) {
       mixer.update(dt);
       if (face) face.update(dt, this.talking && DLG.typing);
+      for (const a of own) { if (a[0].quaternion.equals(a[2])) a[0].quaternion.copy(a[1]); else a[1].copy(a[0].quaternion); }
       if (amp) ample(this, dt);
       if (this.trackSteps && (this.base === 'walk' || this.base === 'run')) this._feet();
-      if (this.base === 'sit' && this.fakeSit) applyFakeSit(this.fakeSit, true);
+      if (this.base === 'sit' && this.fakeSit) applyFakeSit(this.fakeSit);
+      for (const a of own) a[2].copy(a[0].quaternion);
       for (const [b, k] of chibi) b.scale.setScalar(k);
       for (const it of accItems) { const b = it.on === 'head' ? bones.head : bones.chest || bones.head; if (!b) continue; b.getWorldPosition(_v); group.worldToLocal(_v); it.obj.position.copy(_v).add(it.off); if (it.obj.userData.anim) it.obj.userData.anim(performance.now() / 1000); }
       if (this.onceT > 0) { this.onceT -= dt; if (this.onceT <= 0) this._fade(this.base === 'sit' && this.fakeSit ? 'idle' : this.base, 0.3); }
@@ -302,7 +307,7 @@ export async function makeChar(def) {
     // axe « avant » du personnage vu depuis l'épaule de chaque bras (pour écarter le bras sur le côté)
     model.updateMatrixWorld(true); const mq = model.getWorldQuaternion(new THREE.Quaternion()).invert();
     model.traverse(o => { if (o.isBone && /^(Upper|Lower)Arm[LR]$/.test(o.name)) { const pq = mq.clone().multiply(o.parent.getWorldQuaternion(new THREE.Quaternion())).invert();
-      amp.abd.push([o, new THREE.Vector3(0, 0, 1).applyQuaternion(pq).normalize(), o.name.endsWith('L') ? 1 : -1, /^Upper/.test(o.name) ? 1 : 0.7]); amp.own.push([o, o.quaternion.clone(), new THREE.Quaternion(2, 0, 0, 0)]); } }); }   // pose de repos (bras le long du corps)
+      amp.abd.push([o, new THREE.Vector3(0, 0, 1).applyQuaternion(pq).normalize(), o.name.endsWith('L') ? 1 : -1, /^Upper/.test(o.name) ? 1 : 0.7]); ownAdd(o); } }); }   // pose de repos (bras le long du corps)
   return c;
 }
 /* accessoires des champions (taille relative à un personnage de 2,9 unités) */
