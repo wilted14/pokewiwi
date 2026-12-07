@@ -94,11 +94,11 @@ export function preloadArenaDeco() { return pre || (pre = loadPolys(DECO_MODELS)
 /** pose le décor de toutes les arènes (à appeler une fois les portes connues, avant freezeStyle) */
 export async function decorateArenas({ ADV, REGION, RX, RZ }) {
   await preloadArenaDeco();
-  const root = new THREE.Group(); root.name = 'arenes-deco'; REGION.group.add(root);
+  const root = new THREE.Group(); root.name = 'arenes-deco'; root.userData.farSplit = true; REGION.group.add(root);   // farSplit : chaque modèle est masqué au loin séparément (aventure.js buildFarCull)
   for (const [room, list] of Object.entries(DECO)) {
     const d = ADV.doorOf && ADV.doorOf[room]; if (!d) continue;
     const fx = Math.sin(d.ry), fz = Math.cos(d.ry), rx = Math.cos(d.ry), rz = -Math.sin(d.ry);
-    const g = new THREE.Group(); g.name = 'deco:' + room; root.add(g);
+    const g = new THREE.Group(); g.name = 'deco:' + room; g.userData.farSplit = true; root.add(g);
     for (const [name, a, b, o = {}] of list) {
       const x = RX + d.lx + rx * a + fx * b, z = RZ + d.lz + rz * a + fz * b;
       const m = poly(name, { ...o, ry: d.ry + (o.ry || 0) });

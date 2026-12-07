@@ -21,7 +21,7 @@ import { loadMedieval, buildHouse, buildCastle, bake, piece } from './medieval.j
 import { buildPuzzles, syncPuzzles, updatePuzzles } from './enigmes.js';
 import { buildChampions, updateChampions, owenJump } from './champions.js';
 import { loadVie, Props, staticMon, monStatue, updateMons, protoClone, cullZones } from './vie.js';
-import { buildCave } from './grotte.js';
+import { buildCave, caveProp } from './grotte.js';
 import { signTexture, signMesh, loadSignFont, fancySign, fancyTexture, shineMaterial } from './enseignes.js';
 import { flag, banner, bunting, poster, eggPedestal, ballEmblem, gateway, PIN, CARTE, ART_SPOTS } from './deco.js';
 import { addOutlines } from './style.js';
@@ -281,10 +281,16 @@ const FAR = [], FAR_R = 460;
 function buildFarCull() {
   const skip = new Set(); for (const c of CHUNKS.values()) skip.add(c.g).add(c.small).add(c.lod);
   const b = new THREE.Box3(), sp = new THREE.Sphere(); FAR.length = 0;
+  // performance : un grand groupe (bornes, clôtures, lampadaires de toute la région, décor des arènes…) était dessiné en entier même à 1 km :
+  // on descend dans ses enfants, et chacun est masqué au loin séparément
+  const add = (o, depth) => {
+    b.setFromObject(o); if (b.isEmpty()) return; b.getBoundingSphere(sp);
+    if (sp.radius <= 90 && !o.userData.farSplit) { FAR.push({ o, x: sp.center.x, z: sp.center.z, r: sp.radius }); return; }
+    if (depth < 3 && !o.userData.noCull) for (const k of o.children) if (k.visible && !k.isSprite && !k.isLight) add(k, depth + 1);
+  };
   for (const o of REGION.group.children) {
     if (skip.has(o) || o.isSprite || o.userData.noCull || o === ADV.barrier || o === ADV.machine) continue;
-    b.setFromObject(o); if (b.isEmpty()) continue; b.getBoundingSphere(sp); if (sp.radius > 90) continue;
-    FAR.push({ o, x: sp.center.x, z: sp.center.z, r: sp.radius });
+    add(o, 0);
   }
   // les deux versions du village (groupes « jamais masqués » en entier) : chaque maison, lampe… est masquée au loin, elle aussi
   const V = villageGroups(), pairs = new Set(); for (const q of V.pairs) pairs.add(q.old).add(q.neo);
@@ -298,7 +304,8 @@ let farK = 0;
 function cullFar() {
   if (--farK > 0) return; farK = 6;
   const cx = camera.position.x, cz = camera.position.z;
-  for (const f of FAR) { const d = FAR_R + f.r; f.o.visible = (f.x - cx) ** 2 + (f.z - cz) ** 2 < d * d; }
+  // les petits objets disparaissent plus tôt (un panneau de 1 m à 200 m fait quelques pixels) : beaucoup moins d'appels de dessin
+  for (const f of FAR) { const d = Math.min(FAR_R, 140 + f.r * 50) + f.r; f.o.visible = (f.x - cx) ** 2 + (f.z - cz) ** 2 < d * d; }
 }
 /* ---------- bords de routes : transitions naturelles entre les zones ---------- */
 function routeEdges(group) {
@@ -922,11 +929,15 @@ function caveMouth(group, lx, lz, ry, room) {
   const g = new THREE.Group(); g.position.set(RX + lx, heightLocal(lx, lz) - 0.3, RZ + lz); g.rotation.y = ry; group.add(g);
   const dark = new THREE.Mesh(new THREE.CircleGeometry(4.6, 32, 0, Math.PI), new THREE.MeshBasicMaterial({ color: '#0a0705' })); dark.position.set(0, 0.2, 0.6); g.add(dark);
   const rockM = mat('#7d7266');
-  for (let i = 0; i <= 8; i++) { const a = Math.PI * i / 8, r = 5.4; const b = new THREE.Mesh(new THREE.DodecahedronGeometry(1.7 + (i % 3) * 0.5, 0), rockM); b.position.set(Math.cos(a) * r, Math.sin(a) * r * 1.05, 0.6); b.rotation.set(i, i * 2, 0); b.castShadow = true; g.add(b); }
+  // arche de rochers 3D (poly.pizza « Rock » / « Rocks », Quaternius)
+  for (let i = 0; i <= 10; i++) { const a = Math.PI * i / 10, r = 6.1, h = 1.8 + (i % 3) * 0.5; const b = caveProp(g, i % 2 ? 'o2' : 'o1', Math.cos(a) * r, 0.6, { h, ry: i * 2, y: Math.sin(a) * r * 1.05 - h * 0.35 }); b.rotation.x = i * 0.5; b.updateMatrix(); }
+  void rockM;
   const R2 = rnd(lx * 7 + 3);
-  for (let i = 0; i < 9; i++) { const q = pickNature('rock', R2); if (!q) break; for (const p of q.parts) { const m = new THREE.Mesh(p.geo, p.mat); m.scale.setScalar(q.k * (2.2 + R2() * 2)); m.position.set((R2() - 0.5) * 22, -0.5, -3 - R2() * 6); m.rotation.y = R2() * TAU; m.castShadow = true; g.add(m); } }
-  const cry = new THREE.MeshStandardMaterial({ color: '#9ff0ff', emissive: '#2ab4ff', emissiveIntensity: 1.2 });
-  for (const sx of [-1, 1]) { const c = new THREE.Mesh(new THREE.OctahedronGeometry(0.9, 0), cry); c.scale.y = 2.2; c.position.set(sx * 6.6, 1.2, 1.4); g.add(c); const l = piece('town/lantern'); l.scale.setScalar(3.4); l.position.set(sx * 4.2, 0, 3.2); g.add(l); }
+  // la montagne autour de l'entrée, des rochers, des cailloux et des cristaux (modèles 3D poly.pizza, grotte.js caveProp)
+  caveProp(g, 'r39', 0, -8, { w: 30, ry: R2() * TAU, y: -0.8 });
+  for (let i = 0; i < 6; i++) { const sx = i % 2 ? 1 : -1; caveProp(g, i < 2 ? 'r39' : i % 3 ? 'o2' : 'o1', sx * (7.5 + R2() * 5), -1 - R2() * 5, { h: i < 2 ? 5 + R2() * 3 : 1.6 + R2() * 2.2, ry: R2() * TAU, y: -0.4 }); }
+  for (let i = 0; i < 6; i++) caveProp(g, R2() < 0.5 ? 'o1' : 'o2', (R2() - 0.5) * 14, 2 + R2() * 5, { h: 0.3 + R2() * 0.4, ry: R2() * TAU, y: 0.2 });
+  for (const sx of [-1, 1]) { caveProp(g, sx < 0 ? 'o12' : 'g11', sx * 6.6, 1.4, { h: 2.6, ry: sx, y: 0.2 }); caveProp(g, 'o12', sx * 7.6, 2.2, { h: 1.3, ry: sx * 2, y: 0.2 }); const l = piece('town/lantern'); l.scale.setScalar(3.4); l.position.set(sx * 4.2, 0, 3.2); g.add(l); }
   REGION.colliders.push({ x: RX + lx - Math.sin(ry) * 3, z: RZ + lz - Math.cos(ry) * 3, r: 3.2 });
   addDoor(lx, lz, ry, 1.2, room, { none: true, labelY: 7.4 });
 }
@@ -2546,8 +2557,9 @@ export async function buildRegion(ctx) {
     jingle: () => { if (Sound.jingle) Sound.jingle('lot'); if (X.confetti) X.confetti(); }, sfx: (n, v) => Sound.sfx && Sound.sfx(n, v), hit: () => Sound.hit && Sound.hit(1) }, ROOMS);
   { const g1 = ROOMS.grotte1; if (g1 && g1.group) {
     const at = (lx, lz) => g1.group.worldToLocal(g1.toWorld(lx, lz).clone());
-    const cry = new THREE.Mesh(new THREE.OctahedronGeometry(1.6, 0), new THREE.MeshStandardMaterial({ color: '#9ff0ff', emissive: '#2ab4ff', emissiveIntensity: 1.3, roughness: 0.2 })); cry.scale.set(1, 2.1, 1); cry.position.copy(at(9, -16)).add(new THREE.Vector3(0, 3.2, 0)); g1.group.add(cry);
-    for (const [dx, dz, k] of [[1.8, 0.8, 0.6], [-1.6, 1.2, 0.5], [0.6, -1.5, 0.45]]) { const c = cry.clone(); c.scale.multiplyScalar(k); c.position.copy(at(9 + dx, -16 + dz)).add(new THREE.Vector3(0, 1.6, 0)); c.rotation.z = dx * 0.2; g1.group.add(c); }
+    // le grand cristal que la Team Pflicht essaie d'extraire (modèle 3D, grotte.js caveProp)
+    { const p = at(9, -16); caveProp(g1.group, 'g11', p.x, p.z, { h: 7, glow: true, y: p.y }); }
+    for (const [dx, dz, k] of [[1.8, 0.8, 0.6], [-1.6, 1.2, 0.5], [0.6, -1.5, 0.45]]) { const p = at(9 + dx, -16 + dz); caveProp(g1.group, 'o12', p.x, p.z, { h: 6 * k, glow: true, ry: dx, y: p.y }); }
     const dr = new THREE.Group(); dr.position.copy(at(17, -13.5)); dr.rotation.y = -0.8; g1.group.add(dr);
     const pm = new THREE.MeshStandardMaterial({ color: '#6b2fa0', roughness: 0.5 }), st = new THREE.MeshStandardMaterial({ color: '#9aa3ad', metalness: 0.6, roughness: 0.3 });
     const body = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.6, 3), pm); body.position.y = 0.8; dr.add(body);

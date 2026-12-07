@@ -7,9 +7,18 @@
 import { THREE, scene, TAU } from './core.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { EXTRA_LANDS } from './world.js';
-import { pickNature } from './nature.js';
 import { ROOMS } from './interieurs.js';
 import { addOutlines } from './style.js';
+import { loadPolys, poly } from './polyprops.js';
+
+/* modèles 3D poly.pizza (assets/poly, crédits dans assets/CREDITS.txt) : cristaux, rochers, stalagmites, cailloux, champignons */
+const CAVE_POLY = ['o12', 'g11', 'g9', 'r37', 'r39', 'o1', 'o2', 'o18', 'o42'];
+const GLOW = new Map();
+/** les cristaux brillent dans le noir : copie du matériau avec une lueur de sa propre couleur */
+const glowMat = (m, k = 0.45) => { if (!GLOW.has(m)) { const c = m.clone(); if (c.emissive) { if (c.map) { c.emissiveMap = c.map; c.emissive.setScalar(k); } else c.emissive.copy(c.color).multiplyScalar(k); c.emissiveIntensity = 1; } GLOW.set(m, c); } return GLOW.get(m); };
+const glowing = g => g.traverse(m => { if (m.isMesh) { m.material = glowMat(m.material); m.castShadow = false; } });
+/** pose un modèle dans le groupe d'un niveau (coordonnées du niveau) */
+export function caveProp(g, name, x, z, o) { const m = poly(name, { ...o, onReady: o.glow ? glowing : null }); m.position.set(x, o.y ?? -0.05, z); m.updateMatrix(); m.matrixAutoUpdate = false; m.traverse(k => { k.userData.keep = true; }); g.add(m); return m; }
 
 const S = 2.6, C = 4 * S;               // échelle du kit, taille d'une case
 const loader = new GLTFLoader(), SRC = new Map();
@@ -46,13 +55,16 @@ function buildFloor(id, def, ox, oy, oz) {
     else if (kind === 'cap' || kind === 'gate' || kind === 'stairs') { const o = put({ cap: 'gate-rock', gate: 'gate', stairs: 'stairs' }[kind], 0, 0, rot); if (o) o.position.set(i * S, -CAVE_FLOOR, j * S); }
   }
   // décor : cristaux lumineux, champignons, rochers
-  const cryM = [new THREE.MeshStandardMaterial({ color: '#9ff0ff', emissive: '#2ab4ff', emissiveIntensity: 1.3, roughness: 0.2 }), new THREE.MeshStandardMaterial({ color: '#e0b0ff', emissive: '#a050ff', emissiveIntensity: 1.3, roughness: 0.2 })];
   const decoCols = [];   // cristaux et champignons : solides (on ne marche plus dedans)
   let s = def.seed || 7; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
   for (const [i, j, n, rad] of def.deco || []) for (let k = 0; k < n; k++) {
     const a = rnd() * TAU, r = rad * S * (0.75 + rnd() * 0.25), x = i * C + Math.cos(a) * r, z = j * C + Math.sin(a) * r;
-    const cs = 0.5 + rnd() * 0.9, c = new THREE.Mesh(new THREE.OctahedronGeometry(cs, 0), cryM[k % 2]); decoCols.push([x, z, cs * 0.85]); c.scale.y = 2 + rnd(); c.position.set(x, 0.6, z); c.rotation.set((rnd() - 0.5) * 0.6, rnd() * 3, (rnd() - 0.5) * 0.6); c.userData.keep = true; g.add(c);
-    if (k % 3 === 0) { const q = pickNature('shroom', rnd); if (q) for (const p of q.parts) { const m = new THREE.Mesh(p.geo, p.mat); m.scale.setScalar(q.k * (1 + rnd())); m.position.set(x + 1.5, 0, z + 1); m.userData.keep = true; g.add(m); } decoCols.push([x + 1.5, z + 1, 0.5]); }
+    const cs = 0.5 + rnd() * 0.9; decoCols.push([x, z, cs * 0.85]);
+    caveProp(g, ['o12', 'g11', 'g9'][k % 3], x, z, { h: cs * (2.6 + rnd() * 1.6), ry: rnd() * TAU, glow: true });
+    if (k % 3 === 0) { caveProp(g, 'o42', x + 1.5, z + 1, { h: 0.7 + rnd() * 0.7, ry: rnd() * TAU }); decoCols.push([x + 1.5, z + 1, 0.5]); }
+    if (k % 2 === 1) { const b = a + 0.35, rr = rad * S * 1.02; caveProp(g, rnd() < 0.5 ? 'r37' : 'o18', i * C + Math.cos(b) * rr, j * C + Math.sin(b) * rr, { h: 1.6 + rnd() * 2.4, ry: rnd() * TAU }); }
+    if (k % 4 === 2) { const b = a - 0.3, rr = rad * S * 1.05; caveProp(g, 'r39', i * C + Math.cos(b) * rr, j * C + Math.sin(b) * rr, { h: 3 + rnd() * 3, ry: rnd() * TAU }); }
+    caveProp(g, rnd() < 0.5 ? 'o1' : 'o2', x + (rnd() - 0.5) * 4, z + (rnd() - 0.5) * 4, { h: 0.3 + rnd() * 0.4, ry: rnd() * TAU });
   }
   for (const [i, j, col] of def.lights || []) { const l = new THREE.PointLight(col, 35, 40, 1.6); l.position.set(i * C, 7, j * C); g.add(l); }
   // tapis de lumière sur les sorties (escaliers, sortie vers le dehors)
@@ -78,7 +90,7 @@ function buildFloor(id, def, ox, oy, oz) {
 
 /* ---------- les deux niveaux ---------- */
 export async function buildCave(monFn) {
-  await loadCave();
+  await Promise.all([loadCave(), loadPolys(CAVE_POLY)]);
   const mon = monFn;
   const cave1 = [mon(41, 's', 'c', 3), mon(74, 's', 'c', 2.5), mon(50, 's', 'c', 2), mon(66, 's', 'u', 1.2), mon(27, 's', 'u', 1), mon(302, 's', 'u', 0.8), mon(95, 's', 'r', 0.15), mon(304, 's', 'r', 0.1), mon(303, 's', 'r', 0.08), mon(442, 's', 'r', 0.02)];
   const cave2 = [mon(41, 's', 'c', 2.5), mon(42, 's', 'u', 0.6), mon(74, 's', 'c', 2), mon(75, 's', 'u', 0.8), mon(66, 's', 'c', 1.5), mon(302, 's', 'u', 1), mon(299, 's', 'u', 0.8), mon(95, 's', 'r', 0.2), mon(408, 's', 'r', 0.05), mon(410, 's', 'r', 0.05), mon(207, 's', 'r', 0.06), mon(246, 's', 'r', 0.02), mon(443, 's', 'r', 0.02)];
