@@ -148,6 +148,7 @@ function css() {
 .dz-cmd{position:absolute;right:18px;bottom:18px;width:min(430px,44vw);background:rgba(10,14,24,.9);border:1px solid rgba(255,255,255,.14);border-radius:16px;padding:10px;display:flex;flex-direction:column;gap:7px}
 .dz-cmd.hidden,.dz-pick.hidden,#duo.hidden{display:none}
 .dz-q{font-size:15px;color:#ffd84a;font-weight:700;padding:0 4px}
+.dz-q.dz-why{color:#ff8a7a}
 .dz-mv{display:grid;grid-template-columns:1fr 1fr;gap:7px}
 .dz-b{all:unset;cursor:pointer;border-radius:11px;padding:7px 10px;background:var(--c,#3a4656);box-shadow:inset 0 -3px 0 rgba(0,0,0,.25);font-weight:700;font-size:17px;position:relative;transition:transform .1s,filter .15s}
 .dz-b:hover{transform:translateY(-2px);filter:brightness(1.15)}.dz-b.off{opacity:.35;pointer-events:none}
@@ -264,11 +265,16 @@ function askSlot(slot, other) {
         const M = MOVES[x.id] || { name: x.id, type: 'Normal', cat: 'sta' }, why = B.cantUse(slot, k), tg = moveTarget(M, x.id);
         const eff = foesUp.map(t => effTag(B, slot, t, M, x.id)).filter(Boolean).join(' ');
         const zone = tg === 'all' ? ' · 🌐 tous' : tg === 'foes' ? ' · 🎯🎯 les 2' : '';
-        return `<button class="dz-b ${why ? 'off' : ''}" data-k="${k}" style="--c:${tcol(M.type)}" title="${esc(M.desc || '')}">${esc(M.name)}${eff ? `<em>${eff}</em>` : ''}<small>${M.cat === 'phy' ? 'Physique' : M.cat === 'spe' ? 'Spéciale' : 'Statut'}${M.pow > 1 ? ' · ' + M.pow : ''}${M.prio ? ` · prio ${M.prio > 0 ? '+' : ''}${M.prio}` : ''}${zone} · PP ${x.pp}</small></button>`;
+        return `<button class="dz-b ${why ? 'off' : ''}" data-k="${k}" style="--c:${tcol(M.type)}" title="${esc(why || M.desc || '')}">${esc(M.name)}${eff ? `<em>${eff}</em>` : ''}<small>${M.cat === 'phy' ? 'Physique' : M.cat === 'spe' ? 'Spéciale' : 'Statut'}${M.pow > 1 ? ' · ' + M.pow : ''}${M.prio ? ` · prio ${M.prio > 0 ? '+' : ''}${M.prio}` : ''}${zone} · PP ${x.pp}</small></button>`;
       }).join('') + (B.movesOf(slot).every((x, k) => x.pp <= 0 || B.cantUse(slot, k)) ? `<button class="dz-b" data-lutte="1" style="--c:#7a7a7a">Lutte<small>Plus aucune capacité utilisable</small></button>` : '');
       cmd.innerHTML = `<div class="dz-q">Que doit faire ${esc(m.name)} ?</div><div class="dz-mv">${mv}</div>
         <div class="dz-row"><button class="dz-b alt" data-a="sw">🔁 Pokémon</button><button class="dz-b alt" data-a="bag">🎒 Sac</button>${slot === 2 && other ? '<button class="dz-b alt" data-a="back">↩ Retour</button>' : ''}</div>`;
-      cmd.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { X.Sound.blip && X.Sound.blip(); pickMove(+b.dataset.k); });
+      cmd.querySelectorAll('[data-k]').forEach(b => b.onclick = () => {
+        // capacité impossible : on dit pourquoi au lieu de gâcher le tour
+        const why = B.cantUse(slot, +b.dataset.k);
+        if (why) { const q = cmd.querySelector('.dz-q'); q.textContent = '🚫 ' + why; q.classList.add('dz-why'); clearTimeout(q._t); q._t = setTimeout(() => { q.textContent = `Que doit faire ${m.name} ?`; q.classList.remove('dz-why'); }, 3200); X.Sound.sfx && X.Sound.sfx('latch', 0.4); return; }
+        X.Sound.blip && X.Sound.blip(); pickMove(+b.dataset.k);
+      });
       { const lu = cmd.querySelector('[data-lutte]'); if (lu) lu.onclick = () => { X.Sound.blip && X.Sound.blip(); done({ type: 'move', idx: -1, target: foesUp[0] }); }; }
       const sw = cmd.querySelector('[data-a=sw]'); sw.onclick = () => { X.Sound.blip && X.Sound.blip(); switchMenu(); };
       cmd.querySelector('[data-a=bag]').onclick = () => { X.Sound.blip && X.Sound.blip(); bagMenu(); };
@@ -398,8 +404,9 @@ export async function startDuoBattle(o) {
   const yaw = o.arena.yaw || 0, fwd = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)), right = new THREE.Vector3(fwd.z, 0, -fwd.x), C = new THREE.Vector3(o.arena.x, o.arena.y, o.arena.z);
   const at = (f, r) => C.clone().addScaledVector(fwd, f).addScaledVector(right, r);
   D = { B, p, o, team, parts: new Set([mons[fit[0]], mons[fit[1]]]), leveled: [], capSaid: new Set(), fast: false, busy: true, spr: [null, null, null, null], show: [null, null, null, null], lastTarget: {}, curSlot: null, cam: { focus: null },
-    slots: [at(-4.6, 2.8), at(4.8, 3.0), at(-4.6, -2.8), at(4.8, -3.0)], back: fwd.clone() };
-  D.eye0 = at(-13.5, 1.2).add(new THREE.Vector3(0, 6.2, 0)); D.look0 = at(2.5, 0).add(new THREE.Vector3(0, 1.6, 0));
+    // les deux camps bien écartés (les grands Pokémon comme Primo-Groudon et Primo-Kyogre ne se chevauchent plus)
+    slots: [at(-4.6, 3.4), at(5.0, 4.6), at(-4.6, -3.4), at(5.6, -4.6)], back: fwd.clone() };
+  D.eye0 = at(-14.5, 1.2).add(new THREE.Vector3(0, 6.2, 0)); D.look0 = at(2.5, 0).add(new THREE.Vector3(0, 1.6, 0));
   ADV.cine = { snap: true, pos: D.eye0.clone(), look: D.look0.clone() };
   if (o.placeTrainer) o.placeTrainer(at(-9.5, 0), yaw);
   buildUI(); panels();

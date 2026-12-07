@@ -845,9 +845,14 @@ export class Battle {
     if (this.duo && isDmg && SPREAD.has(id)) {
       const tg = this.all().filter(k => k !== i && ((k & 1) !== (i & 1) || SPREAD_ALL.has(id)) && this.act(k).hp > 0);
       if (!tg.length) return fail("Mais il n'y a pas de cible…");
-      let any = false; this.spreadN = tg.length;
+      let any = false; this.spreadN = tg.length; const acc = this.spreadAcc = { total: 0 };
       try { for (const t of tg) { if (this.act(t).hp <= 0) continue; if (this.sides[t].cond.wideGuard === this.turn && (t & 1) !== (i & 1)) { ev.push({ t: 'msg', text: `Garde Large protège ${this.name(t)} !` }); continue; } this.forceT = [i, t]; if (this.execOn(i, M, ev, first, idx, locked, called, type)) any = true; } }
-      finally { this.forceT = null; this.spreadN = 1; }
+      finally { this.forceT = null; this.spreadN = 1; this.spreadAcc = null; }
+      const me = this.act(i);
+      if (acc.total && me.hp > 0) {
+        if (me.hp < maxHp(me) && this.item(i) === 'grelot_coque') { me.hp = Math.min(maxHp(me), me.hp + Math.max(1, Math.floor(acc.total / 8))); ev.push({ t: 'heal', side: i, hp: me.hp, text: `${this.name(i)} récupère des PV grâce au Grelot Coque !` }); this.reveal(i, ev); }
+        if (this.item(i) === 'orbe_vie' && this.ab(i) !== 'magic-guard') { const d = Math.max(1, Math.floor(maxHp(me) / 10)); me.hp = Math.max(0, me.hp - d); ev.push({ t: 'dmg', side: i, amount: d, hp: me.hp, text: `${this.name(i)} perd des PV à cause de l'Orbe Vie !` }); }
+      }
       return any;
     }
     return this.execOn(i, M, ev, first, idx, locked, called, type);
@@ -976,8 +981,10 @@ export class Battle {
     }
     if (id === 'struggle') { const d = Math.max(1, Math.floor(maxHp(me) / 4)); me.hp = Math.max(0, me.hp - d); ev.push({ t: 'dmg', side: i, amount: d, hp: me.hp, text: `${this.name(i)} subit le contrecoup !` }); }
     if (['explosion', 'self-destruct', 'misty-explosion', 'final-gambit'].includes(id)) me.hp = 0;
-    if (total && fx === undefined && me.hp > 0 && me.hp < maxHp(me) && this.item(i) === 'grelot_coque') { me.hp = Math.min(maxHp(me), me.hp + Math.max(1, Math.floor(total / 8))); ev.push({ t: 'heal', side: i, hp: me.hp, text: `${this.name(i)} récupère des PV grâce au Grelot Coque !` }); this.reveal(i, ev); }
-    if (total && fx === undefined && me.hp > 0 && this.item(i) === 'orbe_vie' && a !== 'magic-guard') { const d = Math.max(1, Math.floor(maxHp(me) / 10)); me.hp = Math.max(0, me.hp - d); ev.push({ t: 'dmg', side: i, amount: d, hp: me.hp, text: `${this.name(i)} perd des PV à cause de l'Orbe Vie !` }); }
+    // attaque de zone (Duo) : Grelot Coque et Orbe Vie ne jouent qu'une fois, après toutes les cibles
+    if (this.spreadAcc && total && fx === undefined) this.spreadAcc.total += total;
+    if (!this.spreadAcc && total && fx === undefined && me.hp > 0 && me.hp < maxHp(me) && this.item(i) === 'grelot_coque') { me.hp = Math.min(maxHp(me), me.hp + Math.max(1, Math.floor(total / 8))); ev.push({ t: 'heal', side: i, hp: me.hp, text: `${this.name(i)} récupère des PV grâce au Grelot Coque !` }); this.reveal(i, ev); }
+    if (!this.spreadAcc && total && fx === undefined && me.hp > 0 && this.item(i) === 'orbe_vie' && a !== 'magic-guard') { const d = Math.max(1, Math.floor(maxHp(me) / 10)); me.hp = Math.max(0, me.hp - d); ev.push({ t: 'dmg', side: i, amount: d, hp: me.hp, text: `${this.name(i)} perd des PV à cause de l'Orbe Vie !` }); }
     if (M.drain > 0 && total && fx === undefined && me.hp > 0 && this.item(i) === 'grosseracine') this.reveal(i, ev, true);
     if (id === 'wake-up-slap' && foe.status === 'SLP' && foe.hp > 0 && !subHit) { foe.status = null; ev.push({ t: 'status', side: j, status: null, text: `${this.name(j)} se réveille !` }); }
     if (id === 'smelling-salts' && foe.status === 'PAR' && foe.hp > 0 && !subHit) { foe.status = null; ev.push({ t: 'status', side: j, status: null, text: `${this.name(j)} n'est plus paralysé !` }); }
