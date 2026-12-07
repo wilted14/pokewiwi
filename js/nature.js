@@ -274,18 +274,19 @@ export function impostor(b) {
    items = [{ name, m: Matrix4, c?: Color }] */
 export const TREE_LODS = [];
 export function lodTrees(parent, items, opts = {}) {
-  const cells = new Map();
-  for (const it of items) { const x = it.m.elements[12], z = it.m.elements[14], ck = Math.floor(x / 120) + ',' + Math.floor(z / 120); let c = cells.get(ck); if (!c) cells.set(ck, c = { x: 0, z: 0, n: 0, by: new Map() }); c.x += x; c.z += z; c.n++; if (!c.by.has(it.name)) c.by.set(it.name, []); c.by.get(it.name).push(it); }
-  for (const c of cells.values()) {
-    const near = new THREE.Group(), far = new THREE.Group(); far.visible = false; parent.add(near, far);
-    for (const [name, list] of c.by) {
-      const tree = NATURE[name]; if (!tree) continue;
-      const mk = (geo, mat, cast) => { const im = new THREE.InstancedMesh(geo, mat, list.length); list.forEach((it, i) => { im.setMatrixAt(i, it.m); if (it.c) im.setColorAt(i, it.c); }); im.castShadow = cast; im.receiveShadow = true; im.computeBoundingSphere(); if (opts.noToon) im.userData.noToon = true; return im; };
-      for (const p of tree.parts) near.add(mk(p.geo, lodMat(p.mat), opts.cast !== false));
-      const imp = impostor({ name, parts: tree.parts }); far.add(mk(imp.geo, imp.mat, false));
-    }
-    const cx = c.x / c.n, cz = c.z / c.n; let r = 0; for (const list of c.by.values()) for (const it of list) r = Math.max(r, Math.hypot(it.m.elements[12] - cx, it.m.elements[14] - cz));
-    TREE_LODS.push({ x: cx, z: cz, r: r + 12, near, far, parent });
+  // performance : les imposteurs sont regroupés par blocs de 360 m (chaque arbre s'efface déjà seul dans le nuanceur) : un dessin par espèce et par bloc
+  const group = size => { const cells = new Map(); for (const it of items) { const x = it.m.elements[12], z = it.m.elements[14], ck = Math.floor(x / size) + ',' + Math.floor(z / size); let c = cells.get(ck); if (!c) cells.set(ck, c = { x: 0, z: 0, n: 0, by: new Map() }); c.x += x; c.z += z; c.n++; if (!c.by.has(it.name)) c.by.set(it.name, []); c.by.get(it.name).push(it); } return cells.values(); };
+  const mk = (list, geo, mat, cast) => { const im = new THREE.InstancedMesh(geo, mat, list.length); list.forEach((it, i) => { im.setMatrixAt(i, it.m); if (it.c) im.setColorAt(i, it.c); }); im.castShadow = cast; im.receiveShadow = true; im.computeBoundingSphere(); if (opts.noToon) im.userData.noToon = true; return im; };
+  const radius = (c, cx, cz) => { let r = 0; for (const list of c.by.values()) for (const it of list) r = Math.max(r, Math.hypot(it.m.elements[12] - cx, it.m.elements[14] - cz)); return r + 12; };
+  for (const c of group(120)) {
+    const near = new THREE.Group(); parent.add(near);
+    for (const [name, list] of c.by) { const tree = NATURE[name]; if (tree) for (const p of tree.parts) near.add(mk(list, p.geo, lodMat(p.mat), opts.cast !== false)); }
+    const cx = c.x / c.n, cz = c.z / c.n; TREE_LODS.push({ x: cx, z: cz, r: radius(c, cx, cz), near, far: null, parent });
+  }
+  for (const c of group(360)) {
+    const far = new THREE.Group(); far.visible = false; parent.add(far);
+    for (const [name, list] of c.by) { const tree = NATURE[name]; if (!tree) continue; const imp = impostor({ name, parts: tree.parts }); far.add(mk(list, imp.geo, imp.mat, false)); }
+    const cx = c.x / c.n, cz = c.z / c.n; TREE_LODS.push({ x: cx, z: cz, r: radius(c, cx, cz), near: null, far, parent });
   }
 }
 

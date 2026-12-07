@@ -6,7 +6,7 @@
    Le gazon est rangé par carrés de terrain (calculés une fois, gardés en mémoire) ;
    seuls les carrés proches du joueur sont affichés, et au loin les brins rentrent dans le sol.
    ===================================================================== */
-import { THREE, G } from './core.js';
+import { THREE, G, camera } from './core.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { splitClumps } from './nature.js';
@@ -120,11 +120,16 @@ export function updateGazon(px, pz, show, c) {
   if (c && c !== ctx) { ctx = c; cache.clear(); lastKey = ''; }   // autre terrain (une île) : on repart de zéro
   root.visible = show; if (!show) return;
   U.uC.value.set(px, 0, pz);
-  const lx = px - ctx.RX, lz = pz - ctx.RZ, cx0 = Math.floor(lx / CH), cz0 = Math.floor(lz / CH), key = cx0 + ',' + cz0;
+  // performance : seuls les carrés devant la caméra (avec une marge) sont remplis — derrière, le gazon n'était jamais vu mais toujours dessiné
+  camera.getWorldDirection(V); const fl = Math.hypot(V.x, V.z), fx = fl > 0.2 ? V.x / fl : 0, fz = fl > 0.2 ? V.z / fl : 0, look = fl > 0.2;
+  const half = Math.atan(Math.tan(camera.fov * Math.PI / 360) * Math.max(1, camera.aspect)) + 0.5, cosH = Math.cos(Math.min(Math.PI, half)), ccx = camera.position.x - ctx.RX - fx * 10, ccz = camera.position.z - ctx.RZ - fz * 10;   // sommet du cône un peu derrière la caméra : marge
+  const yawB = look ? Math.round(Math.atan2(fx, fz) / (Math.PI / 12)) : 'x';
+  const lx = px - ctx.RX, lz = pz - ctx.RZ, cx0 = Math.floor(lx / CH), cz0 = Math.floor(lz / CH), key = cx0 + ',' + cz0 + ',' + yawB + ',' + Math.floor(ccx / CH) + ',' + Math.floor(ccz / CH);   // la caméra compte aussi (après une téléportation, elle arrive après le joueur)
   if (key === lastKey) return; lastKey = key;
   const n = Math.ceil(RAD / CH) + 1, fills = [...blades, ...accents].map(p => ({ p, k: 0 }));
   for (let dz = -n; dz <= n; dz++) for (let dx = -n; dx <= n; dx++) {
     const cx = cx0 + dx, cz = cz0 + dz, mx = (cx + 0.5) * CH - lx, mz = (cz + 0.5) * CH - lz; if (mx * mx + mz * mz > (RAD + CH * 0.75) ** 2) continue;
+    if (look) { const vx = (cx + 0.5) * CH - ccx, vz = (cz + 0.5) * CH - ccz, vl = Math.hypot(vx, vz); if (vl > CH * 2.5 && (vx * fx + vz * fz) / vl < cosH) continue; }   // hors du champ de la caméra
     const ch = chunkAt(cx, cz), part = mx * mx + mz * mz > NEAR * NEAR ? 3 : 1;
     const cols = [...ch.bc, ...ch.ac];
     [...ch.b, ...ch.a].forEach((arr, j) => { const f = fills[j], im = f.p.im, room = im.instanceMatrix.count - f.k; const nn = Math.min(room, Math.ceil(arr.length / 16 / (j < ch.b.length ? part : 1))); if (nn > 0) { im.instanceMatrix.array.set(arr.subarray(0, nn * 16), f.k * 16); im.instanceColor.array.set(cols[j].subarray(0, nn * 3), f.k * 3); f.k += nn; } });

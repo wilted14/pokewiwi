@@ -239,9 +239,15 @@ function buildNature(group) {
     im.castShadow = b.cast; im.receiveShadow = true; im.computeBoundingSphere(); (b.bourg ? villageGroups(group).oldG : b.tree ? chunkOf(group, b.ck).g : chunkOf(group, b.ck).small).add(im);
   }
   // version légère des arbres pour le lointain (≈ 80 triangles au lieu de plusieurs milliers)
+  // performance : regroupée par blocs de 3×3 carrés (LOD_BLK m) : chaque arbre s'efface déjà seul (nuanceur), donc un dessin par espèce et par bloc au lieu de neuf
+  const farB = new Map();
   for (const b of batches.values()) if (b.tree && !b.bourg) {
-    const imp = /^GR_/.test(b.name) ? impostor(b) : null, im = new THREE.InstancedMesh(imp ? imp.geo : proxyGeo(b), imp ? imp.mat : PROXY_MAT, b.ms.length); b.ms.forEach((m, i) => im.setMatrixAt(i, m));
-    im.castShadow = false; im.receiveShadow = false; im.computeBoundingSphere(); chunkOf(group, b.ck).lod.add(im);
+    const [i, j] = b.ck.split(',').map(Number), sk = Math.floor(i / 3) + ',' + Math.floor(j / 3), k = b.name + (/^GR_/.test(b.name) ? '' : b.tint || '') + '@' + sk;
+    let e = farB.get(k); if (!e) farB.set(k, e = { b, sk, ms: [] }); for (const m of b.ms) e.ms.push(m);
+  }
+  for (const { b, sk, ms } of farB.values()) {
+    const imp = /^GR_/.test(b.name) ? impostor(b) : null, im = new THREE.InstancedMesh(imp ? imp.geo : proxyGeo(b), imp ? imp.mat : PROXY_MAT, ms.length); ms.forEach((m, i) => im.setMatrixAt(i, m));
+    im.castShadow = false; im.receiveShadow = false; im.computeBoundingSphere(); lodOf(group, sk).add(im);
   }
 }
 const PROXY_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, flatShading: true });
@@ -263,6 +269,12 @@ function chunkOf(group, ck) {
   if (!CHUNKS.has(ck)) { const g = new THREE.Group(), small = new THREE.Group(), lod = new THREE.Group(), [i, j] = ck.split(',').map(Number); group.add(g, small, lod); CHUNKS.set(ck, { g, small, lod, x: RX + (i + 0.5) * 120, z: RZ + (j + 0.5) * 120 }); }
   return CHUNKS.get(ck);
 }
+/* arbres lointains (imposteurs) : blocs de 3×3 carrés */
+const LODS = new Map(), LOD_BLK = 360;
+function lodOf(group, sk) {
+  if (!LODS.has(sk)) { const g = new THREE.Group(), [i, j] = sk.split(',').map(Number); group.add(g); LODS.set(sk, { g, x: RX + (i + 0.5) * LOD_BLK, z: RZ + (j + 0.5) * LOD_BLK }); }
+  return LODS.get(sk).g;
+}
 /** Près de la caméra : vrais arbres et petits décors ; plus loin : arbres simplifiés ; très loin : rien */
 function cullChunks(p) {
   const inside = p.island && p.island.interior, cx = camera.position.x, cz = camera.position.z;
@@ -273,39 +285,120 @@ function cullChunks(p) {
     c.g.visible = !inside && d - R < LOD_D.b; c.small.visible = !inside && d < (c.small.visible ? 170 : 160);
     c.lod.visible = !inside && d + R > LOD_D.a && d - R < LOD_D.fb;
   }
+  for (const L of LODS.values()) { const d = Math.hypot(L.x - cx, L.z - cz), R = 270; L.g.visible = !inside && d + R > LOD_D.a && d - R < LOD_D.fb; }   // R : demi-diagonale du bloc + un arbre
   for (const L of TREE_LODS) { if (L.ox == null) { L.parent.updateWorldMatrix(true, false); L.ox = L.parent.matrixWorld.elements[12]; L.oz = L.parent.matrixWorld.elements[14]; }   // centre du carré en coordonnées du monde
-    const d = Math.hypot(L.x + L.ox - cx, L.z + L.oz - cz); L.near.visible = !inside && d - L.r < LOD_D.b; L.far.visible = !inside && d + L.r > LOD_D.a && d - L.r < LOD_D.fb; }
+    const d = Math.hypot(L.x + L.ox - cx, L.z + L.oz - cz); if (L.near) L.near.visible = !inside && d - L.r < LOD_D.b; if (L.far) L.far.visible = !inside && d + L.r > LOD_D.a && d - L.r < LOD_D.fb; }
 }
 /* ---------- les petits objets lointains (maisons, drapeaux, fanions, panneaux…) ne sont pas dessinés ---------- */
-const FAR = [], FAR_R = 460;
+const FAR = [], FAR_R = 460, PROXY_D = 190, PCELL = 110, PROXY_CELLS = [], FAR_L = [];
+/** performance : une maison est faite de dizaines de pièces (murs, volets, tuiles, fenêtres…), chacune dessinée à part.
+ *  De loin (au-delà de PROXY_D), chaque quartier (carré de PCELL m) est montré par une copie figée où toutes les pièces
+ *  de même matériau sont fusionnées : un seul dessin par matériau pour tout le quartier.
+ *  Les contours, sprites, personnages, pièces transparentes et matériaux à nuanceur spécial restent tels quels. */
+const _pm = new THREE.Matrix4(), _pinv = new THREE.Matrix4(), _pi = new THREE.Matrix4(), BASE_OBC = new THREE.MeshStandardMaterial().onBeforeCompile;
+function proxyable(m, parent) {
+  if (!m.isMesh || m.isOutline || m.isSkinnedMesh || (m.isInstancedMesh && (m.instanceColor || m.count > 64)) || Array.isArray(m.material) || !m.material || m.material.transparent || m.morphTargetInfluences) return false;
+  for (let p = m; p && p !== parent; p = p.parent) if (!p.visible) return false;
+  const mt = m.material, g = m.geometry;
+  if (mt.isShaderMaterial || (mt.onBeforeCompile !== BASE_OBC && !(mt.userData.toon && /^toon[a-z]*$/i.test(mt.customProgramCacheKey())))) return false;   // nuanceur maison (vent, vagues…)
+  // seulement les petites pièces (volets, fenêtres, poutres…) : ce sont elles qui font le nombre de dessins, et la copie reste légère en mémoire
+  return !!g.attributes.position && g.attributes.position.count * (m.isInstancedMesh ? m.count : 1) <= 900 && !Object.keys(g.morphAttributes).length && !Object.values(g.attributes).some(v => v.isInterleavedBufferAttribute);
+}
+function buildProxies() {
+  for (const c of PROXY_CELLS) { c.pg.removeFromParent(); c.pg.children.forEach(m => m.geometry.dispose()); } PROXY_CELLS.length = 0;
+  const cells = new Map();
+  for (const f of FAR) {
+    f.hide = null; const p = f.o.parent; if (f.r < 2.5 || !p) continue;
+    let vis = true; for (let q = p; q; q = q.parent) if (!q.visible) { vis = false; break; } if (!vis) continue;   // ancien village caché : pas de copie
+    const k = p.uuid + ':' + Math.floor(f.x / PCELL) + ',' + Math.floor(f.z / PCELL); let c = cells.get(k); if (!c) cells.set(k, c = { parent: p, ents: [] }); c.ents.push(f);
+  }
+  for (const c of cells.values()) {
+    _pinv.copy(c.parent.matrixWorld).invert();
+    const byKey = new Map();
+    for (const f of c.ents) f.o.traverse(m => {
+      if (!proxyable(m, c.parent)) return; const g = m.geometry;
+      const key = m.material.uuid + '|' + (g.index ? 'i' : 'n') + '|' + Object.entries(g.attributes).map(([k, v]) => k + v.itemSize + (v.normalized ? 'n' : '') + v.array.constructor.name).sort().join(',');
+      let e = byKey.get(key); if (!e) byKey.set(key, e = { mat: m.material, list: [] }); e.list.push([m, f]);
+    });
+    const pg = new THREE.Group(); let n = 0;
+    for (const e of byKey.values()) {
+      if (e.list.length < 2) continue;   // rien à gagner
+      const geos = []; for (const [m] of e.list) {
+        if (!m.isInstancedMesh) { const g = m.geometry.clone(); g.applyMatrix4(_pm.multiplyMatrices(_pinv, m.matrixWorld)); geos.push(g); continue; }
+        for (let i = 0; i < m.count; i++) { m.getMatrixAt(i, _pi); const g = m.geometry.clone(); g.applyMatrix4(_pm.multiplyMatrices(_pinv, m.matrixWorld).multiply(_pi)); geos.push(g); }   // chaque copie d'un « instancié » devient une pièce
+      }
+      let geo = null; try { geo = mergeGeometries(geos, false); } catch { geo = null; } geos.forEach(g => g.dispose());
+      if (!geo) continue;
+      geo.computeBoundingSphere();
+      const pm = new THREE.Mesh(geo, e.mat); pm.receiveShadow = true; pm.matrixAutoUpdate = false; pg.add(pm);
+      for (const [m, f] of e.list) (f.hide || (f.hide = [])).push(m); n += e.list.length;
+    }
+    if (n < 6) { pg.children.forEach(m => m.geometry.dispose()); for (const f of c.ents) f.hide = null; continue; }
+    let x = 0, z = 0; for (const f of c.ents) { x += f.x / c.ents.length; z += f.z / c.ents.length; }
+    let r = 0; for (const f of c.ents) r = Math.max(r, Math.hypot(f.x - x, f.z - z) + f.r);
+    pg.name = 'loin'; pg.visible = false; pg.matrixAutoUpdate = false; pg.userData.styledTree = true; c.parent.add(pg);
+    PROXY_CELLS.push({ pg, x, z, r, ents: c.ents.filter(f => f.hide), loin: false });
+  }
+}
 function buildFarCull() {
-  const skip = new Set(); for (const c of CHUNKS.values()) skip.add(c.g).add(c.small).add(c.lod);
+  const skip = new Set(); for (const c of CHUNKS.values()) skip.add(c.g).add(c.small).add(c.lod); for (const L of LODS.values()) skip.add(L.g);
   const b = new THREE.Box3(), sp = new THREE.Sphere(); FAR.length = 0;
   // performance : un grand groupe (bornes, clôtures, lampadaires de toute la région, décor des arènes…) était dessiné en entier même à 1 km :
   // on descend dans ses enfants, et chacun est masqué au loin séparément
   const add = (o, depth) => {
     b.setFromObject(o); if (b.isEmpty()) return; b.getBoundingSphere(sp);
-    if (sp.radius <= 90 && !o.userData.farSplit) { FAR.push({ o, x: sp.center.x, z: sp.center.z, r: sp.radius }); return; }
-    if (depth < 3 && !o.userData.noCull) for (const k of o.children) if (k.visible && !k.isSprite && !k.isLight) add(k, depth + 1);
+    // un groupe large (objets éparpillés sur 100 m autour d'une ville) est découpé : chaque objet est masqué et fusionné séparément
+    const split = !o.isMesh && depth < 3 && !o.userData.noCull && o.children.length > 0 && (o.userData.farSplit || sp.radius > 90 || (sp.radius > 40 && !o.children.some(k => k.isSprite || k.isLight)));   // lueurs et lumières : restent masquées avec leur groupe
+    if (!split) { if (sp.radius <= 90) FAR.push({ o, x: sp.center.x, z: sp.center.z, r: sp.radius }); return; }
+    for (const k of [...o.children]) if (k.name !== 'loin' && k.visible && !k.isSprite && !k.isLight) add(k, depth + 1);
   };
-  for (const o of REGION.group.children) {
-    if (skip.has(o) || o.isSprite || o.userData.noCull || o === ADV.barrier || o === ADV.machine) continue;
+  for (const o of [...REGION.group.children]) {
+    if (skip.has(o) || o.isSprite || o.name === 'loin' || o.userData.noCull || o === ADV.barrier || o === ADV.machine) continue;
     add(o, 0);
   }
   // les deux versions du village (groupes « jamais masqués » en entier) : chaque maison, lampe… est masquée au loin, elle aussi
   const V = villageGroups(), pairs = new Set(); for (const q of V.pairs) pairs.add(q.old).add(q.neo);
-  for (const vg of [V.oldG, V.neoG]) for (const o of vg ? vg.children : []) {
-    if (!o.visible || pairs.has(o) || o.isSprite) continue;
+  for (const vg of [V.oldG, V.neoG]) for (const o of vg ? [...vg.children] : []) {
+    if (!o.visible || o.name === 'loin' || pairs.has(o) || o.isSprite) continue;
     b.setFromObject(o); if (b.isEmpty()) continue; b.getBoundingSphere(sp); if (sp.radius > 90) continue;
     FAR.push({ o, x: sp.center.x, z: sp.center.z, r: sp.radius });
   }
+  buildProxies();
+  // petits sprites (lueurs, étincelles, images…) : leur « visible » appartient au jeu (jour / nuit…), on les retire du dessin au loin par le calque 0
+  FAR_L.length = 0;
+  const addS = s => {
+    if (!s.isSprite || !s.layers.isEnabled(0)) return;
+    const e = s.matrixWorld.elements, size = Math.max(Math.hypot(e[0], e[1], e[2]), Math.hypot(e[4], e[5], e[6]));
+    if (size > 12 || e[13] > 200) return;   // grands sprites et ciel : jamais
+    FAR_L.push({ o: s, r: s.material.blending === THREE.AdditiveBlending ? Math.max(size, 6) : size, on: true });   // une lueur se voit de plus loin
+  };
+  REGION.group.updateMatrixWorld(true); REGION.group.traverse(addS);
+  // groupes « jamais masqués » (trains, zones désert / neige / éoliennes…) : même chose pour leurs petites pièces, à leur position du moment (les trains roulent)
+  for (const o of REGION.group.children) if (o.userData.noCull && o !== V.oldG && o !== V.neoG) o.traverse(m => {
+    if (!m.isMesh || m.isInstancedMesh || !m.frustumCulled || !m.layers.isEnabled(0)) return;
+    const g = m.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); if (!g.boundingSphere) return;
+    const e = m.matrixWorld.elements, r = g.boundingSphere.radius * Math.max(Math.hypot(e[0], e[1], e[2]), Math.hypot(e[4], e[5], e[6]), Math.hypot(e[8], e[9], e[10]));
+    if (r > 0 && r <= 60) FAR_L.push({ o: m, r, c: g.boundingSphere.center.clone(), on: true });
+  });
 }
 let farK = 0;
 function cullFar() {
   if (--farK > 0) return; farK = 6;
   const cx = camera.position.x, cz = camera.position.z;
   // les petits objets disparaissent plus tôt (un panneau de 1 m à 200 m fait quelques pixels) : beaucoup moins d'appels de dessin
-  for (const f of FAR) { const d = Math.min(FAR_R, 140 + f.r * 50) + f.r; f.o.visible = (f.x - cx) ** 2 + (f.z - cz) ** 2 < d * d; }
+  for (const f of FAR) {
+    const d = Math.min(FAR_R, 140 + f.r * 50) + f.r, d2 = (f.x - cx) ** 2 + (f.z - cz) ** 2, on = d2 < d * d; f.o.visible = on;
+  }
+  // de loin, la copie fusionnée du quartier remplace les pièces des maisons
+  for (const c of PROXY_CELLS) {
+    const d2 = (c.x - cx) ** 2 + (c.z - cz) ** 2, loin = d2 > (PROXY_D + c.r) ** 2 && d2 < (FAR_R + c.r) ** 2;
+    if (loin !== c.loin) { c.loin = loin; c.pg.visible = loin; for (const f of c.ents) for (const m of f.hide) m.visible = !loin; }
+  }
+  for (const s of FAR_L) {
+    const e = s.o.matrixWorld.elements, c = s.c, x = c ? e[0] * c.x + e[4] * c.y + e[8] * c.z + e[12] : e[12], z = c ? e[2] * c.x + e[6] * c.y + e[10] * c.z + e[14] : e[14];
+    const d = Math.min(FAR_R, 140 + s.r * 50) + s.r, on = (x - cx) ** 2 + (z - cz) ** 2 < d * d;
+    if (on !== s.on) { s.on = on; if (on) s.o.layers.enable(0); else s.o.layers.disable(0); }
+  }
 }
 /* ---------- bords de routes : transitions naturelles entre les zones ---------- */
 function routeEdges(group) {
