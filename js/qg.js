@@ -25,7 +25,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 let A = null;
-export function initQG(api) { A = api; initForeuse(api); initEspace({ ...api, pad: earthPad, planet: planetPad }); initPlanete({ ...api, home: goHome }); initDuo({ ADV: api.ADV, Sound, cur: () => api.X().cur(), team: teamOf, say: (n, t) => api.say(n, t).then(() => api.closeDialog()), snapCam: () => api.X().snapCam && api.X().snapCam() }); }
+export function initQG(api) { A = api; initForeuse(api); initEspace({ ...api, pad: earthPad, planet: lumiPad }); initPlanete({ ...api, home: goHome }); initDuo({ ADV: api.ADV, Sound, cur: () => api.X().cur(), team: teamOf, say: (n, t) => api.say(n, t).then(() => api.closeDialog()), snapCam: () => api.X().snapCam && api.X().snapCam() }); }
 
 const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const M = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.75, ...o });
@@ -886,7 +886,7 @@ export function qgNpcs(C) {
     { id: 'sbireFusee', name: 'Dieter', title: 'Sbire Flichte', look: LOOK.sbire, at: [664, 1834, -Math.PI / 2], when: f => f.badge7 && !f.qgIntro, talk: n => A.talk(n, ['Halt ! Personne ne s\'approche de la navette.']) },
     // ---------- Toji : au quai du QG (il garde la foreuse), puis au pied de la fusée ----------
     { id: 'tojiQG', name: 'Toji', title: 'Champion', look: C.maelle, room: 'qg0', at: [-1.5, 30, Math.PI * 0.9], when: up, talk: n => tojiTalk(n, f()) },
-    { id: 'tojiPad', name: 'Toji', title: 'Champion', look: C.maelle, at: [RAMP.x - 6, RAMP.z - 6, 0.6], when: f => !!f.qgFin, talk: n => A.talk(n, ['La LUMI-1 est prête à décoller, et ton billet pour la 8e Arène t\'attend là-haut.', 'Owen refuse de mettre une combinaison spatiale. On négocie. Avec des croquettes.', 'Pour monter à bord, c\'est l\'échelle, à l\'ouest du pas de tir.']) },
+    { id: 'tojiPad', name: 'Toji', title: 'Champion', look: C.maelle, at: [RAMP.x - 6, RAMP.z - 12, 0.6], when: f => !!f.qgFin, talk: n => A.talk(n, ['La LUMI-1 est prête à décoller, et ton billet pour la 8e Arène t\'attend là-haut.', 'Owen refuse de mettre une combinaison spatiale. On négocie. Avec des croquettes.', 'Pour monter à bord, c\'est l\'échelle, à l\'ouest du pas de tir.']) },
     // ---------- les Champions, à la sortie de la foreuse ----------
     { id: 'chMerguez', name: 'Merguez', title: 'Champion', look: C.merguez, at: [664, 1830, -2.2], when: f => f.qgBoss && !f.champsGone, talk: n => A.talk(n, ['Un sacré feu d\'artifice sous terre !']) },
     { id: 'chK6', name: 'Kassis « K6 »', title: 'Championne', look: C.elio, at: [667, 1834, -2.6], when: f => f.qgBoss && !f.champsGone, talk: n => A.talk(n, ['Statistiquement, tu étais favori. Mais je n\'aime pas les statistiques que je n\'ai pas calculées moi-même.']) },
@@ -1460,7 +1460,7 @@ export function buildQG(group) {
     ...liftSigns('qg2', 0, 40, -1, { prompt: '▲ <b>Monter</b> au niveau -1', act: () => useLift('qg2', 'qg1', 0, -35, 0) }),
     ...liftSigns('qg2', 0, -44, 1, { get prompt() { return QG.lift2 && QG.lift2.locked ? '🔒 Ascenseur verrouillé (bats les gardes de l\'étage)' : '▼ <b>Descendre</b> au niveau -3'; }, act: () => useLift('qg2', 'qg3', 0, 40, Math.PI) }),
     ...liftSigns('qg3', 0, 44, -1, { prompt: '▲ <b>Monter</b> au niveau -2', act: () => useLift('qg3', 'qg2', 0, -38, 0) }),
-    { x: A.RX + PAD.x - 16.5, z: A.RZ + PAD.z, r: 4.5, get prompt() { return F().qgFin ? '🚀 Monter à bord de la LUMI-1 (direction Lumibrise)' : 'Regarder la fusée'; }, act: boardLumi },
+    { x: A.RX + PAD.x - 16.5, z: A.RZ + PAD.z, r: 6, get prompt() { return F().qgFin ? '🚀 Monter à bord de la LUMI-1 (direction Lumibrise)' : 'Regarder la fusée'; }, act: boardLumi },
   ];
   A.ADV.signs.push(...QG.signs);
   buildPlanete();   // Lumibrise, la planète de la 8e Arène (là où se pose la LUMI-1)
@@ -1481,6 +1481,9 @@ function syncNow() { qgSync(F()); }
    l'atterrissage ; planete.js : le spatioport de Lumibrise)
    ===================================================================== */
 /** le pas de tir de la Terre : la fusée, l'angle du plan large, où l'on pose le dresseur au retour */
+/** le pas de tir de Lumibrise : on pose le dresseur 2,5 m plus près de l'échelle (avant, à 5 m du panneau de 4,6 m de portée : E ne proposait rien en descendant de la fusée) */
+// et on filme décollage et atterrissage depuis le nord : depuis l'est, toute la ville dans le champ coûtait 2 à 3 fois plus cher (saccades)
+function lumiPad() { const o = planetPad(); o.ramp.x += 2.5; o.yaw = Math.PI; return o; }
 function earthPad() { return { rocket: sableRocket(), yaw: 2.79, ramp: W(PAD.x - 18, PAD.z), face: -Math.PI / 2, dust: '#e0c088' }; }
 async function boardLumi() {
   const f = F();

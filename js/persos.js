@@ -428,7 +428,7 @@ export function updateChars(dt) {
     let off = false;
     if (c.vlod) {   // PNJ VRoid : pas dessinés ni animés hors de l'écran ; contours et ombres seulement d'assez près
       _sph.center.set(e[12], e[13] + c.height * 0.5, e[14]); _sph.radius = c.height * 1.4 + 1;
-      off = d2 > 25 && !_frus.intersectsSphere(_sph);
+      off = d2 > 25 && (d2 > 250000 || !_frus.intersectsSphere(_sph));   // au-delà de 500 m : plus dessinés non plus (vus de Lumibrise, ceux de la Terre l'étaient encore : ~50 ms par image)
       if (c.model.visible === off) c.model.visible = !off;
       const lvl = d2 < 2500 ? 0 : d2 < 6400 ? 1 : 2, L = c.vlod;   // < 50 m : tout ; < 80 m : sans ombre ; au-delà : sans contour
       if (lvl !== L.lvl) { L.lvl = lvl; for (const o of L.outl) o.visible = lvl < 2; for (const o of L.shad) o.castShadow = lvl < 1; }

@@ -170,20 +170,20 @@ export function makeRocket(opts = {}) {
   const fm = (c, o) => { const m = new THREE.MeshBasicMaterial({ color: c, map: flameTex(), transparent: true, opacity: o, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }); m.userData.noToon = true; return m; };
   const outer = new THREE.Mesh(coneG, fm('#ff7a20', 0.75)), mid = new THREE.Mesh(coneG, fm('#ffb040', 0.8)), inner = new THREE.Mesh(coneG, fm('#fff4c8', 0.95));
   fl.add(outer, mid, inner); const g1 = glow(fl, 0, -0.6, 0, '#ffb050', 7, 0.9), g2 = glow(fl, 0, -4, 0, '#ff7a30', 10, 0.5);
-  const light = new THREE.PointLight('#ffa040', 0, 90, 1.5); light.position.y = -3; light.visible = false; r.add(light);
+  // (plus de lumière ponctuelle sous les moteurs : l'allumer/l'éteindre obligeait three.js à recompiler les matériaux de tout le décor
+  //  → la fusée figeait le jeu au décollage, surtout sur Lumibrise. Les halos des flammes suffisent.)
   // un peu de vapeur au repos (si opts.vapor)
   const vap = []; if (opts.vapor) for (let i = 0; i < 10; i++) { const s2 = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex, color: '#f4f8ff', transparent: true, opacity: 0, depthWrite: false })); s2.userData.noToon = true; r.add(s2); vap.push({ s: s2, t: i / 10, a: i * 2.4 }); }
   let thrust = 0;
   r.userData = {
     seat, springs, nozzle: V3(0, ROCKET.NOZ, 0), busy: false,
-    setThrust(k) { thrust = clamp(k, 0, 1.4); fl.visible = light.visible = thrust > 0.01; light.intensity = 420 * thrust; },
+    setThrust(k) { thrust = clamp(k, 0, 1.4); fl.visible = thrust > 0.01; },
     get thrust() { return thrust; },
     tick(dt, t) {
       if (thrust > 0.01) {
         const f = 1 + Math.sin(t * 43) * 0.06 + (Math.random() - 0.5) * 0.12, L = (2.2 + thrust * 15) * f;
         outer.scale.set(1.3 + thrust * 0.4, L, 1.3 + thrust * 0.4); mid.scale.set(0.95 + thrust * 0.2, L * 0.72, 0.95 + thrust * 0.2); inner.scale.set(0.6, L * 0.42, 0.6);
         g1.material.opacity = 0.7 + Math.random() * 0.3; g1.scale.setScalar(6 + thrust * 6); g2.position.y = -L * 0.35; g2.scale.setScalar(8 + thrust * 10); g2.material.opacity = 0.35 + thrust * 0.25;
-        light.intensity = 420 * thrust * (0.85 + Math.random() * 0.3);
       }
       for (const v of vap) { v.t = (v.t + dt * 0.16) % 1; v.s.position.set(Math.sin(v.a) * (4.5 + v.t * 5), 1 + v.t * 1.4, Math.cos(v.a) * (4.5 + v.t * 5)); v.s.scale.setScalar(1.8 + v.t * 5); v.s.material.opacity = Math.sin(v.t * Math.PI) * 0.38 * (thrust > 0.01 ? 0 : 1); }
     },
@@ -388,9 +388,10 @@ function buildSpaceScene() {
   SPC = S; return S;
 }
 export function preloadSpace() { buildSpaceScene(); }
+/** prépare (dans le noir) les shaders de tout ce qui va apparaître : l'espace, les flammes des moteurs, la fumée */
 function precompileSpace() {
-  if (!SPC || SPC.compiled) return; SPC.compiled = true; const g = SPC.g, was = g.visible;
-  try { g.visible = true; if (renderer.compileAsync) renderer.compileAsync(scene, camera).catch(() => {}); else renderer.compile(scene, camera); } catch (e) { } finally { g.visible = was; }
+  const g = SPC && SPC.loaded ? SPC.g : null, was = g && g.visible;
+  try { if (g) g.visible = true; renderer.compile(scene, camera); } catch (e) { } finally { if (g) g.visible = was; }
 }
 
 /* =====================================================================
@@ -434,6 +435,8 @@ function flash(on, sec = 0.5) { css(); let el = document.getElementById('lumiFla
 function cleanUi() { countHud(false); flightHud(false); caption(null); const f = document.getElementById('lumiFlash'); if (f) f.style.opacity = 0; }
 
 /* la fumée : un réservoir de sprites, au niveau de la scène */
+/** attend n images : la première image d'un plan (shaders, ombres, textures) se calcule encore dans le noir, pas pendant le fondu */
+const frames = n => new Promise(r => { const f = () => (--n <= 0 ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); });
 function smokePool(n, col = '#f2ece2') {
   const L = []; for (let i = 0; i < n; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex, color: col, transparent: true, opacity: 0, depthWrite: false })); s.userData.noToon = true; s.visible = false; scene.add(s); L.push({ s, life: 0, max: 1, v: V3(), s0: 1, s1: 1, op: 0.6 }); }
   return {
@@ -471,8 +474,10 @@ const until = cond => new Promise(res => { const iv = setInterval(() => { if (co
    ===================================================================== */
 async function liftoff(o, song) {
   const rk = o.rocket, ud = rk.userData, base = rk.getWorldPosition(V3()), y0 = rk.position.y, ADV = A.ADV;
-  const smoke = smokePool(120), plume = smokePool(70, '#e8e2da');
-  const st = { t: -o.count, lift: 0, alt: 0, thr: 0, done: false };
+  // fumée dosée à la seconde (avant : à chaque image, jusqu'à 300 grands sprites transparents par seconde → la carte graphique saturait au décollage)
+  const QK = G.quality === 'basse' ? 0.55 : G.quality === 'normale' ? 0.8 : 1;
+  const smoke = smokePool(Math.round(110 * QK), '#f2ece2'), plume = smokePool(Math.round(50 * QK), '#e8e2da');
+  const st = { t: -o.count, lift: 0, alt: 0, thr: 0, done: false, sa: 0, pa: 0 };
   const el = countHud(true); if (o.label) el.querySelector('.m').textContent = o.label;
   ud.busy = true; seatIn(rk);
   const side = V3(Math.sin(o.yaw), 0, Math.cos(o.yaw)), perp = V3(side.z, 0, -side.x);
@@ -480,32 +485,37 @@ async function liftoff(o, song) {
   const frame = dt => {
     dt = Math.min(dt, 0.05); st.t += dt; const t = st.t;
     // compte à rebours
-    if (t < 0) { const n = Math.ceil(-t); if (n !== lastN) { lastN = n; setCount(el, String(n)); Sound.tone && Sound.tone(n <= 3 ? 1320 : 880, Sound.now(), 0.14, 'sine', 0.09); if (n === 3) caption('Allumage des moteurs…'); } }
+    if (st.warm) { /* répétition dans le noir : ni bips, ni « DÉCOLLAGE ! » */ } else if (t < 0) { const n = Math.ceil(-t); if (n !== lastN) { lastN = n; setCount(el, String(n)); Sound.tone && Sound.tone(n <= 3 ? 1320 : 880, Sound.now(), 0.14, 'sine', 0.09); if (n === 3) caption('Allumage des moteurs…'); } }
     else if (lastN !== 0) { lastN = 0; setCount(el, 'DÉCOLLAGE !', true); caption(null); shake(0.9); Sound.noise && Sound.noise(90, 0.7, 2.6, 0.5); if (song) song.setPhase('lift'); setTimeout(() => countHud(false), 2200); }
     // poussée et montée
-    const thr = t < -2.2 ? 0 : t < 0 ? 0.25 + (t + 2.2) * 0.2 : 1.05 + Math.sin(t * 9) * 0.04; st.thr = thr; ud.setThrust(thr); ud.tick(dt, t);
-    if (song) song.setRoar(clamp(thr, 0, 1) * (st.alt > 900 ? 0.5 : 1));
+    const thr = st.warm ? 1.05 : t < -2.2 ? 0 : t < 0 ? 0.25 + (t + 2.2) * 0.2 : 1.05 + Math.sin(t * 9) * 0.04; st.thr = thr; ud.setThrust(thr); ud.tick(dt, t);
+    if (song) song.setRoar(st.warm ? 0 : clamp(thr, 0, 1) * (st.alt > 900 ? 0.5 : 1));
     st.alt = t > 0 ? 0.95 * t * t + 0.034 * t * t * t * t : 0;
     rk.position.y = y0 + st.alt + (t > -2 && t < 0.4 ? (Math.random() - 0.5) * 0.06 : 0);
     if (t > -2 && st.alt < 60) shake(dt * (t < 0 ? 0.25 : 1.1));
     // fumée au sol : elle jaillit sous la fusée et roule sur le pas de tir
-    if (t > -2.2 && t < 7) { const n = t < 0 ? 2 : 5; for (let i = 0; i < n; i++) { const a = Math.random() * TAU, sp = (t < 0 ? 6 : 18) + Math.random() * 16; smoke.emit(V3(base.x + Math.cos(a) * 3, base.y + 0.8, base.z + Math.sin(a) * 3), V3(Math.cos(a) * sp, Math.random() * 3, Math.sin(a) * sp), 3.2 + Math.random() * 2.5, 3, 13 + Math.random() * 8, 0.55); } }
+    if (t > -2.2 && t < 7) { st.sa += dt * (t < 0 ? 34 : 60) * QK; const n = Math.floor(st.sa); st.sa -= n; for (let i = 0; i < n; i++) { const a = Math.random() * TAU, sp = (t < 0 ? 6 : 18) + Math.random() * 16; smoke.emit(V3(base.x + Math.cos(a) * 3, base.y + 0.8, base.z + Math.sin(a) * 3), V3(Math.cos(a) * sp, Math.random() * 3, Math.sin(a) * sp), 3.2 + Math.random() * 2.5, 3, 13 + Math.random() * 8, 0.55); } }
     // la traînée de la fusée qui monte
-    if (t > 0 && st.alt < 1800) { const nz = rk.localToWorld(V3(0, ROCKET.NOZ - 1, 0)); for (let i = 0; i < 2; i++) plume.emit(nz.clone().add(V3((Math.random() - 0.5) * 2, -Math.random() * 6, (Math.random() - 0.5) * 2)), V3((Math.random() - 0.5) * 3, -6 - Math.random() * 6, (Math.random() - 0.5) * 3), 2.6 + Math.random() * 1.6, 2.5, 11, 0.55); }
+    if (t > 0 && st.alt < 1800) { const nz = rk.localToWorld(V3(0, ROCKET.NOZ - 1, 0)); st.pa += dt * 30 * QK; const np = Math.floor(st.pa); st.pa -= np; for (let i = 0; i < np; i++) plume.emit(nz.clone().add(V3((Math.random() - 0.5) * 2, -Math.random() * 6, (Math.random() - 0.5) * 2)), V3((Math.random() - 0.5) * 3, -6 - Math.random() * 6, (Math.random() - 0.5) * 3), 2.6 + Math.random() * 1.6, 2.5, 11, 0.55); }
     smoke.update(dt, 0.9); plume.update(dt, 0.5);
     // caméra : plans successifs
     const rp = rk.getWorldPosition(_l.set(0, 0, 0)), cnt = o.count;
     if (t < -cnt * 0.55) { const k = (t + cnt) / (cnt * 0.45); _e.copy(base).addScaledVector(side, 62 - k * 10).addScaledVector(perp, 18 - k * 8); _e.y = base.y + 3 + k * 2; shot(_e, V3(base.x, base.y + 17, base.z)); }
-    else if (cnt >= 8 && t < -2.6) { const seat = ud.seat.getWorldPosition(V3()), out = V3(seat.x - rp.x, 0, seat.z - rp.z).normalize(); _e.copy(seat).addScaledVector(out, 7.5).add(V3(0, 1.4 + Math.sin(t) * 0.2, 0)); shot(_e, seat.clone().add(V3(0, 1.4, 0))); if (!st.waved) { st.waved = true; wave('cheer'); } }
+    else if (cnt >= 8 && t < -2.6) { const seat = ud.seat.getWorldPosition(V3()), out = V3(seat.x - rp.x, 0, seat.z - rp.z).normalize(); _e.copy(seat).addScaledVector(out, 7.5).add(V3(0, 1.4 + Math.sin(t) * 0.2, 0)); shot(_e, seat.clone().add(V3(0, 1.4, 0))); if (!st.waved && !st.warm) { st.waved = true; wave('cheer'); } }
     else if (t < 0.6) { _e.copy(base).addScaledVector(side, 32).addScaledVector(perp, 8); _e.y = base.y + 3; shot(_e, V3(base.x, base.y + 6 + st.alt * 0.5, base.z)); }
     else if (t < 4.2) { _e.copy(base).addScaledVector(side, 70).addScaledVector(perp, -26); _e.y = base.y + 2.5; shot(_e, V3(rp.x, rp.y + 14, rp.z)); }
     else if (t < 8) { _e.copy(rp).addScaledVector(side, 46).addScaledVector(perp, 14); _e.y = rp.y + 6 - (t - 4.2) * 2; shot(_e, V3(rp.x, rp.y + 16, rp.z)); }
     // vue du dessus jusqu'au fondu (le dernier plan, filmé du sol, était dans la fumée : écran tout blanc pendant 2 s)
     else { _e.copy(rp).addScaledVector(side, 30).addScaledVector(perp, -10); _e.y = rp.y + 60; shot(_e, V3(rp.x, rp.y - 30, rp.z)); }
-    // l'espace se prépare pendant la montée : ses shaders compilés maintenant, pas au moment où il apparaît (à-coup)
-    if (!st.pre && t > 3 && SPC && SPC.loaded) { st.pre = true; precompileSpace(); }
   };
   ADV.ride = frame; frame(0);
+  // encore dans le noir : les shaders de l'espace et de la fumée se préparent maintenant (avant : un arrêt de 0,2 à 0,8 s pendant la montée)
+  st.warm = true; ud.setThrust(1.05); precompileSpace();   // (moteurs allumés le temps de préparer leurs flammes)
+  smoke.emit(base.clone(), V3(), 0.25, 1, 1, 0); plume.emit(base.clone(), V3(), 0.25, 1, 1, 0);
+  // chaque plan du compte à rebours et de la montée est vu une fois dans le noir (textures et ombres des décors envoyées à la carte graphique)
+  for (const tt of [-o.count * 0.8, -3, -1, 2, 6, 10]) { st.t = tt; frame(0); await frames(3); }   // (3 images par plan : le temps que les arbres et décors proches passent en détail)
+  st.warm = false; st.t = -o.count; smoke.update(1); plume.update(1); frame(0);
+  await frames(2);
   await A.fade(false);
   await until(() => st.t > (o.flyFor || 13));
   await flash(true, 0.9);
@@ -537,7 +547,7 @@ async function spaceTrip(song, opts = {}) {
       case 'port': { const seat = ud.seat.getWorldPosition(V3()).sub(g.position), out = V3().subVectors(seat, rp); out.addScaledVector(dir, -out.dot(dir)).normalize(); return [_e.copy(seat).addScaledVector(out, 5.2).addScaledVector(dir, 1.0 + Math.sin(tt * 0.6) * 0.3), _l.copy(seat).addScaledVector(dir, 1.3)]; }
       case 'chase': return [_e.copy(rp).addScaledVector(dir, -48).add(V3(0, 12, 0)).addScaledVector(sideV, 8), _l.copy(rp).addScaledVector(dir, 120)];
       case 'leave': return [_e.copy(rp).addScaledVector(dir, 75 - tt * 1.5).addScaledVector(sideV, 26).add(V3(0, 10, 0)), _l.copy(rp).addScaledVector(dir, -15)];   // devant la fusée : Lumibrise s'éloigne derrière elle
-      case 'wide': return [_e.copy(rp).addScaledVector(sideV, -150).addScaledVector(dir, 120).add(V3(0, 50, 0)), _l.copy(rp).lerp(S.PC, 0.1)];   // (0,35 : la fusée sortait du cadre)
+      case 'wide': return [_e.copy(rp).addScaledVector(sideV, -150).addScaledVector(dir, 120).add(V3(0, 50, 0)), _l.copy(rp).lerp(S.PC, 0.04)];   // (0,35 : la fusée sortait du cadre)
       case 'front': return [_e.copy(rp).addScaledVector(dir, -60 + tt * 0.8).addScaledVector(sideV, 26).add(V3(0, 7, 0)), _l.copy(rp).addScaledVector(dir, 70)];   // derrière la fusée : la planète grossit devant elle
       default: return [_e.copy(rp).addScaledVector(sideV, 40).add(V3(0, 10, 0)), _l.copy(rp)];
     }
@@ -557,18 +567,26 @@ async function spaceTrip(song, opts = {}) {
     return k;
   };
   /* la caméra ne rentre jamais dans la fusée (cylindre autour de son axe) ni dans l'atmosphère de la planète */
-  const _v = V3(), _ax = V3(), _rad = V3();
-  /** distance de la caméra à l'axe de la fusée (Infinity si elle est devant le nez ou derrière les moteurs) */
-  const radial = eye => { _ax.set(0, 1, 0).applyQuaternion(rk.quaternion); _v.subVectors(eye, rk.position); const al = _v.dot(_ax); return al > -7 && al < ROCKET.B1 + 9 ? _rad.copy(_v).addScaledVector(_ax, -al).length() : Infinity; };
-  const keepOut = (eye, R0 = 8.5) => {
-    _ax.set(0, 1, 0).applyQuaternion(rk.quaternion); _v.subVectors(eye, rk.position); const al = _v.dot(_ax);
-    if (al > -7 && al < ROCKET.B1 + 9) { _rad.copy(_v).addScaledVector(_ax, -al); const L = _rad.length(); if (L < R0) { if (L < 1e-3) _rad.set(1, 0, 0); _rad.setLength(R0); eye.copy(rk.position).addScaledVector(_ax, al).add(_rad); } }
+  const _v = V3(), _ax = V3(), _rad = V3(), _b1 = V3(), _b2 = V3();
+  // le profil de la fusée (rayon autour de son axe, mesuré sur le modèle) : ailerons et ressorts jusqu'à 9 m en bas,
+  // échelle ~6 m, coque 4,4 m, nez. Avant, la caméra n'évitait qu'un cylindre de 8,5 m : elle traversait les ailerons.
+  const HULL = [[-5, 0], [-3, 9.5], [5, 9.5], [7, 6.2], [14, 6.2], [16, 4.7], [29, 4.7], [33, 3.2], [35.5, 0]];
+  const hullR = al => { if (al <= HULL[0][0] || al >= HULL[HULL.length - 1][0]) return 0; for (let i = 1; i < HULL.length; i++) if (al <= HULL[i][0]) { const [a0, r0] = HULL[i - 1], [a1, r1] = HULL[i]; return r0 + (r1 - r0) * (al - a0) / (a1 - a0); } return 0; };
+  /** repère de la fusée : son axe et deux directions perpendiculaires (la caméra tourne autour de la fusée dans ce repère) */
+  const frameOf = () => { _ax.set(0, 1, 0).applyQuaternion(rk.quaternion); _b1.set(1, 0, 0).applyQuaternion(rk.quaternion); _b2.crossVectors(_ax, _b1); };
+  /** un point en coordonnées autour de la fusée : [hauteur le long de l'axe, angle, distance à l'axe] */
+  const toCyl = (p, out) => { frameOf(); _v.subVectors(p, rk.position); out[0] = _v.dot(_ax); out[1] = Math.atan2(_v.dot(_b2), _v.dot(_b1)); out[2] = Math.hypot(_v.dot(_b1), _v.dot(_b2)); return out; };
+  const fromCyl = (al, an, r, out) => { frameOf(); return out.copy(rk.position).addScaledVector(_ax, al).addScaledVector(_b1, Math.cos(an) * r).addScaledVector(_b2, Math.sin(an) * r); };
+  const keepOut = eye => {
+    frameOf(); _v.subVectors(eye, rk.position); const al = _v.dot(_ax), need = hullR(al) + (hullR(al) ? 2.6 : 0);
+    if (need > 0) { _rad.copy(_v).addScaledVector(_ax, -al); const L = _rad.length(); if (L < need) { if (L < 1e-3) _rad.copy(_b1); _rad.setLength(need); eye.copy(rk.position).addScaledVector(_ax, al).add(_rad); } }
     _v.subVectors(eye, S.PC); const minR = S.PR * 1.16; if (_v.length() < minR) eye.copy(S.PC).add(_v.setLength(minR));
     return eye;
   };
+  const _c0 = [0, 0, 0], _c1 = [0, 0, 0];
   /* les astéroïdes s'écartent du trajet de la fusée et des caméras (avant : ils traversaient la fusée ou la caméra) */
   { const pts = [];
-    for (let i = 0; i <= 240; i++) { const t = T * i / 240, k = place(t), c = shotAt(k); pts.push([pos.clone(), 26]); const [ey] = camAt(c[0], (k - c[1]) * T); const eye = keepOut(ey.clone()); pts.push([eye, 8]); pts.push([eye.clone().lerp(pos, 0.5), 7]); }
+    for (let i = 0; i <= 240; i++) { const t = T * i / 240, k = place(t), c = shotAt(k); pts.push([pos.clone(), 60]); const [ey] = camAt(c[0], (k - c[1]) * T); const eye = keepOut(ey.clone()); pts.push([eye, 10]); for (const f of [0.25, 0.5, 0.75]) pts.push([eye.clone().lerp(pos, f), 12]); }   // (26 m : un astéroïde semblait posé sur un aileron)
     for (const r of S.rocks) {
       if (!r.userData.p0) { r.userData.p0 = r.position.clone(); r.geometry.computeBoundingSphere(); r.userData.rad = r.geometry.boundingSphere.radius * 1.3; }
       r.position.copy(r.userData.p0);
@@ -584,7 +602,8 @@ async function spaceTrip(song, opts = {}) {
     if (Math.random() < 0.9) { const tr = S.trail.find(o => o.life <= 0); if (tr) { tr.life = 1.4; tr.s.visible = true; tr.s.position.copy(rk.localToWorld(V3(0, -2, 0))).sub(g.position); } }
     for (const tr of S.trail) { if (tr.life <= 0) continue; tr.life -= dt; tr.s.scale.setScalar(3 + (1.4 - tr.life) * 6); tr.s.material.opacity = Math.max(0, tr.life / 1.4) * 0.5; if (tr.life <= 0) tr.s.visible = false; }
     // le plasma de l'entrée dans l'atmosphère (côté moteurs, après le demi-tour)
-    const pk = back ? 0 : smooth(0.88, 0.97, k); S.plasma.material.opacity = pk * (0.24 + 0.05 * Math.sin(st.t * 6.3) * Math.sin(st.t * 2.1));   // une pulsation douce, pas un scintillement aléatoire à chaque image S.plasma.position.y = -1.5; S.plasma.rotation.x = Math.PI; S.plasma.scale.setScalar(0.85 + pk * 0.25);
+    const pk = back ? 0 : smooth(0.88, 0.97, k); S.plasma.material.opacity = pk * (0.24 + 0.05 * Math.sin(st.t * 6.3) * Math.sin(st.t * 2.1));
+    S.plasma.position.y = -1.5; S.plasma.rotation.x = Math.PI; S.plasma.scale.setScalar(0.85 + pk * 0.25);
     if (pk > 0.1) shake(dt * pk * 0.9);
     // la planète tourne, les nuages aussi ; lunes, astéroïdes
     if (S.pl) S.pl.rotation.y += dt * 0.012; if (S.clouds) S.clouds.rotation.y += dt * 0.02;
@@ -594,15 +613,20 @@ async function spaceTrip(song, opts = {}) {
     const cur = shotAt(k); if (cur[0] !== lastShot) { prevShot = lastShot ? cum.find(c => c[0] === lastShot) : null; blendT = 0; lastShot = cur[0]; if (cur[0] === 'port') { wave(back ? 'cheer' : 'wave'); caption(back ? '{nom} regarde Lumibrise s\'éloigner…' : '{nom} colle son nez au hublot : les étoiles défilent !'); } else caption(null); }
     // d'un plan à l'autre, la caméra glisse (1,6 s) au lieu de sauter
     blendT += dt; { const [a, b] = camAt(cur[0], (k - cur[1]) * T); _e1.copy(a); _l1.copy(b); }
-    // pendant le glissement, la caméra contourne la fusée (jamais plus près de son axe que les deux plans qu'elle relie, ni que 14 m)
-    let R0 = 0;
-    if (prevShot && blendT < BLEND) { const [a, b] = camAt(prevShot[0], (k - prevShot[1]) * T); _e0.copy(a); _l0.copy(b); R0 = Math.min(14, radial(_e0), radial(_e1)); const s = smooth(0, BLEND, blendT); _e1.lerpVectors(_e0, _e1, s); _l1.lerpVectors(_l0, _l1, s); }
-    keepOut(_e1, R0); shot(_e1.clone().add(g.position), _l1.clone().add(g.position));
+    // pendant le glissement, la caméra tourne AUTOUR de la fusée (hauteur, angle et distance interpolés autour de son axe) :
+    // une ligne droite d'un plan à l'autre passait à travers la coque et les ailerons
+    if (prevShot && blendT < BLEND) {
+      const [a, b] = camAt(prevShot[0], (k - prevShot[1]) * T); _e0.copy(a); _l0.copy(b); const s = smooth(0, BLEND, blendT);
+      toCyl(_e0, _c0); toCyl(_e1, _c1); let da = _c1[1] - _c0[1]; da -= Math.round(da / TAU) * TAU;
+      const al = lerp(_c0[0], _c1[0], s), r = lerp(_c0[2], _c1[2], s);
+      fromCyl(al, _c0[1] + da * s, r, _e1); _l1.lerpVectors(_l0, _l1, s);
+    }
+    keepOut(_e1); shot(_e1.clone().add(g.position), _l1.clone().add(g.position));
     // panneau de vol
     if (el) { const dist = back ? Math.round(lerp(1200, 384400, e)) : Math.round(lerp(384400, 120, e)); el.querySelector('.d').textContent = `${dist.toLocaleString('fr-FR')} km`; el.querySelector('.c').textContent = !back && k > 0.86 ? 'Entrée dans l\'atmosphère !' : !back && k > 0.74 ? 'Demi-tour : freinage' : `${Math.round(lerp(28000, 40000, Math.sin(k * Math.PI)))} km/h`; }
     hideWorld(g); G.dimK = 1;
   };
-  ADV.ride = frame; frame(0);
+  ADV.ride = frame; frame(0); await frames(4);
   await flash(false, 0.9);
   await until(() => st.t >= T);
   await flash(true, back ? 0.9 : 0.5);
@@ -617,16 +641,16 @@ async function spaceTrip(song, opts = {}) {
 async function landing(o, song) {
   const rk = o.rocket, ud = rk.userData, ADV = A.ADV, y0 = rk.position.y, H = o.height || 420, T = o.dur || 8.5;
   const base = rk.getWorldPosition(V3()); base.y -= 0;   // sol du pas de tir
-  const dust = smokePool(110, o.dust || '#e8d8f0');
+  const QK = G.quality === 'basse' ? 0.55 : G.quality === 'normale' ? 0.8 : 1, dust = smokePool(Math.round(80 * QK), o.dust || '#e8d8f0');
   ud.busy = true; seatIn(rk);
   const side = V3(Math.sin(o.yaw), 0, Math.cos(o.yaw)), perp = V3(side.z, 0, -side.x);
-  const st = { t: 0, down: false, sq: 0 };
+  const st = { t: 0, down: false, sq: 0, da: 0 };
   const frame = dt => {
     dt = Math.min(dt, 0.05); st.t += dt; const t = st.t, k = clamp(t / T, 0, 1);
     const alt = H * Math.pow(1 - k, 2.4); rk.position.y = y0 + alt;
     const thr = k < 1 ? 0.55 + (1 - alt / H) * 0.6 : Math.max(0, ud.thrust - dt * 1.5); ud.setThrust(thr); ud.tick(dt, t); if (song) song.setRoar(thr * 0.8);
     if (alt < 40 && k < 1) shake(dt * 0.8);
-    if (alt < 26) { const n = k < 1 ? 4 : 1; for (let i = 0; i < n; i++) { const a = Math.random() * TAU, sp = 10 + Math.random() * 16 * (1 - alt / 26); dust.emit(V3(base.x + Math.cos(a) * 3, base.y + 0.6, base.z + Math.sin(a) * 3), V3(Math.cos(a) * sp, Math.random() * 2, Math.sin(a) * sp), 2.6 + Math.random() * 2, 3, 14, 0.6); } }
+    if (alt < 26) { st.da += dt * (k < 1 ? 50 : 12) * QK; const n = Math.floor(st.da); st.da -= n; for (let i = 0; i < n; i++) { const a = Math.random() * TAU, sp = 10 + Math.random() * 16 * (1 - alt / 26); dust.emit(V3(base.x + Math.cos(a) * 3, base.y + 0.6, base.z + Math.sin(a) * 3), V3(Math.cos(a) * sp, Math.random() * 2, Math.sin(a) * sp), 2.6 + Math.random() * 2, 3, 14, 0.6); } }
     if (k >= 1 && !st.down) { st.down = true; shake(0.7); Sound.bump && Sound.bump(); Sound.noise && Sound.noise(120, 0.8, 1.2, 0.4); if (song) song.finale(); }
     // les ressorts s'écrasent au contact, puis rebondissent
     if (st.down) { st.sq += dt; const s = 1 - 0.32 * Math.exp(-st.sq * 3) * Math.cos(st.sq * 12); for (const sp of ud.springs) sp.scale.y = s; rk.position.y = y0 - 2.3 * (1 - s) * 0.6; }
@@ -636,7 +660,7 @@ async function landing(o, song) {
     else if (t < T + 0.6) { _e.copy(base).addScaledVector(side, 34).addScaledVector(perp, 14); _e.y = base.y + 2.2; shot(_e, V3(rp.x, Math.max(base.y + 8, rp.y + 8), rp.z)); }
     else { const kk = clamp((t - T - 0.6) / 3, 0, 1); _e.copy(base).addScaledVector(side, 34 + kk * 16).addScaledVector(perp, 14 - kk * 20); _e.y = base.y + 2.2 + kk * 8; shot(_e, V3(base.x, base.y + 12, base.z)); }
   };
-  ADV.ride = frame; frame(0);
+  ADV.ride = frame; frame(0); await frames(4);
   await flash(false, 0.9);
   await until(() => st.t > T + 3.2);
   await A.fade(true);
