@@ -250,6 +250,7 @@ function confetti(colors = ['#ffcb05', '#ff5fa2', '#7fd6ff', '#3ecf8e', '#d36bff
 }
 /* Étiquettes d'un Pokémon (shiny, alpha, taille, rareté) */
 function monTags(m, box) {
+  if (m.fav) box.appendChild(el('span', 'tag fav', '❤️ Favori'));
   if (m.shiny) box.appendChild(el('span', 'tag shiny', '✨ Shiny'));
   if (m.alpha) box.appendChild(el('span', 'tag alpha', 'α Alpha'));
   if (m.legend) box.appendChild(el('span', 'tag legend', '⭐ Légendaire'));
@@ -715,17 +716,23 @@ function renderShop() {
     const list = p.mons.filter(m => !inTeam(p, m)).sort((a, b) => monValue(b) - monValue(a));
     if (p.team.length) body.appendChild(el('p', 'muted shop-note', `⚔️ Les ${p.team.length} Pokémon de ton équipe ne sont pas proposés à la vente (touche P pour gérer ton équipe).`));
     if (!list.length) body.appendChild(el('p', 'empty', "Tu n'as aucun Pokémon à vendre (ton équipe ne compte pas). Capture-en dans les hautes herbes !"));
+    if (list.some(m => m.fav)) body.appendChild(el('p', 'muted shop-note', '❤️ Tes Pokémon favoris sont protégés : ils ne peuvent pas être vendus (clique sur le cœur pour les retirer des favoris).'));
     for (const m of list) {
-      const d = el('div', 'slot sel-able' + (monSel.has(m.uid) ? ' picked' : '') + (m.shiny ? ' shiny' : '') + (m.alpha ? ' alpha' : '') + (m.legend ? ' legend' : ''));
+      if (m.fav) monSel.delete(m.uid);
+      const d = el('div', 'slot sel-able' + (monSel.has(m.uid) ? ' picked' : '') + (m.fav ? ' fav' : '') + (m.shiny ? ' shiny' : '') + (m.alpha ? ' alpha' : '') + (m.legend ? ' legend' : ''));
       d.appendChild(monImgEl(m)); d.append(el('div', 'nm', m.name), el('div', 'sub', `Niv. ${m.level} · ${m.island}`)); const tg = el('div', 'tags'); monTags(m, tg); d.appendChild(tg);
-      d.appendChild(el('div', 'check', monSel.has(m.uid) ? '✔' : ''));
+      // cœur : met le Pokémon en favori (il ne peut plus être vendu)
+      const fv = el('button', 'fav-btn' + (m.fav ? ' on' : ''), m.fav ? '❤️' : '🤍'); fv.title = m.fav ? 'Favori : protégé contre la vente (clique pour l\'enlever des favoris)' : 'Mettre en favori (protège contre la vente)';
+      fv.addEventListener('click', ev => { ev.stopPropagation(); m.fav = !m.fav; if (!m.fav) delete m.fav; else monSel.delete(m.uid); Sound.blip(); renderShop(); saveGame(); });
+      d.appendChild(fv);
+      d.appendChild(el('div', 'check', m.fav ? '🔒' : monSel.has(m.uid) ? '✔' : ''));
       d.appendChild(priceBar(monValue(m)));
-      d.addEventListener('click', () => { monSel.has(m.uid) ? monSel.delete(m.uid) : monSel.add(m.uid); Sound.blip(); renderShop(); });
+      d.addEventListener('click', () => { if (m.fav) { toast('❤️ Ce Pokémon est en favori : il ne peut pas être vendu.'); return; } monSel.has(m.uid) ? monSel.delete(m.uid) : monSel.add(m.uid); Sound.blip(); renderShop(); });
       body.appendChild(d);
     }
-    const total = p.mons.filter(m => monSel.has(m.uid)).reduce((s, m) => s + monValue(m), 0);
-    const a1 = el('button', 'btn', 'Tout sélectionner'); a1.addEventListener('click', () => { list.forEach(m => monSel.add(m.uid)); renderShop(); });
-    const a2 = el('button', 'btn', 'Sélection : communs seulement'); a2.title = 'Sélectionne tout sauf les shiny, alpha, rares et légendaires'; a2.addEventListener('click', () => { monSel = new Set(list.filter(m => !m.shiny && !m.alpha && !m.legend && m.rarity !== 'r').map(m => m.uid)); renderShop(); });
+    const total = p.mons.filter(m => monSel.has(m.uid) && !m.fav).reduce((s, m) => s + monValue(m), 0);
+    const a1 = el('button', 'btn', 'Tout sélectionner'); a1.title = 'Sauf les favoris'; a1.addEventListener('click', () => { list.forEach(m => { if (!m.fav) monSel.add(m.uid); }); renderShop(); });
+    const a2 = el('button', 'btn', 'Sélection : communs seulement'); a2.title = 'Sélectionne tout sauf les favoris, shiny, alpha, rares et légendaires'; a2.addEventListener('click', () => { monSel = new Set(list.filter(m => !m.fav && !m.shiny && !m.alpha && !m.legend && m.rarity !== 'r').map(m => m.uid)); renderShop(); });
     const a3 = el('button', 'btn', 'Vider la sélection'); a3.addEventListener('click', () => { monSel.clear(); renderShop(); });
     const sell = el('button', 'btn btn-primary', `💰 Vendre ${monSel.size} Pokémon · ${fmt(total)}`); sell.disabled = !monSel.size; sell.addEventListener('click', sellMons);
     actions.append(a1, a2, a3, sell);
@@ -806,7 +813,7 @@ function buyBall(b, n) {
   p.money -= cost; p.balls[b.id] = (p.balls[b.id] || 0) + n; Sound.coins(); toast(`🛒 +${n} ${b.name} (−${fmt(cost)})`); renderShop(); updateHUD(true); saveGame();
 }
 function sellMons() {
-  const p = cur(), sold = p.mons.filter(m => monSel.has(m.uid) && !inTeam(p, m)); if (!sold.length) return;
+  const p = cur(), sold = p.mons.filter(m => monSel.has(m.uid) && !inTeam(p, m) && !m.fav); if (!sold.length) return;   // les favoris ne partent jamais
   const total = sold.reduce((s, m) => s + monValue(m), 0), precious = sold.filter(m => m.shiny || m.alpha || m.legend);
   if (precious.length && !confirm(`Attention : ta sélection contient ${precious.length} Pokémon précieux (shiny, alpha ou légendaire). Vendre quand même pour ${fmt(total)} ?`)) return;
   const soldIds = new Set(sold.map(m => m.uid)); p.mons = p.mons.filter(m => !soldIds.has(m.uid)); p.money += total; monSel.clear();

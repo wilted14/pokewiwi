@@ -337,3 +337,11 @@ textarea{resize:vertical;min-height:64px;font-size:12px;font-family:ui-monospace
 .ct-learn .ct-learn-t{flex-basis:100%;font-weight:700;font-size:13px;color:#cfd8ff}
 .ct-learn .btn{padding:5px 10px;font-size:13px}
 .ct-learn .ds{flex-basis:100%}
+/* Pokémon favoris : cœur pour les protéger contre la vente */
+.slot .fav-btn{position:absolute;top:8px;right:8px;width:34px;height:34px;border-radius:50%;border:2px solid rgba(255,255,255,.35);background:rgba(0,0,0,.35);font-size:17px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0;z-index:2;transition:transform .12s}
+.slot .fav-btn:hover{transform:scale(1.15);border-color:#ff7aa8}
+.slot .fav-btn.on{border-color:#ff4f8b;background:rgba(255,79,139,.25)}
+.slot.fav{outline:3px solid #ff4f8b;outline-offset:-3px;cursor:not-allowed}
+.slot.fav .check{background:#ff4f8b;border-color:#ff4f8b}
+.tag.fav{background:linear-gradient(90deg,#ff8fb3,#ff4f8b);color:#3a0018}
+.td-fav.on{background:#ff4f8b40;border-color:#ff4f8b}

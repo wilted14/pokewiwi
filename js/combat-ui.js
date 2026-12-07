@@ -1233,7 +1233,7 @@ function renderTeam() {
     const r = m.hp / maxHp(m), xp = expProgress(m), d = el('div', 'tm-slot' + (m === tmSel ? ' sel' : '') + (m.hp <= 0 ? ' ko' : '') + (m.shiny ? ' shiny' : ''));
     const im = el('img'); im.src = monImg(m.dex, m.shiny); im.onerror = () => { im.onerror = null; im.src = monArt(m.dex, m.shiny); };
     const g = GENDER[m.gender] || GENDER.N;
-    const top = el('div', 'ts-top'); top.append(el('b', '', m.name), el('span', 'b-gender ' + g[1], g[0]), el('span', 'ts-lv', `Niv. ${m.level}`));
+    const top = el('div', 'ts-top'); top.append(el('b', '', (m.fav ? '❤️ ' : '') + m.name), el('span', 'b-gender ' + g[1], g[0]), el('span', 'ts-lv', `Niv. ${m.level}`));
     const hb = el('div', 'ts-bar'); const hf = el('i', hpClass(r)); hf.style.width = r * 100 + '%'; hb.appendChild(hf);
     const xb = el('div', 'ts-bar xp'); const xf = el('i'); xf.style.width = xp.ratio * 100 + '%'; xb.appendChild(xf);
     const info = el('div', 'ts-info'); info.append(top, hb, el('span', 'ts-hp', m.hp <= 0 ? 'K.O.' : `${m.hp} / ${maxHp(m)} PV${m.status ? ' · ' + STATUS_NAME[m.status] : ''}`), xb);
@@ -1254,7 +1254,7 @@ function renderTeam() {
     const im = el('img'); im.src = monImg(m.dex, m.shiny); im.loading = 'lazy'; im.onerror = () => { im.onerror = null; im.src = monArt(m.dex, m.shiny); };
     const add = el('button', 'tc-add', '+'); add.title = "Ajouter à l'équipe"; add.disabled = p.team.length >= 6;
     add.addEventListener('click', ev => { ev.stopPropagation(); X.toast(toggleTeam(p, m)); tmSel = m; renderTeam(); X.updateHUD(true); X.saveGame(); });
-    d.append(im, el('b', '', m.name), el('span', '', `Niv. ${m.level}`), add);
+    d.append(im, el('b', '', (m.fav ? '❤️ ' : '') + m.name), el('span', '', `Niv. ${m.level}`), add);
     d.addEventListener('click', () => { if (tmJustDragged) return; tmSel = m; renderTeam(); });
     tmDraggable(d, { kind: 'coll', m });
     coll.appendChild(d);
@@ -1291,6 +1291,10 @@ function renderTeamDetail() {
   const hi = el('div', 'td-hi'); const nm = el('h3', '', m.name); nm.appendChild(el('span', 'b-gender ' + g[1], ' ' + g[0]));
   // renommer : un petit crayon à côté du nom
   const ren = el('button', 'td-rename', '✏️ Renommer'); ren.title = 'Donner un surnom à ce Pokémon'; nm.appendChild(ren);
+  // favori : protège le Pokémon contre la vente au comptoir de rachat
+  const fav = el('button', 'td-rename td-fav' + (m.fav ? ' on' : ''), m.fav ? '❤️ Favori' : '🤍 Favori'); fav.title = m.fav ? 'En favori : il ne peut pas être vendu (clique pour l\'enlever)' : 'Mettre en favori : il ne pourra pas être vendu par erreur';
+  fav.addEventListener('click', () => { m.fav = !m.fav; if (!m.fav) delete m.fav; X.Sound.blip(); X.toast(m.fav ? `❤️ ${m.name} est en favori : il ne peut plus être vendu.` : `${m.name} n'est plus en favori.`); X.saveGame(); renderTeam(); });
+  nm.appendChild(fav);
   ren.addEventListener('click', () => {
     const f = el('div', 'td-renbox'), inp = el('input'); inp.maxLength = 12; inp.value = m.nick || ''; inp.placeholder = sp ? sp.name : m.name;
     const ok = el('button', 'btn small btn-primary', 'OK'), no = el('button', 'btn small', 'Annuler');
