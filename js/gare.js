@@ -8,6 +8,7 @@
    Branché sur aventure.js par initGare(api).
    ===================================================================== */
 import { THREE, scene, camera, G, TAU, clamp, lerp, smooth, fbm, canvasTex, monTexture, glowTex, softTex, mulberry32 } from './core.js';
+import { benchModel } from './vie.js';
 import { Sound } from './audio.js';
 import { DEX, monSize } from './combat.js';
 import { teamOf, healAll } from './combat-ui.js';
@@ -203,10 +204,7 @@ function lampPost(parent, st, x, y, z, h = 5.2, col = '#fff1c4') {
   glow(parent, x, y + h - 0.2, z, '#ffe2a0', 2.4);
 }
 function bench(st, x, y, z, ry, wood, steel) {
-  const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = ry; st.add(g);
-  for (let k = 0; k < 3; k++) bx(g, 3.6, 0.12, 0.26, wood, 0, 0.92, -0.3 + k * 0.3);
-  for (let k = 0; k < 2; k++) bx(g, 3.6, 0.24, 0.1, wood, 0, 1.3 + k * 0.32, 0.5);
-  for (const s of [-1, 1]) { bx(g, 0.12, 0.9, 0.9, steel, s * 1.6, 0.45, 0.05); bx(g, 0.12, 0.8, 0.12, steel, s * 1.6, 1.35, 0.52); }
+  const g = benchModel(0.92); g.position.set(x, y, z); g.rotation.y = ry; st.add(g);   // banc 3D (vie.js)
 }
 function luggageCart(st, x, y, z, ry, T) {
   const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = ry; st.add(g);

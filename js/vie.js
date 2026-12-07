@@ -9,9 +9,14 @@ import { THREE, G, TAU, canvasTex, monTexture, shadowTex } from './core.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { inkSprite, outlineMat } from './style.js';
+import { NATURE } from './nature.js';
 
 const loader = new GLTFLoader();
 const SRC = new Map();
+/* « Modern Bench 1 » d'Elasta Kristya (CC-BY-4.0) — assets/banc/ : le banc de tout le jeu (bois + acier, assise à 0,45 m) */
+const BENCH_P = loader.loadAsync('assets/banc/scene.gltf').then(g => { g.scene.traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = true; }); return g.scene; }).catch(e => { console.warn('Banc 3D introuvable', e); return null; });
+/** un banc (groupe rempli dès que le modèle est chargé) ; seatH = hauteur de l'assise */
+export function benchModel(seatH = 0.72) { const g = new THREE.Group(); BENCH_P.then(s => { if (s) { const c = s.clone(); c.scale.setScalar(seatH / 0.45); g.add(c); } }); return g; }
 const KITS = {
   pirate: ['barrel', 'boat-row-large', 'boat-row-small', 'bottle', 'chest', 'crate', 'crate-bottles', 'palm-bend', 'palm-detailed-bend', 'palm-detailed-straight', 'palm-straight',
     'rocks-sand-a', 'rocks-sand-b', 'rocks-sand-c', 'patch-sand-foliage', 'structure-platform-dock-small', 'tool-shovel', 'tool-paddle', 'flag-pennant', 'cannon', 'ship-small', 'ship-wreck', 'structure', 'structure-roof'],
@@ -24,7 +29,7 @@ const KITS = {
 export async function loadVie() {
   const jobs = [];
   for (const [kit, list] of Object.entries(KITS)) for (const n of list) jobs.push(loader.loadAsync(`assets/kenney/${kit}/${n}.glb`).then(g => SRC.set(kit + '/' + n, g.scene)).catch(() => {}));
-  jobs.push(loader.loadAsync('assets/ville/kay/bench.gltf').then(g => SRC.set('kay/bench', g.scene)).catch(() => {}));
+  jobs.push(BENCH_P.then(s => s ? SRC.set('kay/bench', s) : loader.loadAsync('assets/ville/kay/bench.gltf').then(g => SRC.set('kay/bench', g.scene))).catch(() => {}));   // nouveau banc 3D (l'ancien si absent)
   await Promise.all(jobs);
   buildProtos();
 }
@@ -33,6 +38,7 @@ export async function loadVie() {
 const PARTS = new Map();
 function partsOf(key) {
   if (PARTS.has(key)) return PARTS.get(key);
+  if (key.startsWith('N:')) { const n = NATURE[key.slice(2)], out = n ? { parts: n.parts, h: n.h, y0: 0 } : null; PARTS.set(key, out); return out; }   // modèle du module nature (aloès, arbres…)
   const src = SRC.get(key); if (!src) { PARTS.set(key, null); return null; }
   src.updateMatrixWorld(true);
   const byMat = new Map();

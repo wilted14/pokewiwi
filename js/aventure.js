@@ -4,10 +4,10 @@
    (Centre Pokémon, Boutique, Arène de Max) → Route 2 (fermée)
    Dialogues, choix du starter, rival, dresseurs, badge, sauvegarde.
    ===================================================================== */
-import { THREE, scene, camera, G, TAU, clamp, lerp, smooth, fbm, compose, detailTex, canvasTex, monImg, monArt, monTexture, glowTex } from './core.js';
+import { THREE, scene, camera, renderer, G, TAU, clamp, lerp, smooth, fbm, compose, detailTex, canvasTex, monImg, monArt, monTexture, glowTex } from './core.js';
 import { inkSprite } from './style.js';
-import { EXTRA_LANDS } from './world.js';
-import { pickNature, NATURE, PLANTES, plantMat, splitClumps } from './nature.js';
+import { EXTRA_LANDS, GAZON_ISL } from './world.js';
+import { pickNature, NATURE, NATURE_MAP, PLANTES, plantMat, splitClumps, impostor, TREE_LODS } from './nature.js';
 import { makeChar, preloadChars, updateChars, setCharActive } from './persos.js';
 import { freezeStyle, stylizeNow } from './style.js';
 import { say, ask, closeDialog, DLG } from './dialogue.js';
@@ -238,7 +238,7 @@ function buildNature(group) {
   }
   // version légère des arbres pour le lointain (≈ 80 triangles au lieu de plusieurs milliers)
   for (const b of batches.values()) if (b.tree && !b.bourg) {
-    const geo = proxyGeo(b), im = new THREE.InstancedMesh(geo, PROXY_MAT, b.ms.length); b.ms.forEach((m, i) => im.setMatrixAt(i, m));
+    const imp = /^GR_/.test(b.name) ? impostor(b) : null, im = new THREE.InstancedMesh(imp ? imp.geo : proxyGeo(b), imp ? imp.mat : PROXY_MAT, b.ms.length); b.ms.forEach((m, i) => im.setMatrixAt(i, m));
     im.castShadow = false; im.receiveShadow = false; im.computeBoundingSphere(); chunkOf(group, b.ck).lod.add(im);
   }
 }
@@ -268,6 +268,8 @@ function cullChunks(p) {
     const d2 = (c.x - cx) ** 2 + (c.z - cz) ** 2, near = !inside && d2 < 185 * 185;
     c.g.visible = near; c.small.visible = !inside && d2 < 160 * 160; c.lod.visible = !inside && !near && d2 < 760 * 760;
   }
+  for (const L of TREE_LODS) { if (L.ox == null) { L.parent.updateWorldMatrix(true, false); L.ox = L.parent.matrixWorld.elements[12]; L.oz = L.parent.matrixWorld.elements[14]; }   // centre du carré en coordonnées du monde
+    const d2 = (L.x + L.ox - cx) ** 2 + (L.z + L.oz - cz) ** 2, near = !inside && d2 < 150 * 150; L.near.visible = near; L.far.visible = !inside && !near && d2 < 760 * 760; }
 }
 /* ---------- les petits objets lointains (maisons, drapeaux, fanions, panneaux…) ne sont pas dessinés ---------- */
 const FAR = [], FAR_R = 460;
@@ -1263,8 +1265,9 @@ function decorateWorld(group) {
    LA VIE DANS LES VILLES : potagers, terrasses, marchés, plage, éoliennes…
    et des Pokémon posés un peu partout, avec leurs dresseurs
    ===================================================================== */
-const FLOWERS = ['nature/flower_redA', 'nature/flower_redB', 'nature/flower_redC', 'nature/flower_yellowA', 'nature/flower_yellowB', 'nature/flower_purpleA', 'nature/flower_purpleB', 'nature/flower_purpleC', 'nature/flower_yellowC'];
+const FLOWERS_OLD = ['nature/flower_redA', 'nature/flower_redB', 'nature/flower_redC', 'nature/flower_yellowA', 'nature/flower_yellowB', 'nature/flower_purpleA', 'nature/flower_purpleB', 'nature/flower_purpleC', 'nature/flower_yellowC'];
 const YELLOWS = ['nature/flower_yellowA', 'nature/flower_yellowB', 'nature/flower_yellowC', 'nature/flower_redA'];
+let FLOWERS = FLOWERS_OLD;
 const BUSHES = ['nature/plant_bushDetailed', 'nature/plant_bush', 'nature/plant_bushSmall', 'nature/mushroom_redGroup'];
 const FOOD_H = { apple: 0.42, orange: 0.38, lemon: 0.42, strawberry: 0.36, grapes: 0.7, banana: 0.35, pineapple: 0.95, watermelon: 0.8, cabbage: 0.6, carrot: 0.75, pumpkin: 0.55, fish: 0.5, bread: 0.12, 'loaf-baguette': 0.5, cheese: 0.45, croissant: 0.4, cupcake: 0.8, 'donut-sprinkles': 0.22, pie: 0.28, 'cake-birthday': 0.75, 'cup-coffee': 0.3, soda: 0.8, 'ice-cream': 0.9, coconut: 0.5, bag: 1.0 };
 /** sur la plage : z entre le haut du sable (frac 0) et le bord de l'eau (frac 1) */
@@ -1292,7 +1295,11 @@ function townLife(group) {
   /** pose un objet ; o.abs : hauteur absolue, o.y : décalage, o.r : collision, o.spot : la végétation l'évite */
   const A = (key, lx, lz, ry = 0, o = {}) => { cur.add(key, RX + lx, (o.abs ?? H(lx, lz)) + (o.y || 0), RZ + lz, ry, o); if (o.r) REGION.colliders.push({ x: RX + lx, z: RZ + lz, r: o.r }); if (o.spot) BUILD_SPOTS.push([lx, lz, o.spot]); };
   const off = (ry, dx, dz) => [dx * Math.cos(ry) + dz * Math.sin(ry), -dx * Math.sin(ry) + dz * Math.cos(ry)];
-  const field = (cx, cz, rx, rz, n, keys = FLOWERS, h0 = 0.7, h1 = 1.15) => { for (let i = 0; i < n; i++) { const lx = cx + (R() * 2 - 1) * rx, lz = cz + (R() * 2 - 1) * rz; if (!freeSpot(lx, lz, 0.5) || paved(lx, lz) || inPatch(lx, lz)) continue; A(keys[(R() * keys.length) | 0], lx, lz, R() * TAU, { h: h0 + R() * (h1 - h0), minOutline: 1.3 }); } };
+  const ALOES = NATURE_MAP.aloe ? NATURE_MAP.aloe.names.filter(n => NATURE[n].h > 0.6).map(n => 'N:' + n) : null, aloeKey = () => ALOES[(R() * ALOES.length) | 0];
+  // fleurs en blocs (Kenney) remplacées par des aloès et les bouquets du pack de plantes (coquelicots, perce-neige)
+  FLOWERS = ALOES ? [...ALOES.filter((n, i) => i % 2 === 0), ...(NATURE_MAP.bloom ? NATURE_MAP.bloom.names.filter(n => /^PA_/.test(n)).map(n => 'N:' + n) : [])] : FLOWERS_OLD;
+  const PLANTS = ALOES ? [...ALOES.filter((n, i) => i % 3 === 0), ...['GR_Bush', 'GR_Bush', 'GR_Scrub', 'GR_Juniper', 'GR_Hazel'].filter(n => NATURE[n]).map(n => 'N:' + n), 'nature/mushroom_redGroup'] : BUSHES;
+  const field = (cx, cz, rx, rz, n, keys = FLOWERS, h0 = 0.7, h1 = 1.15) => { for (let i = 0; i < n; i++) { const lx = cx + (R() * 2 - 1) * rx, lz = cz + (R() * 2 - 1) * rz; if (!freeSpot(lx, lz, 0.5) || paved(lx, lz) || inPatch(lx, lz)) continue; A(keys[(R() * keys.length) | 0], lx, lz, R() * TAU, { h: h0 + R() * (h1 - h0), minOutline: keys === PLANTS ? 99 : 1.3 }); } };
   const MON = (dex, lx, lz, lines, o = {}) => {
     const size = o.size || Math.min(3.0, Math.max(1.1, monSize(dex) * 0.9)), y = o.abs ?? H(lx, lz);
     staticMon(group, RX + lx, y + (o.y || 0), RZ + lz, dex, size, o);
@@ -1361,7 +1368,7 @@ function townLife(group) {
   // fleurs et buissons partout
   field(-50, 198, 10, 8, 40); field(52, 222, 9, 10, 40); field(-52, 244, 8, 14, 45); field(52, 244, 8, 12, 45); field(0, 280, 24, 9, 80);
   field(-36, 164, 24, 4, 30); field(30, 165, 10, 4, 18); field(-20, 210, 12, 12, 26); field(22, 226, 8, 6, 18);
-  field(0, 230, 60, 60, 26, BUSHES, 1.0, 1.8);
+  field(0, 230, 60, 60, 26, PLANTS, 0.8, 1.4);
   for (const [x, z] of [[-28, 184], [-28, 200], [20, 184], [20, 200]]) TREEBOX(x, z, 'tree');
   BENCH(-20, 192, Math.PI / 2); BENCH(14, 192, -Math.PI / 2);
   SIGN(-30, 186.5, 0, ['Potager de Papy Jules', 'Les légumes ont le droit de parler. Pas de les manger crus.']);
@@ -1384,7 +1391,7 @@ function townLife(group) {
   MON(37, 42, -192.8, ['Goupix surveille les pommes. Il prétend être le vigile du marché.'], { size: 1.3 });
   // le fleuriste
   KIOSK(61, -133, -Math.PI / 2, 0, ['Fleuriste', 'Bouquets de Bulbi'], 'centre');
-  for (const [x, z] of [[57.5, -127.5], [57.5, -138.5], [55.4, -126.6], [55.4, -139.4]]) { A('nature/pot_large', x, z, 0, { h: 0.9 }); for (let i = 0; i < 4; i++) A(FLOWERS[(R() * 9) | 0], x + (R() - 0.5) * 1.2, z + (R() - 0.5) * 1.2, R() * TAU, { abs: H(x, z) + 0.8, h: 0.9, minOutline: 9 }); }
+  for (const [x, z] of [[57.5, -127.5], [57.5, -138.5], [55.4, -126.6], [55.4, -139.4]]) { A('nature/pot_large', x, z, 0, { h: 0.9 }); if (ALOES) A(aloeKey(), x, z, R() * TAU, { abs: H(x, z) + 0.75, h: 1.1, minOutline: 9 }); else for (let i = 0; i < 4; i++) A(FLOWERS[(R() * 9) | 0], x + (R() - 0.5) * 1.2, z + (R() - 0.5) * 1.2, R() * TAU, { abs: H(x, z) + 0.8, h: 0.9, minOutline: 9 }); }
   MON(43, 55.6, -130.6, ['Mystherbe s\'est planté dans un pot pour se faire passer pour une fleur. Ça marche plutôt bien.'], { size: 1.2 });
   // le dojo de plein air (Kévin)
   A('nature/log_stack', 92, -158, Math.PI / 2, { s: 5, r: 2 }); for (const [x, z] of [[78, -150], [82.5, -153.5], [78, -158]]) A('nature/stump_round', x, z, R() * TAU, { s: 5, r: 0.9 });
@@ -1397,7 +1404,7 @@ function townLife(group) {
   MON(104, -77, -159, ['Osselait tapote son os en rythme. Il a l\'oreille musicale.']);
   // entrée de la ville : fleurs, bancs
   field(-50, -114, 34, 7, 55); field(60, -114, 34, 7, 55); field(-88, -196, 10, 14, 30); field(90, -205, 12, 8, 26); field(-92, -112, 6, 6, 14);
-  field(0, -160, 100, 50, 30, BUSHES, 1.0, 1.8);
+  field(0, -160, 100, 50, 30, PLANTS, 0.8, 1.4);
   BENCH(-38, -122, 0); BENCH(40, -122, 0);
   for (const [x, z] of [[-58, -162], [62, -162], [-20, -132], [20, -134], [-52, -132], [52, -128.5]]) TREEBOX(x, z, 'tree-high');
 
@@ -1421,7 +1428,7 @@ function townLife(group) {
   // petite capitainerie
   medHouse(group, 114, -790, -Math.PI / 2, { w: 2, d: 2, floors: 1, roof: '#3a9bd0', seed: 74 });
   // fleurs en pots le long des quais
-  for (const [x, z] of [[8, -664], [36, -664], [92, -664], [118, -664], [8, -690], [118, -690]]) { A('nature/pot_large', x, z, 0, { h: 0.9, r: 0.7 }); for (let i = 0; i < 4; i++) A(FLOWERS[(R() * 9) | 0], x + (R() - 0.5) * 1.1, z + (R() - 0.5) * 1.1, R() * TAU, { abs: H(x, z) + 0.8, h: 0.9, minOutline: 9 }); }
+  for (const [x, z] of [[8, -664], [36, -664], [92, -664], [118, -664], [8, -690], [118, -690]]) { A('nature/pot_large', x, z, 0, { h: 0.9, r: 0.7 }); if (ALOES) A(aloeKey(), x, z, R() * TAU, { abs: H(x, z) + 0.75, h: 1.1, minOutline: 9 }); else for (let i = 0; i < 4; i++) A(FLOWERS[(R() * 9) | 0], x + (R() - 0.5) * 1.1, z + (R() - 0.5) * 1.1, R() * TAU, { abs: H(x, z) + 0.8, h: 0.9, minOutline: 9 }); }
   field(-18, -760, 8, 60, 50); field(140, -740, 8, 60, 40);
   for (const [x, z] of [[46, -688], [80, -688], [8, -770], [118, -770], [30, -820], [94, -822]]) TREEBOX(x, z, 'tree', ['nature/flower_purpleA', 'nature/flower_purpleB', 'nature/flower_yellowA']);
 
@@ -1804,7 +1811,6 @@ const C = {   // tenues des personnages (couleurs par matériau du modèle)
   pierrot: { model: 'man', colors: { Shirt: '#8a6a4a', Pants: '#4a4036', Hair: '#3a2a1a' }, scale: 1.08, acc: 'mineur' },   // Max (Roche)
   garde: { model: 'swat', colors: { Swat: '#2a4a7a' } },
   mamie: { model: 'dress', colors: { Dress: '#6b5aa8', Hair: '#e8e8e8' }, scale: 0.92 },
-  gamin2: { model: 'human', colors: {}, scale: 0.8 },
   pecheur: { model: 'worker', colors: { Worker_Vest: '#3d6b4a', Worker_Yellow: '#c9c0a0' } },
   revendeur: { model: 'man', colors: { Shirt: '#c9a04a', Pants: '#3a2a1a', Hair: '#2b1d14' } },
   pflicht: { model: 'worker', colors: { Worker_Vest: '#6b2fa0', Worker_Yellow: '#b6ff3a', Worker_Orange: '#ff7a1a' } },
@@ -1858,7 +1864,6 @@ const NPC_DEFS = [
       after: ['Zzz… Hein ? Le badge ? Tu l\'as déjà. J\'aimerais bien me lever pour te féliciter… mais je peux pas.'] } },
   { id: 'garde', name: 'Agent Bastien', look: C.garde, at: [72, -258, 0], talk: talkGarde },
   { id: 'mamie', name: 'Mamie Rose', look: C.mamie, room: 'maison_rose', at: [-3.5, -3.5, 0.4], talk: talkMamie },
-  { id: 'gamin2', name: 'Petit Léo', look: C.gamin2, at: [22, -190, -2.2], talk: talkLeo },
   { id: 'pecheur', name: 'Marcel', look: C.pecheur, at: [8, -169, -0.6], talk: talkMarcel },
   { id: 'garde3', name: 'Lucien', title: 'Garde-côte', look: C.garde, at: [-34, -712, -Math.PI / 2], talk: talkGarde3 },
   { id: 'rev4', name: 'Gilbert', title: 'Revendeur', look: C.revendeur, at: [-295.8, -401.5, Math.PI], talk: talkRevendeur },
@@ -1913,7 +1918,6 @@ const NPC_DEFS = [
   // ----- Castelmijot -----
   { id: 'mij1', name: 'Josette', title: 'Bouchère', look: C.vendeuse, at: [-372, 21.5, 0], villager: true, talk: n => chat(n, ['Bienvenue à Castelmijot ! Ici, on mange d\'abord, on parle ensuite.', 'Nos saucisses sèchent au vent de la montagne. Et nos fromages, à l\'ombre de l\'Arène. C\'est la recette du bonheur !']) },
   { id: 'mij2', name: 'Papy Cassou', title: 'Ancien', look: C.vieux, at: [-340, 10, -0.6], villager: true, talk: n => chat(n, ['Merguez ? Je l\'ai connu tout petit. Il cuisinait déjà des cassoulets pour ses Pokémon.', 'Les dresseurs viennent de toute la région pour l\'affronter. Ils repartent souvent battus… mais toujours rassasiés !']) },
-  { id: 'mij3', name: 'Léon', title: 'Gamin', look: C.gamin2, at: [-394, 14, 0.8], villager: true, talk: n => chat(n, ['Un jour, je serai Champion. Champion du monde du cassoulet !', 'Mon Goinfrex a mangé ma part du goûter. ET celle de ma sœur.']) },
   { id: 'mij4', name: 'Germaine', title: 'Épicière', look: C.vendeur, at: [-352, 21.5, 0], villager: true, talk: async n => { await talk(n, ['Balls, Potions, et haricots blancs du terroir ! Les haricots, c\'est pour Merguez, mais le reste est à vendre.']); X.openShop({ role: 'balls', name: 'Germaine', title: 'Épicerie du marché', icon: '🧺', line: 'Tout est frais, même les Hyper Balls !' }); } },
   { id: 'rev5', name: 'Gérald', title: 'Revendeur', look: C.revendeur, at: [-344, 21.5, 0], talk: talkRevendeur },
   { id: 'flic4', name: 'Dieter', title: 'Ex-sbire Pflicht', look: C.pflicht, at: [-316, 24, -0.6], talk: async n => { await talk(n, ['Psst ! Ich bin… euh, JE SUIS un ancien sbire. J\'ai quitté l\'uniforme. Enfin, presque : il est très confortable.', 'Maintenant je vends des Balls et des Potions. Tout est légal ! J\'ai même un ticket de caisse. Quelque part.']); X.openShop({ role: 'balls', name: 'Dieter', title: 'Ex-sbire · marchand ambulant', icon: '🟣', line: 'Prix d\'ami ! Enfin… prix normal.' }); } },
@@ -2000,8 +2004,6 @@ const VILLAGERS = [
     talk: T(['Mes citrouilles ont gagné le concours du village trois ans de suite.', 'Le secret ? Bulbizarre leur chante des berceuses. Faux, mais avec beaucoup de cœur.']) },
   { id: 'clemence', name: 'Clémence', look: { model: 'woman2', colors: {} }, at: [-44.8, 222.9, 2.7], pose: 'sit', seat: 'coussin',
     talk: T(['Pique-nique ! Tu veux une part de gâteau ?', '… Ah, Pikachu l\'a déjà mangée. Enfin, il dit que non. Mais il a de la crème sur les joues.']) },
-  { id: 'hugo', name: 'Hugo', title: 'Petit pêcheur', look: { model: 'human', colors: {} }, scale: 0.8, at: [40.6, 172, Math.PI / 2],
-    talk: T(['Chut ! Je pêche le légendaire Magicarpe doré de l\'étang.', 'Pour l\'instant j\'ai attrapé deux nénuphars et une chaussette. C\'est un début.']) },
   { id: 'lucie', name: 'Mamie Lucie', look: { model: 'dress', colors: { Dress: '#7a9ad6', Hair: '#f0f0f0' } }, scale: 0.92, at: [8.5, 283, -Math.PI / 2], pose: 'sit',
     talk: T(['Cette statue de Mew était déjà là quand j\'étais petite. Et elle souriait déjà comme ça.', 'Mon Miaouss pense qu\'elle cache un trésor. Il gratte le socle toutes les nuits.']) },
   // Galetville
@@ -2034,8 +2036,6 @@ const VILLAGERS = [
     talk: T(['Baignade surveillée ! Enfin, surveillée par moi ET par Lokhlass, au large.', 'Lui, il nage mieux que moi. Mais il n\'a pas de sifflet. Ça compte.']) },
   { id: 'kelly', name: 'Kelly', title: 'Surfeuse', look: { model: 'adventurer2', colors: { LightGreen: '#2a9bd6', Green: '#ffd84a' } }, at: [38.6, 0, Math.PI], beach: 0.24,
     talk: T(['Tu as vu ce Pikachu qui surfe là-bas ? Il est meilleur que moi.', 'Il ne tombe jamais. Il dit que c\'est grâce à ses oreilles. C\'est un aileron naturel.']) },
-  { id: 'timothee', name: 'Timothée', look: { model: 'human', colors: {} }, scale: 0.78, at: [54.6, 0, 2.6], beach: 0.6,
-    talk: T(['Regarde mon château ! Il a quatre tours ET un drapeau.', 'Carapuce le garde contre la marée. Il a dit qu\'il ferait « Pistolet à O » si elle approche.']) },
   { id: 'psyk2', name: 'Paulo', look: { model: 'hoodie', colors: { Purple: '#3ecf8e', LightBlue: '#2e3a52', Hair: '#f0c878' } }, at: [-12.4, 0, Math.PI + 0.3], beach: 0.5,
     talk: T(['J\'ai voulu attraper un Krabby sur le rocher.', 'C\'est lui qui m\'a attrapé. Par le nez.']) },
   // Mont-Éclair
@@ -2118,11 +2118,10 @@ const WALKERS = [
   { id: 'w2', name: 'Monsieur Pépin', look: { model: 'man', colors: { Shirt: '#c96f3a', Hair: '#3a2a1a' } }, path: [[-30, -160], [12, -160], [12, -204], [-30, -204]], speed: 4, lines: ['Galetville, c\'est la ville la plus solide de la région. Même nos croissants sont en pierre. Enfin, ceux de ma boulangerie.'] },
   { id: 'w3', name: 'Lily', look: { model: 'woman2', colors: {} }, path: [[-14, 214], [16, 214], [16, 274], [-14, 274]], speed: 4.5, lines: ['Bourg-Pépère est si calme… Le dernier événement, c\'était un Roucool qui a éternué. On en parle encore.'] },
   { id: 'w5', name: 'Marinette', look: { model: 'woman2', colors: {} }, path: [[40, -652], [86, -652], [86, -674], [40, -674]], speed: 4, lines: ['Depuis que la Team Pflicht est là, il faut un ticket pour faire la queue… pour avoir un ticket.'] },
-  { id: 'w6', name: 'Petit Malo', look: { model: 'human', colors: {} }, scale: 0.8, path: [[20, -800], [100, -800], [100, -830], [20, -830]], speed: 8, lines: ['Le phare, c\'est ma cachette secrète ! … Zut, je te l\'ai dit.'] },
   { id: 'w7', name: 'Électricienne Sophie', look: { model: 'worker', colors: { Worker_Vest: '#ffd000' } }, path: [[-350, -360], [-260, -360], [-260, -410], [-350, -410]], speed: 4, lines: ['Ici, tout marche à l\'électricité de l\'Arène. Même mon grille-pain. Surtout mon grille-pain.'] },
   { id: 'w4', name: 'Ouvrier Gégé', look: { model: 'worker', colors: {} }, path: [[60, -238], [66, -210], [52, -200]], speed: 3.5, lines: ['La Route 2 ? On y travaille ! … Là, c\'est ma pause. Elle dure depuis mardi.'] },
 ];
-const CROWD_MODELS = ['casual', 'woman1', 'man', 'hoodie', 'woman3', 'human', 'worker', 'dress', 'woman2', 'adventurer2'];
+const CROWD_MODELS = ['casual', 'woman1', 'man', 'hoodie', 'woman3', 'worker', 'dress', 'woman2', 'adventurer2'];   // (pas le modèle « human » : tout blanc, sans texture)
 const CROWD_COLS = ['#e3350d', '#2a75bb', '#f2d22e', '#3ecf8e', '#8b5cc8', '#ff8fc8', '#f2a93b', '#5c6b78'];
 
 /* ---------- outils de mise en scène ---------- */
@@ -2638,7 +2637,7 @@ export function zoneAt(x, z) {
 }
 let bumpT = 0, popT = 0;
 /* gazon 3D (gazon.js) : seulement sur l'herbe, pas sous les bâtiments */
-let gazonOn = false;
+let gazonOn = false, gazonLoading = false, GAZON_REGION = null;
 const gazonOk = (lx, lz) => { if (groundKind(RX + lx, RZ + lz, REGION) !== 'herbe') return false; const x = RX + lx, z = RZ + lz; for (const b of REGION.boxes) if (x > b.x0 - 0.6 && x < b.x1 + 0.6 && z > b.z0 - 0.6 && z < b.z1 + 0.6) return false; return true; };
 export function updateAdventure(dt, p) {
   if (ADV.active && p) {
@@ -2646,11 +2645,19 @@ export function updateAdventure(dt, p) {
     const area = p.island && p.island.interior ? p.island : null;
     for (const n of ADV.npcs) { const g = n.char.group.position; setCharActive(n.char, (n.room ? ROOMS[n.room] : null) === area && (area || (g.x - p.tpos.x) ** 2 + (g.z - p.tpos.z) ** 2 < (n.villager ? 140 * 140 : 230 * 230))); }
     for (const c of ADV.crowd || []) setCharActive(c, c.room === area);
-    if (!gazonOn) { gazonOn = true; initGazon(scene, { RX, RZ, h: heightLocal, ok: gazonOk }); }
-    updateGazon(p.tpos.x, p.tpos.z, !area && p.island === REGION && p.mode !== 'boat' && VILLAGE.style !== 'ancien');
+    if (!GAZON_REGION) GAZON_REGION = { RX, RZ, h: heightLocal, ok: gazonOk };
+    if (!gazonOn) { gazonOn = true; initGazon(scene, GAZON_REGION); }
+    { const isl = !area && p.island && p.island !== REGION && p.island.gazonCtx ? p.island : null;   // sur une île verte : le gazon la suit, son herbe procédurale est masquée
+      GAZON_ISL.isl = isl && p.mode !== 'boat' ? isl : null;
+      updateGazon(p.tpos.x, p.tpos.z, isl ? p.mode !== 'boat' : !area && p.island === REGION && p.mode !== 'boat' && VILLAGE.style !== 'ancien', isl ? isl.gazonCtx : GAZON_REGION); }
     cullChunks(p); cullZones(camera.position, !area); cullFar(); G.fogD = area ? 0 : (p.mode === 'boat' || (p.island && p.island !== REGION)) ? 0.00034 : 0.0011;
     if (ADV.fogD != null) G.fogD = ADV.fogD;   // vol au-dessus des nuages : on voit loin
-  } else if (ADV.ready) { updateGazon(0, 0, false); cullChunks({}); cullZones(camera.position, true); cullFar(); }   // écran titre, création du perso : on ne dessine pas non plus le décor lointain
+  } else if (p && !ADV.active) {   // mode libre (îles) : gazon 3D sur les îles vertes
+    const isl = p.island && p.island.gazonCtx ? p.island : null;
+    if (isl && !gazonOn && !gazonLoading) { gazonLoading = true; loadGazon().then(() => { initGazon(scene, isl.gazonCtx); gazonOn = true; }); }
+    GAZON_ISL.isl = gazonOn && isl && p.mode !== 'boat' ? isl : null;
+    if (gazonOn) updateGazon(p.tpos.x, p.tpos.z, !!GAZON_ISL.isl, isl ? isl.gazonCtx : undefined);
+  } else if (ADV.ready) { GAZON_ISL.isl = null; updateGazon(0, 0, false); cullChunks({}); cullZones(camera.position, true); cullFar(); }   // écran titre, création du perso : on ne dessine pas non plus le décor lointain
   updateChars(dt);
   if (!ADV.active || !p) return;
   for (const s of ADV.spin || []) s.rotation.y += dt * 0.8;

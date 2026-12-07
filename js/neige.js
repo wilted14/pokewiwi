@@ -11,6 +11,8 @@
    Branché sur aventure.js par initNeige(api).
    ===================================================================== */
 import { THREE, scene, camera, renderer, G, TAU, clamp, lerp, smooth, fbm, canvasTex, monTexture, glowTex, softTex, sparkTex, mulberry32 } from './core.js';
+import { benchModel } from './vie.js';
+import { NATURE, NATURE_MAP, lodTrees } from './nature.js';
 import { Sound } from './audio.js';
 import { healAll, startBattle } from './combat-ui.js';
 import { makeWild, captureDone } from './wild.js';
@@ -377,7 +379,11 @@ function buildForestN(g) {
   const greenG = mergeGeometries([new THREE.ConeGeometry(2.4, 3.2, 8).translate(0, 3.2, 0), new THREE.ConeGeometry(1.9, 2.8, 8).translate(0, 4.9, 0), new THREE.ConeGeometry(1.3, 2.4, 8).translate(0, 6.4, 0)]);
   const capG = mergeGeometries([new THREE.ConeGeometry(1.7, 1.2, 8).translate(0, 4.25, 0), new THREE.ConeGeometry(1.3, 1.1, 8).translate(0, 5.85, 0), new THREE.ConeGeometry(0.9, 1.1, 8).translate(0, 7.15, 0)]);
   const add = (geo, mat, list, shadow = true) => { if (!list.length) return; const im = new THREE.InstancedMesh(geo, mat, list.length); list.forEach((m, i) => im.setMatrixAt(i, m)); im.castShadow = shadow; im.receiveShadow = true; im.computeBoundingSphere(); g.add(im); };
-  add(trunkG, M('#5a3d28'), trunks); add(greenG, M('#2f5a46', { flatShading: true }), greens); add(capG, M('#f6fafc', { flatShading: true, roughness: 0.6 }), caps);
+  const PINES = ['GR_Pine', 'GR_Black_pine', 'GR_Plantation_pine', 'GR_Pine', 'GR_Tall_black_pine'].filter(n => NATURE[n]);
+  if (PINES.length) {   // sapins réalistes du pack « Gravel Rally » (deni_spa, CC-BY), un peu givrés ; les anciens cônes mesuraient ≈ 7,6 m × s
+    const e = new THREE.Vector3(), qq = new THREE.Quaternion(), sc = new THREE.Vector3(), frost = new THREE.Color('#e4eef4');
+    lodTrees(g, greens.map((m, i) => { m.decompose(e, qq, sc); const n = PINES[i % PINES.length], k = 7.6 / NATURE[n].h; return { name: n, m: new THREE.Matrix4().compose(e, qq, sc.multiplyScalar(k)), c: frost }; }));
+  } else { add(trunkG, M('#5a3d28'), trunks); add(greenG, M('#2f5a46', { flatShading: true }), greens); add(capG, M('#f6fafc', { flatShading: true, roughness: 0.6 }), caps); }
   add(new THREE.DodecahedronGeometry(1, 0), M('#76808b', { flatShading: true }), rocks); add(new THREE.SphereGeometry(1, 8, 5, 0, TAU, 0, Math.PI / 2), M('#f4f8fb', { flatShading: true }), rcaps, false);
 }
 /** un chalet de Cimegivre : murs de pierre et de bois, toit couvert de neige, fenêtres chaudes, cheminée qui fume */
@@ -1316,7 +1322,7 @@ function vieAeroport(g) {
     colL(px, pz, 1.7); };
   for (const [px, pz] of [[172, -222], [232, -222], [172, -196], [236, -196]]) tree(px, pz, 1);
   // bancs
-  const bench = (px, pz, ry) => { const b = new THREE.Group(); b.position.set(px, Y, pz); b.rotation.y = ry; g.add(b); bx(b, 2.6, 0.12, 0.7, wood, 0, 0.55, 0); bx(b, 2.6, 0.5, 0.1, wood, 0, 0.9, -0.32); for (const s of [-1, 1]) bx(b, 0.12, 0.55, 0.6, dark, s * 1.1, 0.28, 0); colL(px, pz, 1.1); };
+  const bench = (px, pz, ry) => { const b = benchModel(0.55); b.position.set(px, Y, pz); b.rotation.y = ry; g.add(b); colL(px, pz, 1.1); };
   bench(178, -209.5, Math.PI); bench(226, -209.5, Math.PI); bench(196, -196, 0); bench(208, -196, 0);
   // ---- la fontaine (jets qui retombent) ----
   { const fx = 184, fzz = -204, r = 3.2;

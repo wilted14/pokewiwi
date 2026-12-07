@@ -57,6 +57,7 @@ const RIGS = {
       hip: [0.327, 2.685, 0.103], knee: [0.327, 1.545, 0.059], ankle: [0.327, 0.412, -0.069], toe: [0.327, 0.15, 0.55] } },
 };
 export const isRigged = name => !!RIGS[name];
+const _fv = new THREE.Vector3();
 export function loadChar(name) {
   if (RIGS[name] && !cache.has(name)) cache.set(name, loadChar(RIGS[name].base).then(async base => {
     const r = await buildRigged(RIGS[name], base, loader), box = new THREE.Box3();
@@ -241,6 +242,7 @@ export async function makeChar(def) {
     update(dt) {
       mixer.update(dt);
       if (amp) ample(this, dt);
+      if (this.trackSteps && (this.base === 'walk' || this.base === 'run')) this._feet();
       if (this.base === 'sit' && this.fakeSit) applyFakeSit(this.fakeSit, true);
       for (const [b, k] of chibi) b.scale.setScalar(k);
       for (const it of accItems) { const b = it.on === 'head' ? bones.head : bones.chest || bones.head; if (!b) continue; b.getWorldPosition(_v); group.worldToLocal(_v); it.obj.position.copy(_v).add(it.off); if (it.obj.userData.anim) it.obj.userData.anim(performance.now() / 1000); }
@@ -249,6 +251,27 @@ export async function makeChar(def) {
         this.emoteT -= dt; const s = this.emoteT > 0 ? Math.min(1.1, this.emoteSprite.scale.x + dt * 8) : this.emoteSprite.scale.x - dt * 6;
         this.emoteSprite.scale.setScalar(Math.max(0, s)); this.emoteSprite.position.y = this.height + 0.75 + Math.sin(performance.now() / 160) * 0.05;
         if (s <= 0) this.emoteSprite.visible = false;
+      }
+    },
+    /** pose des pieds : compte un pas (this.steps) chaque fois qu'un pied levé redescend au sol.
+     *  Os du pied s'il est accroché à la jambe ; sinon (pieds = cibles IK sur la racine, ex. persos Quaternius) bout du tibia. */
+    _feet() {
+      if (this._fb === undefined) {
+        const isSide = (n, w, c) => new RegExp(w, 'i').test(n) || new RegExp(`(^|[._:\\s-])${c}([._:\\s-]|$)`, 'i').test(n) || new RegExp(`[a-z]${c.toUpperCase()}$`).test(n);
+        const side = o => isSide(o.name, 'left', 'l') ? 0 : isSide(o.name, 'right', 'r') ? 1 : -1;
+        const onLeg = o => { for (let p = o.parent; p; p = p.parent) if (/leg|thigh|shin|calf|knee/i.test(p.name)) return true; return false; };
+        const pick = test => { const f = [null, null]; model.traverse(o => { if (o.isBone && test(o)) { const s = side(o); if (s >= 0 && !f[s]) f[s] = o; } }); return f[0] && f[1] ? f : null; };
+        const feet = pick(o => /foot|ankle/i.test(o.name) && !/toe|end|tip/i.test(o.name) && onLeg(o));
+        const shins = !feet && pick(o => /lower.?leg|shin|calf|knee/i.test(o.name));
+        this._fb = feet ? feet.map(b => ({ b, len: 0 })) : shins ? shins.map(b => ({ b, len: b.position.length() })) : null;
+        this.steps = 0; this._up = [false, false];
+      }
+      if (!this._fb) return;
+      const y = this._fb.map(({ b, len }) => { b.updateWorldMatrix(true, false); return _fv.set(0, len, 0).applyMatrix4(b.matrixWorld).y; });
+      const g = Math.min(y[0], y[1]), h = this.height;
+      for (let i = 0; i < 2; i++) {
+        if (y[i] > g + 0.035 * h) this._up[i] = true;                              // pied levé
+        else if (this._up[i] && y[i] < g + 0.01 * h) { this._up[i] = false; this.steps++; }   // il retouche le sol
       }
     },
     hips() {

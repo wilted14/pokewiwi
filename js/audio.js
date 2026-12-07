@@ -83,7 +83,7 @@ document.addEventListener('keydown', () => Sound.init());
      « JRPG Piano » (OpenGameArt), « Happy Ukulele Island » de Tarush Singhal
    - bruitages & jingles : Kenney (www.kenney.nl)
    - musiques « Chiptune Adventures » : Juhani Junkala (CC0, opengameart.org)
-   - bruits de pas : « Fantozzi's Footsteps (Grass/Sand & Stone) », Fantozzi / qubodup (CC0, opengameart.org)
+   - bruits de pas : « Impact Sounds » de Kenney (CC0, www.kenney.nl)
    Si un fichier manque, le son synthétisé d'origine est joué à la place.
    ===================================================================== */
 const SFX = {
@@ -105,18 +105,19 @@ const STEP = {
   bois:     { r: 0.78, lp: 3200, g: 0.4,  thump: 120, tex: [[900, 2.2, 0.06, 0.03]] },
   grotte:   { r: 0.9,  lp: 3600, g: 0.38, echo: 0.42, tex: [[2600, 2, 0.04, 0.03]] },
 };
-/* réglage des vrais enregistrements de pas (pack « Fantozzi's Footsteps », CC0) selon la surface :
-   vitesse de lecture, filtre, volume et part de texture ajoutée (froissement des hautes herbes…) */
+/* réglage des vrais enregistrements de pas (Kenney « Impact Sounds », CC0) selon la surface :
+   vitesse de lecture, filtre (presque ouvert : son net, pas étouffé), volume et part de texture ajoutée (froissement des hautes herbes…) */
 const OWN = {
-  herbe:    { r: 1.0,  lp: 9000,  g: 0.55, tex: 0.35 },
-  hautes:   { r: 0.97, lp: 7000,  g: 0.45, tex: 1.0 },
-  terre:    { r: 0.86, lp: 4200,  g: 0.6,  tex: 0.5 },
-  sable:    { r: 0.9,  lp: 5200,  g: 0.5,  tex: 0.6 },
-  neige:    { r: 0.8,  lp: 3600,  g: 0.5,  tex: 0.8 },
-  pave:     { r: 1.04, lp: 14000, g: 0.55, tex: 0 },
-  pierre:   { r: 0.98, lp: 12000, g: 0.58, tex: 0 },
-  carreaux: { r: 1.14, lp: 16000, g: 0.48, tex: 0.3 },
-  grotte:   { r: 0.94, lp: 9000,  g: 0.6,  tex: 0 },
+  herbe:    { r: 1.0,  lp: 20000, g: 0.6,  tex: 0 },
+  hautes:   { r: 0.96, lp: 16000, g: 0.5,  tex: 0.8 },
+  terre:    { r: 0.88, lp: 9000,  g: 0.65, tex: 0.3 },
+  sable:    { r: 1.18, lp: 9000,  g: 0.45, tex: 0.4 },
+  neige:    { r: 1.0,  lp: 20000, g: 0.55, tex: 0 },
+  pave:     { r: 1.0,  lp: 20000, g: 0.45, tex: 0 },
+  pierre:   { r: 0.94, lp: 20000, g: 0.5,  tex: 0 },
+  carreaux: { r: 1.08, lp: 20000, g: 0.4,  tex: 0 },
+  grotte:   { r: 0.92, lp: 20000, g: 0.5,  tex: 0 },
+  bois:     { r: 1.0,  lp: 20000, g: 0.5,  tex: 0 },
 };
 const JINGLES = { gotcha: 'jingles_STEEL02', victory: 'jingles_PIZZA02', levelUp: 'jingles_PIZZA10', evolve: 'jingles_STEEL15', item: 'jingles_PIZZA15', fail: 'jingles_PIZZA05', lose: 'jingles_STEEL01', coin: 'jingles_PIZZA13', lot: 'jingles_STEEL12' };
 export const MUSIC = {

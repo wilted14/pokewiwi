@@ -3,8 +3,12 @@
    embarcadère du ferry (d'après tes images assets/img port)
    ===================================================================== */
 import { THREE, scene, G, TAU, lerp, lerpAngle, canvasTex, glowTex, softTex, monTexture, shadowTex, onNight } from './core.js';
+import { benchModel } from './vie.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { PORT, PORT_ZONES, mk, glowSprite, addBeam, stoneMat, whiteMat, redMat, woodMat, metalMat, lampMat, treeMesh } from './world.js';
+import { pickNature } from './nature.js';
+/** arbre réaliste du pack d'arbres (sinon l'ancien arbre du jeu) */
+function natTree(type, s) { const q = pickNature(type, Math.random); if (!q) return treeMesh(type, s); const t = new THREE.Group(); for (const p of q.parts) { const m = new THREE.Mesh(p.geo, p.mat); m.castShadow = m.receiveShadow = true; t.add(m); } t.scale.setScalar(s * q.k * 0.8); t.rotation.y = Math.random() * Math.PI * 2; return t; }
 import { buildTrainerModel } from './trainers.js';
 import { makeLabel } from './ship.js';
 import { makeChar } from './persos.js';
@@ -185,9 +189,9 @@ export function buildPort() {
   // capitainerie en bois près du ferry
   house(g, 82, 52, 10, 9, 6, '#2f5fa8', '#c9a27a', -Math.PI / 2);
   // arbres, jardinières, bancs
-  for (const [x, z] of [[-20, 96], [20, 96], [-95, 90], [95, 90], [-48, 92], [48, 92]]) { const t = treeMesh('broad', 1.1); t.position.set(x, Y, z); g.add(t); col(x, z, 0.8); }
+  for (const [x, z] of [[-20, 96], [20, 96], [-95, 90], [95, 90], [-48, 92], [48, 92]]) { const t = natTree('broad', 1.1); t.position.set(x, Y, z); g.add(t); col(x, z, 0.8); }
   for (const [x, z] of [[-12, 84], [12, 84], [-70, 60], [70, 72]]) { g.add(mk(new RoundedBoxGeometry(3, 0.8, 1.2, 2, 0.1), MATS.crate, x, Y + 0.4, z)); for (let k = 0; k < 6; k++) g.add(mk(new THREE.SphereGeometry(0.28, 12, 8), M({ color: ['#ff5fa2', '#ffd23f', '#ffffff', '#c86bff'][k % 4] }), x - 1.2 + k * 0.48, Y + 0.95, z)); colBox(x, z, 3, 1.2); }
-  for (const [x, z] of [[-30, 66], [30, 66], [-8, 60], [8, 60]]) { g.add(mk(new RoundedBoxGeometry(3, 0.2, 0.8, 1, 0.05), woodMat, x, Y + 0.8, z), mk(new RoundedBoxGeometry(3, 0.8, 0.15, 1, 0.05), woodMat, x, Y + 1.2, z - 0.35)); colBox(x, z, 3, 0.8); }
+  for (const [x, z] of [[-30, 66], [30, 66], [-8, 60], [8, 60]]) { const b = benchModel(0.8); b.position.set(x, Y, z); g.add(b); colBox(x, z, 3, 0.8); }
   // lampadaires
   for (let x = -90; x <= 90; x += 22.5) { lamp(g, x, 35); lamp(g, x, 92); }
   // étals & marchands

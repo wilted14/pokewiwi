@@ -9,7 +9,7 @@ import { THREE, scene, camera, canvasTex, glowTex, TAU } from './core.js';
 import { floorPix } from './pixel.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { EXTRA_LANDS } from './world.js';
-import { pickNature, NATURE } from './nature.js';
+import { pickNature, NATURE, NATURE_MAP, aloePot } from './nature.js';
 import { signTexture } from './enseignes.js';
 import { banner, img, PIN, CARTE, BALL } from './deco.js';
 import { addExpressRooms } from './entrepot.js';
@@ -188,6 +188,8 @@ async function buildModelRoom(id, def, ox, oz, oy, g) {
     for (const n of M0.mirror) { const o = src.getObjectByName(n); if (!o) continue; const L = o.parent.matrixWorld.clone().invert().multiply(R.clone().multiply(o.matrixWorld)); L.decompose(o.position, o.quaternion, o.scale); }
     g.updateMatrixWorld(true);
   }
+  // la plante en pot du modèle (texture en pixels) : remplacée par un aloès en pot (pack « Aloe Plant Set »)
+  if (NATURE_MAP.aloe) { const t = src.getObjectByName('Tree'); if (t && t.visible) { const b = new THREE.Box3().setFromObject(t), lo = g.worldToLocal(new THREE.Vector3((b.min.x + b.max.x) / 2, b.min.y, (b.min.z + b.max.z) / 2)); t.visible = false; const p = aloePot(Math.random, Math.min(2.6, (b.max.y - b.min.y) * 0.95)); p.position.copy(lo); g.add(p); } }
   // le modèle n'a pas de mur à droite (on voyait la mer) : on recopie le mur de gauche, en miroir, de l'autre côté
   let rightWall = null;
   if (M0.closeRight) {
@@ -321,7 +323,7 @@ function shelfItems(g, x, z, rows = 3, w = 6) {
   const cols = ['#e3350d', '#2a75bb', '#f2d22e', '#3ecf8e', '#8b5cc8', '#ff8fc8'];
   for (let r = 0; r < rows; r++) for (let i = 0; i < 6; i++) { const it = new THREE.Mesh(i % 2 ? new THREE.SphereGeometry(0.28, 12, 8) : new THREE.BoxGeometry(0.5, 0.7, 0.4), M(cols[(i + r) % cols.length], { roughness: 0.4 })); it.position.set(x - w / 2 + 0.6 + i * (w - 1.2) / 5, 1.1 + r * 1.7, z + 0.75); g.add(it); }
 }
-function plant(g, x, z, s = 1) { const q = pickNature('bush', Math.random); if (!q) return; for (const p of q.parts) { const m = new THREE.Mesh(p.geo, p.mat); m.scale.setScalar(q.k * 0.7 * s); m.position.set(x, 1.1, z); g.add(m); } box(g, 1.6 * s, 1.2, 1.6 * s, M('#c96f3a'), x, 0.6, z); }
+function plant(g, x, z, s = 1) { if (NATURE_MAP.aloe) { const p = aloePot(Math.random, 2.3 * s); p.position.set(x, 0, z); g.add(p); return; } const q = pickNature('bush', Math.random); if (!q) return; for (const p of q.parts) { const m = new THREE.Mesh(p.geo, p.mat); m.scale.setScalar(q.k * 0.7 * s); m.position.set(x, 1.1, z); g.add(m); } box(g, 1.6 * s, 1.2, 1.6 * s, M('#c96f3a'), x, 0.6, z); }
 
 /* =====================================================================
    LES PIÈCES
@@ -808,7 +810,8 @@ export async function buildInteriors() {
 /** N'affiche que la pièce où se trouve le joueur (et la boîte noire autour) */
 export function showRooms(room) {
   for (const [id, r] of Object.entries(ROOMS)) if (r && r.group) r.group.visible = r === room;
-  if (ROOMS._void) ROOMS._void.visible = !!room;
+  // la boîte noire suit la pièce affichée (certaines pièces sont créées plus tard, ailleurs) : depuis la porte, on ne voit jamais la mer ni la carte
+  if (ROOMS._void) { ROOMS._void.visible = !!room; if (room) { const v = ROOMS._void, ex = Math.max(room.w || 60, 2 * (room.limX || 0)) + 300, ez = Math.max(room.d || 60, 2 * (room.limZ || 0)) + 300; v.position.set(room.x, (room.y ?? BASE.y) + 150, room.z); v.scale.set(ex / 6400, 1, ez / 500); } }
 }
 export function roomLight(room) { const l = ROOMS._lamp; if (!l) return; if (room) { l.position.set(room.x, room.y + 14, room.z + 2); l.intensity = room.lampI || (room.lampColor ? 240 : 180); l.color.set(room.lampColor || '#ffe2b8'); } else l.intensity = 0; }
 export function animateRooms(t) {

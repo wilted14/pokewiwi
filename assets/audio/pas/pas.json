@@ -1,12 +1,13 @@
 {
-  "_credit": "Fantozzi's Footsteps (Grass/Sand & Stone) - Fantozzi, publié par qubodup - CC0 - opengameart.org",
-  "herbe": ["pas_doux1", "pas_doux2", "pas_doux3", "pas_doux4", "pas_doux5", "pas_doux6"],
-  "hautes": ["pas_doux1", "pas_doux2", "pas_doux3", "pas_doux4", "pas_doux5", "pas_doux6"],
-  "terre": ["pas_doux1", "pas_doux2", "pas_doux3", "pas_doux4", "pas_doux5", "pas_doux6"],
-  "sable": ["pas_doux1", "pas_doux2", "pas_doux3", "pas_doux4", "pas_doux5", "pas_doux6"],
-  "neige": ["pas_doux1", "pas_doux2", "pas_doux3", "pas_doux4", "pas_doux5", "pas_doux6"],
-  "pave": ["pas_dur1", "pas_dur2", "pas_dur3", "pas_dur4", "pas_dur5", "pas_dur6"],
-  "pierre": ["pas_dur1", "pas_dur2", "pas_dur3", "pas_dur4", "pas_dur5", "pas_dur6"],
-  "carreaux": ["pas_dur1", "pas_dur2", "pas_dur3", "pas_dur4", "pas_dur5", "pas_dur6"],
-  "grotte": ["pas_dur1", "pas_dur2", "pas_dur3", "pas_dur4", "pas_dur5", "pas_dur6"]
+  "_credit": "Impact Sounds (footstep_grass / concrete / wood / snow) - Kenney (www.kenney.nl) - CC0",
+  "herbe": ["herbe0", "herbe1", "herbe2", "herbe3", "herbe4"],
+  "hautes": ["herbe0", "herbe1", "herbe2", "herbe3", "herbe4"],
+  "terre": ["herbe0", "herbe1", "herbe2", "herbe3", "herbe4"],
+  "sable": ["neige0", "neige1", "neige2", "neige3", "neige4"],
+  "neige": ["neige0", "neige1", "neige2", "neige3", "neige4"],
+  "pave": ["dur0", "dur1", "dur2", "dur3", "dur4"],
+  "pierre": ["dur0", "dur1", "dur2", "dur3", "dur4"],
+  "carreaux": ["dur0", "dur1", "dur2", "dur3", "dur4"],
+  "grotte": ["dur0", "dur1", "dur2", "dur3", "dur4"],
+  "bois": ["bois0", "bois1", "bois2", "bois3", "bois4"]
 }

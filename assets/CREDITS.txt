@@ -30,7 +30,7 @@ Cadres du HUD par type (plaques de nom, menu de combat, attaques, carte de profi
 Polices : Google Fonts (Cinzel Decorative, Luckiest Guy, Bungee, Orbitron, Shrikhand, Lilita One, Black Ops One, Archivo, Righteous) â€” licence SIL OFL
 
 - Bruitages (assets/audio/sfx2) : « RPG Sound Pack » par artisticdude (CC0) et « 100 CC0 SFX » par rubberduck (CC0), opengameart.org
-- Bruits de pas (assets/audio/pas) : « Fantozzi's Footsteps (Grass/Sand & Stone) », Fantozzi / qubodup (CC0), opengameart.org
+- Bruits de pas (assets/audio/pas) : « Impact Sounds » (footstep_grass, concrete, wood, snow), Kenney (CC0), www.kenney.nl
 - Musiques « Chiptune Adventures » : Juhani Junkala (CC0), opengameart.org
 - Musiques des lieux (assets/audio/music, CC0, opengameart.org) : « Happy Town » (Guy G. Gamerson, Bourg-Pépère), « Castle Town » (Will Carpenter, Galetville),
   « Harmony in the Mists » (Tsorthan Grove, Route 3), « Cool Adventure » (mintodog, Route 4), « Danse de village », « The Rainbow Train » et
@@ -75,3 +75,12 @@ Laboratoire (assets/labo, licence CC-BY-4.0 : l’auteur doit être cité)
 Gazon 3D (assets/gazon et assets/touffes)
 - "Patch of Grass" (https://sketchfab.com/3d-models/patch-of-grass-74d524a8fb4246fe9aaac63bcd5dec58) by assetfactory (https://sketchfab.com/assetfactory), licence Sketchfab Standard — un seul brin est repris, assemblé en touffes dans le jeu.
 - This work is based on "Grass" (https://sketchfab.com/3d-models/grass-c572f5724e20413faf9433e6a0a5d83e) by Adron (https://sketchfab.com/Adron) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/) — textures réduites.
+
+Arbres (assets/arbres, licence CC-BY-4.0 : l’auteur doit être cité)
+- This work is based on "Gravel Rally tree pack (27 trees, 3 seasons)" (https://sketchfab.com/3d-models/gravel-rally-tree-pack-27-trees-3-seasons-65da19fc1a4449a988f8dbaf2513ae59) by deni_spa (https://sketchfab.com/deni_spa) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/) — version été seulement, textures réduites, sans normal maps.
+
+Aloès (assets/aloes, licence CC-BY-4.0 : l’auteur doit être cité)
+- This work is based on "Aloe Plant Set" (https://sketchfab.com/3d-models/aloe-plant-set-f9b15dae5a194e41b27c220717594785) by LadyIReyna (https://sketchfab.com/LadyIReyna) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+Banc (assets/banc, licence CC-BY-4.0 : l’auteur doit être cité)
+- This work is based on "Modern Bench 1" (https://sketchfab.com/3d-models/modern-bench-1-caa4515e36444e4c8c100296463e83c1) by Elasta Kristya (https://sketchfab.com/luca3d) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/) — acier sans texture (matériau métallique simple), seule la texture du bois est gardée.

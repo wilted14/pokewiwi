@@ -4,7 +4,7 @@
    plantes, fleurs, rochers. Chaque modèle est regroupé par matériau pour
    être affiché en instances (des centaines d'arbres en quelques appels).
    ===================================================================== */
-import { THREE, G } from './core.js';
+import { THREE, G, renderer } from './core.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -61,8 +61,12 @@ export const NATURE_LIST = ['CommonTree_1', 'CommonTree_2', 'CommonTree_3', 'Com
 /** Charge tous les modèles (avant la construction des îles) */
 export async function loadNature() {
   const loader = new GLTFLoader();
+  const aloes = loader.loadAsync('assets/aloes/scene.gltf').then(processAloe).catch(e => console.warn('Aloès introuvables', e));
+  const arbres = loader.loadAsync('assets/arbres/scene.gltf').catch(e => { console.warn('Pack d’arbres introuvable', e); return null; });
   await Promise.all([...NATURE_LIST.map(n => loader.loadAsync(`assets/nature/${n}.gltf`).then(g => process(n, g, SMALL.test(n))).catch(e => console.warn('Modèle introuvable', n, e))),
     loader.loadAsync('assets/plantes/scene.gltf').then(processPack).catch(e => console.warn('Pack de plantes introuvable', e))]);
+  { const g = await arbres; if (g) processTrees(g); }
+  await aloes;   // après le pack de plantes (les framboisiers restent dans les buissons)
   // feuillage des arbres tordus et buissons : masque blanc teinté en vert (au lieu du rouge d'automne)
   const leafMask = await new THREE.TextureLoader().loadAsync('assets/nature/Leaves_TwistedTree.png').catch(() => null);
   for (const [key, m] of MAT_BY_NAME) if (/^Leaves_TwistedTree/.test(key)) { if (leafMask) { leafMask.flipY = false; leafMask.colorSpace = THREE.SRGBColorSpace; m.map = leafMask; } m.color.set('#5dab45'); m.needsUpdate = true; }
@@ -79,6 +83,151 @@ function tinted(m, color) {
   tintCache.set(k, c); return c;
 }
 export const natureReady = () => Object.keys(NATURE).length > 0;
+
+/* =====================================================================
+   « Gravel Rally tree pack » de deni_spa (CC-BY-4.0) — assets/arbres/
+   27 arbres et buissons réalistes (version été). Les feuilles sont des textures grises,
+   teintées par la couleur des sommets ; l'alpha de cette couleur ne sert pas (il vaut 0).
+   ===================================================================== */
+const TREE_K = 0.85, BUSH_K = 0.7;   // le pack est en mètres réels ; le jeu est un peu plus petit
+const BUSHES = /^(Hazel|Thicket|Bush|Juniper|Broom|Scrub|Bramble)$/;
+function treeMat(src, leaf, mystic) {
+  const m = new THREE.MeshStandardMaterial({ map: src.map, vertexColors: !mystic, color: mystic ? '#c69bf0' : '#ffffff', roughness: 0.92, metalness: 0,
+    ...(leaf ? { alphaTest: 0.45, side: THREE.DoubleSide } : {}) });
+  if (m.map) m.map.colorSpace = THREE.SRGBColorSpace;
+  m.name = 'arbre:' + src.name + (mystic ? '#mystic' : ''); m.userData.foliage = leaf;
+  m.defines = { WIND_AMP: leaf ? '0.0022' : '0.0016' };
+  m.onBeforeCompile = s => {
+    s.uniforms.uTime = G.uTime;
+    s.vertexShader = 'uniform float uTime;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      #ifdef USE_INSTANCING
+        vec3 ip = vec3(instanceMatrix[3][0], instanceMatrix[3][1], instanceMatrix[3][2]);
+      #else
+        vec3 ip = vec3(0.0);
+      #endif
+      float sway = (sin(uTime*1.4 + ip.x*0.13 + ip.z*0.17) + 0.4*sin(uTime*2.9 + ip.x*0.41) + 0.25*sin(uTime*4.7 + position.x*1.3 + position.z*1.1)) * WIND_AMP * max(position.y, 0.0) * max(position.y, 0.0);
+      transformed.x += sway; transformed.z += sway * 0.55;`);
+    if (leaf) s.fragmentShader = s.fragmentShader
+      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n#ifndef FLAT_SHADED\n normal = normalize(vNormal);\n#endif')
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        { vec2 ts = vec2(textureSize(map, 0)), du = dFdx(vMapUv * ts), dv = dFdy(vMapUv * ts); diffuseColor.a *= 1.0 + 0.32 * max(0.0, 0.5 * log2(max(dot(du, du), dot(dv, dv)))); }`);
+  };
+  m.customProgramCacheKey = () => 'arbre' + (leaf ? 'L' : 'B');
+  return m;
+}
+function processTrees(gltf) {
+  gltf.scene.updateMatrixWorld(true);
+  let summer = null; gltf.scene.traverse(o => { if (!summer && /^Summer/.test(o.name)) summer = o; });
+  if (!summer) return;
+  const mats = new Map(), matOf = (src, leaf, mystic) => { const k = src.name + (mystic ? '#m' : ''); if (!mats.has(k)) mats.set(k, treeMat(src, leaf, mystic)); return mats.get(k); };
+  for (const t of summer.children) {
+    const name = t.name.replace(/_?\(summer\).*$/i, '').replace(/[ _]+$/, ''), k = BUSHES.test(name) ? BUSH_K : TREE_K;
+    const raw = []; t.traverse(o => { if (!o.isMesh) return; const g = o.geometry.clone().applyMatrix4(o.matrixWorld);
+      for (const a of Object.keys(g.attributes)) if (!['position', 'normal', 'uv', 'color'].includes(a)) g.deleteAttribute(a);
+      const c = g.attributes.color; if (c && c.itemSize === 4) { const n = c.count, rgb = new Float32Array(n * 3); for (let i = 0; i < n; i++) { rgb[i * 3] = c.getX(i); rgb[i * 3 + 1] = c.getY(i); rgb[i * 3 + 2] = c.getZ(i); } g.setAttribute('color', new THREE.BufferAttribute(rgb, 3)); }
+      if (!g.attributes.color) g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(1), 3));
+      raw.push({ g, src: o.material, leaf: o.material.alphaTest > 0 || /leaves|needles/.test(o.material.name) }); });
+    if (!raw.length) continue;
+    // pied de l'arbre : moyenne des points de l'écorce près du sol
+    let sx = 0, sz = 0, n = 0, minY = Infinity; for (const r of raw) { const p = r.g.attributes.position; for (let i = 0; i < p.count; i++) minY = Math.min(minY, p.getY(i)); }
+    for (const r of raw) if (!r.leaf) { const p = r.g.attributes.position; for (let i = 0; i < p.count; i++) if (p.getY(i) < Math.max(minY, 0) + 0.6) { sx += p.getX(i); sz += p.getZ(i); n++; } }
+    if (!n) { const b = new THREE.Box3(); raw.forEach(r => { r.g.computeBoundingBox(); b.union(r.g.boundingBox); }); sx = (b.min.x + b.max.x) / 2; sz = (b.min.z + b.max.z) / 2; n = 1; }
+    sx /= n; sz /= n; const y0 = Math.max(minY, -0.3);
+    const parts = [], box = new THREE.Box3();
+    for (const r of raw) { r.g.translate(-sx, -y0, -sz); r.g.scale(k, k, k); r.g.computeBoundingBox(); r.g.computeBoundingSphere(); box.union(r.g.boundingBox); parts.push({ geo: r.g, mat: matOf(r.src, r.leaf, false), leaf: r.leaf, src: r.src }); }
+    const entry = { parts: parts.map(({ geo, mat }) => ({ geo, mat })), h: box.max.y, w: Math.max(box.max.x - box.min.x, box.max.z - box.min.z), own: true };
+    NATURE['GR_' + name] = entry;
+    NATURE['GR_' + name + '#mystic'] = { ...entry, parts: parts.map(p => ({ geo: p.geo, mat: p.leaf ? matOf(p.src, true, true) : p.mat })) };
+  }
+  // les types d'arbres du jeu prennent ces arbres-là (îles comprises)
+  const has = n => !!NATURE['GR_' + n], L = (...a) => a.filter(has).map(n => 'GR_' + n);
+  const set = (type, names, k = 1) => { if (names.length) NATURE_MAP[type] = { ...(NATURE_MAP[type] || {}), names, k }; };
+  set('broad', L('Oak', 'Oak', 'Beech', 'Beech', 'Hornbeam', 'Hornbeam', 'Walnut', 'Locust', 'Plane', 'Birch', 'Poplar', 'Fruit_tree'));
+  set('jungle', L('Plane', 'Walnut', 'Willow', 'Beech', 'Oak'), 1.3);
+  set('pine', L('Pine', 'Pine', 'Black_pine', 'Plantation_pine', 'Tall_black_pine', 'Cypress'));
+  set('dead', L('Bare_oak', 'Bare_locust', 'Dead_pine'));
+  set('mystic', L('Oak', 'Beech', 'Hornbeam', 'Walnut', 'Locust').map(n => n + '#mystic'));
+  set('grandArbre', L('Plane', 'Walnut', 'Willow', 'Oak'), 1.25);
+  set('bush', [...L('Bush', 'Bush', 'Thicket', 'Hazel', 'Juniper', 'Broom', 'Scrub'), ...(NATURE_MAP.bush ? NATURE_MAP.bush.names.filter(n => /^PA_/.test(n)) : [])]);
+}
+
+/* =====================================================================
+   « Aloe Plant Set » de LadyIReyna (CC-BY-4.0) — assets/aloes/
+   48 aloès (3 tailles, 16 variantes de couleur) : plantes en pot des intérieurs et des villes.
+   Les plus grands mesurent 1 m (les autres gardent leur taille relative).
+   ===================================================================== */
+const POT_MAT = new THREE.MeshStandardMaterial({ color: '#b5643c', roughness: 0.85 }), SOIL_MAT = new THREE.MeshStandardMaterial({ color: '#4a3324', roughness: 1 });
+function processAloe(gltf) {
+  gltf.scene.updateMatrixWorld(true); const raw = [], mats = new Map();
+  gltf.scene.traverse(o => { if (!o.isMesh || /^(Neo|NoLange)|WasserLangeAloe_Muster/.test(o.material.name)) return;   // variantes bleues, violettes et rouges écartées : on garde les aloès verts
+    const g = o.geometry.clone().applyMatrix4(o.matrixWorld);
+    for (const a of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(a)) g.deleteAttribute(a);
+    g.computeBoundingBox(); const b = g.boundingBox; g.translate(-(b.min.x + b.max.x) / 2, -b.min.y, -(b.min.z + b.max.z) / 2); raw.push({ g, h: b.max.y - b.min.y, src: o.material }); });
+  const maxH = Math.max(...raw.map(r => r.h)), names = [];
+  for (const r of raw) {
+    r.g.scale(1 / maxH, 1 / maxH, 1 / maxH); r.g.computeBoundingBox(); r.g.computeBoundingSphere();
+    let m = mats.get(r.src); if (!m) { if (r.src.map) r.src.map.colorSpace = THREE.SRGBColorSpace; m = new THREE.MeshStandardMaterial({ map: r.src.map, roughness: 0.6, metalness: 0, side: THREE.DoubleSide }); m.name = 'aloe:' + r.src.name; mats.set(r.src, m); }
+    const b = r.g.boundingBox, name = 'AL_' + names.length;
+    NATURE[name] = { parts: [{ geo: r.g, mat: m }], h: b.max.y, w: Math.max(b.max.x - b.min.x, b.max.z - b.min.z), own: true }; names.push(name);
+  }
+  if (names.length) NATURE_MAP.aloe = { names, k: 1 };
+}
+/** aloès dans un pot en terre cuite ; H = hauteur totale (pot + plante) */
+export function aloePot(R = Math.random, H = 1.6) {
+  const g = new THREE.Group(), potH = H * 0.34, potR = H * 0.2, big = (NATURE_MAP.aloe ? NATURE_MAP.aloe.names : []).filter(n => NATURE[n].h > 0.75);
+  const pot = new THREE.Mesh(new THREE.CylinderGeometry(potR, potR * 0.72, potH, 22), POT_MAT); pot.position.y = potH / 2; pot.castShadow = pot.receiveShadow = true; g.add(pot);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(potR, potR * 0.09, 8, 22).rotateX(Math.PI / 2), POT_MAT); rim.position.y = potH; g.add(rim);
+  const soil = new THREE.Mesh(new THREE.CircleGeometry(potR * 0.96, 22).rotateX(-Math.PI / 2), SOIL_MAT); soil.position.y = potH * 0.94; g.add(soil);
+  const n = big.length ? NATURE[big[Math.floor(R() * big.length)]] : null;
+  if (n) for (const p of n.parts) { const m = new THREE.Mesh(p.geo, p.mat); m.scale.setScalar((H - potH) / n.h); m.position.y = potH * 0.9; m.rotation.y = R() * Math.PI * 2; m.castShadow = true; g.add(m); }
+  g.traverse(o => { if (o.isMesh) o.userData.noToon = true; });
+  return g;
+}
+
+/* imposteur : une « photo » de l'arbre (couleurs sans éclairage) posée sur 3 plans croisés — 12 triangles, éclairés par la scène */
+const IMPOSTORS = new Map();
+export function impostor(b) {
+  if (IMPOSTORS.has(b.name)) return IMPOSTORS.get(b.name);
+  const bb = new THREE.Box3(); for (const p of b.parts) { if (!p.geo.boundingBox) p.geo.computeBoundingBox(); bb.union(p.geo.boundingBox); }
+  const W = Math.max(Math.abs(bb.min.x), bb.max.x, Math.abs(bb.min.z), bb.max.z) * 2.04, H = (bb.max.y - bb.min.y) * 1.02, y0 = bb.min.y;
+  const tw = 256, th = Math.min(768, Math.max(128, Math.round(tw * H / W)));
+  const sc = new THREE.Scene(), cam = new THREE.OrthographicCamera(-W / 2, W / 2, y0 + H, y0, -60, 60);
+  for (const p of b.parts) sc.add(new THREE.Mesh(p.geo, new THREE.MeshBasicMaterial({ map: p.mat.map, vertexColors: !!p.mat.vertexColors, color: p.mat.color, alphaTest: p.mat.alphaTest || 0, side: THREE.DoubleSide })));
+  const rt = new THREE.WebGLRenderTarget(tw, th, { samples: 4 }); rt.texture.generateMipmaps = true; rt.texture.minFilter = THREE.LinearMipmapLinearFilter;
+  const prevT = renderer.getRenderTarget(), prevC = renderer.getClearColor(new THREE.Color()), prevA = renderer.getClearAlpha();
+  renderer.setRenderTarget(rt); renderer.setClearColor(b.pine ? '#1f3a22' : '#3a5226', 0); renderer.clear(); renderer.render(sc, cam);
+  renderer.setRenderTarget(prevT); renderer.setClearColor(prevC, prevA);
+  for (const o of sc.children) o.material.dispose();
+  const pos = [], nor = [], uv = [];
+  for (let k = 0; k < 3; k++) {
+    const a = k * Math.PI / 3, dx = Math.cos(a), dz = Math.sin(a), q = [[-W / 2, y0, 0, 0], [W / 2, y0, 1, 0], [W / 2, y0 + H, 1, 1], [-W / 2, y0 + H, 0, 1]];
+    for (const f of [1, -1]) {
+      const nx = -dz * f * 0.45, nz = dx * f * 0.45, L = Math.hypot(nx, 1, nz);
+      for (const i of f > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]) { const [u0, y, u, v] = q[i]; pos.push(dx * u0, y, dz * u0); nor.push(nx / L, 1 / L, nz / L); uv.push(u, v); }
+    }
+  }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.computeBoundingSphere();
+  const mat = new THREE.MeshStandardMaterial({ map: rt.texture, alphaTest: 0.4, roughness: 0.95 });
+  const r = { geo, mat }; IMPOSTORS.set(b.name, r); return r;
+}
+
+/* arbres posés en instances par carrés de 120 m : détaillés de près, imposteurs au loin (TREE_LODS, géré par cullChunks d'aventure.js)
+   items = [{ name, m: Matrix4, c?: Color }] */
+export const TREE_LODS = [];
+export function lodTrees(parent, items, opts = {}) {
+  const cells = new Map();
+  for (const it of items) { const x = it.m.elements[12], z = it.m.elements[14], ck = Math.floor(x / 120) + ',' + Math.floor(z / 120); let c = cells.get(ck); if (!c) cells.set(ck, c = { x: 0, z: 0, n: 0, by: new Map() }); c.x += x; c.z += z; c.n++; if (!c.by.has(it.name)) c.by.set(it.name, []); c.by.get(it.name).push(it); }
+  for (const c of cells.values()) {
+    const near = new THREE.Group(), far = new THREE.Group(); far.visible = false; parent.add(near, far);
+    for (const [name, list] of c.by) {
+      const tree = NATURE[name]; if (!tree) continue;
+      const mk = (geo, mat, cast) => { const im = new THREE.InstancedMesh(geo, mat, list.length); list.forEach((it, i) => { im.setMatrixAt(i, it.m); if (it.c) im.setColorAt(i, it.c); }); im.castShadow = cast; im.receiveShadow = true; im.computeBoundingSphere(); if (opts.noToon) im.userData.noToon = true; return im; };
+      for (const p of tree.parts) near.add(mk(p.geo, p.mat, opts.cast !== false));
+      const imp = impostor({ name, parts: tree.parts }); far.add(mk(imp.geo, imp.mat, false));
+    }
+    TREE_LODS.push({ x: c.x / c.n, z: c.z / c.n, near, far, parent });
+  }
+}
 
 /* Correspondance : type d'arbre du jeu -> modèles Quaternius + hauteur visée */
 export const NATURE_MAP = {
@@ -98,7 +247,7 @@ export const NATURE_MAP = {
 export function pickNature(type, rnd) {
   const m = NATURE_MAP[type]; if (!m || !natureReady()) return null;
   const name = m.names[Math.floor(rnd() * m.names.length)], n = NATURE[name]; if (!n) return null;
-  return { name, k: n.own ? 1 : m.h ? m.h / n.h : m.scale, parts: n.parts };
+  return { name, k: n.own ? (m.k || 1) : m.h ? m.h / n.h : m.scale, parts: n.parts };
 }
 
 /* =====================================================================
@@ -202,10 +351,10 @@ function processPack(gltf) {
   const blooms = [];
   if (pop.length) for (let i = 0; i < 3; i++) blooms.push(reg('PA_Coquelicots_' + i, bouquet(pop, 6 + i * 2, 0.55 + i * 0.15, R), pop[0].mat, 0.12));
   if (wht.length) for (let i = 0; i < 3; i++) blooms.push(reg('PA_Perce_' + i, bouquet(wht, 4 + i * 2, 0.4 + i * 0.12, R), wht[0].mat, 0.16));
-  add('bloom', blooms); add('fleurs', blooms);
+  if (blooms.length) NATURE_MAP.bloom = { names: blooms, scale: 1 }; add('fleurs', blooms);   // fleurs et fougères : seulement celles du pack (plus naturelles)
   // fougères (les plus grandes) et framboisiers
   const ferns = clumpsOf('lambert13SG', 0.3, 1.15, 0.5).map((c, i) => reg('PA_Fougere_' + i, c.geo, c.mat, 0.06));
-  add('fern', ferns);
+  if (ferns.length) NATURE_MAP.fern = { names: ferns, scale: 1 };
   const rasp = clumpsOf('lambert14SG', 0.55, 0.95, 0.45).filter(c => c.geo.boundingBox.max.x - c.geo.boundingBox.min.x > 0.3).map((c, i) => reg('PA_Framboisier_' + i, c.geo, c.mat, 0.05));
   add('bush', rasp); add('framboise', rasp);
   // trèfle : tapis au ras du sol

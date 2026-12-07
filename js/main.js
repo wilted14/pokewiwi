@@ -1458,7 +1458,8 @@ function footPhysics(p, dt) {
   tr.hipL.rotation.x = lerp(tr.hipL.rotation.x, p.tGround ? sw : -0.5, kk); tr.hipR.rotation.x = lerp(tr.hipR.rotation.x, p.tGround ? -sw : 0.3, kk);
   tr.armL.rotation.x = lerp(tr.armL.rotation.x, p.tGround ? -sw : -2.6, kk);
   tr.armR.rotation.x = p.throwT > 0 ? -2.8 + (0.5 - p.throwT) * 7 : lerp(tr.armR.rotation.x, p.tGround ? sw : -2.6, kk);
-  const si = Math.floor(p.walkPhase / Math.PI); if (walking && si !== p.lastStep) { p.lastStep = si; const gk = groundKind(p.tpos.x, p.tpos.z, isl); Sound.step(gk, spd > 10 ? 1.25 : 1); if (spd > 10 && p.tpos.y > 0.05 && !isl.interior) dust(p.tpos, 2, 0.45, DUST_COL[gk] || DUST_COL.herbe); }
+  if (!tr.trackSteps) { tr.trackSteps = true; if (tr._feet) { tr._feet(); if (tr._fb) p.lastStep = tr.steps; } }   // le son part quand un pied touche le sol (os des pieds, persos.js) ; sinon au rythme de la marche
+  const si = tr._fb ? tr.steps : Math.floor(p.walkPhase / Math.PI); if (si !== p.lastStep) { p.lastStep = si; if (walking && p.tGround) { const gk = groundKind(p.tpos.x, p.tpos.z, isl); Sound.step(gk, spd > 10 ? 1.25 : 1); if (spd > 10 && p.tpos.y > 0.05 && !isl.interior) dust(p.tpos, 2, 0.45, DUST_COL[gk] || DUST_COL.herbe); } }
   tr.group.position.set(p.tpos.x, p.tpos.y + (walking ? Math.abs(Math.sin(p.walkPhase)) * 0.08 : 0), p.tpos.z);
   tr.group.rotation.y = enc ? lerpAngle(tr.group.rotation.y, p.tyaw, kk) : p.tyaw;
   if (isl.port) return;

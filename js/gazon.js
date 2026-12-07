@@ -12,10 +12,11 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { splitClumps } from './nature.js';
 
 const CH = 8;          // côté d'un carré de terrain (m)
-const RAD = 36;        // rayon du gazon autour du joueur (m)
+const RAD = 64;        // rayon du gazon autour du joueur (m)
+const NEAR = 30;       // au-delà : une touffe sur trois (de loin, ça ne se voit pas)
 const DENS = 4;      // touffes de brins par m²
 const ACC = 0.035;     // touffes peintes par m²
-const MAXB = 33000, MAXA = 1600;
+const MAXB = 52000, MAXA = 3200;
 
 let ctx = null, root = null, blades = [], accents = [], lastKey = '', ready = false;
 const cache = new Map();
@@ -31,7 +32,7 @@ function lawnMat(opts, remap) {
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n objectNormal = normalize(mix(objectNormal, vec3(0.0, 1.0, 0.0), 0.65));')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vec3 ip = vec3(instanceMatrix[3][0], instanceMatrix[3][1], instanceMatrix[3][2]);
-        transformed *= 1.0 - smoothstep(uR * 0.7, uR, distance(ip.xz, uC.xz));
+        transformed *= 1.0 - smoothstep(uR * 0.8, uR, distance(ip.xz, uC.xz));
         float sway = (sin(uTime * 1.7 + ip.x * 0.31 + ip.z * 0.23) + 0.4 * sin(uTime * 3.3 + ip.x * 0.7 + ip.z * 0.5)) * 0.08 * max(position.y, 0.0) * max(position.y, 0.0);
         transformed.x += sway; transformed.z += sway * 0.6;`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n#ifndef FLAT_SHADED\n normal = normalize(vNormal);\n#endif');
@@ -64,6 +65,7 @@ function bladeTuft(B, seed) {
 }
 
 export async function loadGazon() {
+  if (blades.length) return true;   // déjà chargé (aventure et mode libre)
   try {
     const tl = new THREE.TextureLoader();
     const [B, tex, adron] = await Promise.all([fetch('assets/gazon/brin.json').then(r => r.json()), tl.loadAsync('assets/gazon/brin.png'), new GLTFLoader().loadAsync('assets/touffes/scene.gltf')]);
@@ -113,8 +115,9 @@ function chunkAt(cx, cz) {
 }
 
 /* à chaque image : show = le joueur est dehors, dans la région, en style « nouveau » */
-export function updateGazon(px, pz, show) {
+export function updateGazon(px, pz, show, c) {
   if (!ready) return;
+  if (c && c !== ctx) { ctx = c; cache.clear(); lastKey = ''; }   // autre terrain (une île) : on repart de zéro
   root.visible = show; if (!show) return;
   U.uC.value.set(px, 0, pz);
   const lx = px - ctx.RX, lz = pz - ctx.RZ, cx0 = Math.floor(lx / CH), cz0 = Math.floor(lz / CH), key = cx0 + ',' + cz0;
@@ -122,9 +125,9 @@ export function updateGazon(px, pz, show) {
   const n = Math.ceil(RAD / CH) + 1, fills = [...blades, ...accents].map(p => ({ p, k: 0 }));
   for (let dz = -n; dz <= n; dz++) for (let dx = -n; dx <= n; dx++) {
     const cx = cx0 + dx, cz = cz0 + dz, mx = (cx + 0.5) * CH - lx, mz = (cz + 0.5) * CH - lz; if (mx * mx + mz * mz > (RAD + CH * 0.75) ** 2) continue;
-    const ch = chunkAt(cx, cz);
+    const ch = chunkAt(cx, cz), part = mx * mx + mz * mz > NEAR * NEAR ? 3 : 1;
     const cols = [...ch.bc, ...ch.ac];
-    [...ch.b, ...ch.a].forEach((arr, j) => { const f = fills[j], im = f.p.im, room = im.instanceMatrix.count - f.k; const nn = Math.min(room, arr.length / 16); if (nn > 0) { im.instanceMatrix.array.set(arr.subarray(0, nn * 16), f.k * 16); im.instanceColor.array.set(cols[j].subarray(0, nn * 3), f.k * 3); f.k += nn; } });
+    [...ch.b, ...ch.a].forEach((arr, j) => { const f = fills[j], im = f.p.im, room = im.instanceMatrix.count - f.k; const nn = Math.min(room, Math.ceil(arr.length / 16 / (j < ch.b.length ? part : 1))); if (nn > 0) { im.instanceMatrix.array.set(arr.subarray(0, nn * 16), f.k * 16); im.instanceColor.array.set(cols[j].subarray(0, nn * 3), f.k * 3); f.k += nn; } });
   }
   for (const f of fills) { f.p.im.count = f.k; f.p.im.instanceMatrix.needsUpdate = true; f.p.im.instanceColor.needsUpdate = true; }
 }

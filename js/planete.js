@@ -8,6 +8,7 @@
    et les hautes herbes violettes, à l'est du spatioport.
    ===================================================================== */
 import { THREE, scene, camera, G, TAU, canvasTex, glowTex, fbm, detailTex, monTexture } from './core.js';
+import { benchModel } from './vie.js';
 import { EXTRA_LANDS } from './world.js';
 import { fancySign } from './enseignes.js';
 import { makeRocket, rocketYaw } from './espace.js';
@@ -326,10 +327,7 @@ function esplanade(V) {
     const bulb = add(lp, new THREE.SphereGeometry(0.42, 16, 12), glowM(col, 1.8), 0, 5.4, 0, false); bulb.scale.y = 1.25; glow(lp, 0, 5.4, 0, col, 4.2, 0.5);
     A.REGION.colliders.push({ x: A.RX + lx, z: A.RZ + lz, r: 0.5 }); });
   // des bancs autour de la fontaine
-  const benchM = mm('#7a5ab8', { roughness: 0.5 }), legM = mm('#d8d2ea', { metalness: 0.4 });
-  for (let i = 0; i < 4; i++) { const a = i / 4 * TAU + Math.PI / 4, [lx, lz] = RP(PLAZA.x + Math.cos(a) * 11, PLAZA.z + Math.sin(a) * 11), b = new THREE.Group(); b.position.set(lx, BASE, lz); b.rotation.y = -a - Math.PI / 2; V.add(b);
-    add(b, new THREE.BoxGeometry(3.2, 0.18, 0.9), benchM, 0, 0.62, 0); add(b, new THREE.BoxGeometry(3.2, 0.7, 0.14), benchM, 0, 1.05, -0.42).rotation.x = -0.15;
-    for (const s of [-1, 1]) add(b, new THREE.BoxGeometry(0.16, 0.6, 0.8), legM, s * 1.3, 0.3, 0);
+  for (let i = 0; i < 4; i++) { const a = i / 4 * TAU + Math.PI / 4, [lx, lz] = RP(PLAZA.x + Math.cos(a) * 11, PLAZA.z + Math.sin(a) * 11), b = benchModel(0.62); b.position.set(lx, BASE, lz); b.rotation.y = -a - Math.PI / 2; V.add(b);   // banc 3D (vie.js)
     A.REGION.colliders.push({ x: A.RX + lx, z: A.RZ + lz, r: 1.2 }); }
   // des jardinières fleuries aux quatre coins de la place
   const potM = mm('#f4f0fa', { roughness: 0.4 }), soilM = mm('#3a6a5a'), R = rng(21);
@@ -596,7 +594,6 @@ export function planeteNpcs(C) {
   const LOOK = {
     agent: { model: 'swat', colors: { Swat: '#e8e2f4' } },
     astronome: { model: 'woman1', colors: { White: '#2b1d5a', Orange: '#7affd8', Hair_Blond: '#e8e0ff' } },
-    enfant: { model: 'human', colors: {}, scale: 0.8 },
     mamie: { model: 'dress', colors: { Dress: '#b07aff', Hair: '#f0f0ff' }, scale: 0.92 },
     botaniste: { model: 'adventurer2', colors: { LightGreen: '#7affd8', Green: '#3a2a6a' } },
     mecano: { model: 'worker', colors: { Worker_Vest: '#ff8ad8', Worker_Yellow: '#2b1d5a' } },
@@ -610,9 +607,6 @@ export function planeteNpcs(C) {
     { id: 'lyra8', name: 'Lyra', title: 'Astronome', look: LOOK.astronome, at: at(-49, -8, 0.6), talk: n => A.chat(n, [
       'Tu vois la grosse planète à anneaux dans le ciel ? C\'est Vespéra. Ses anneaux sont faits de glace et de poussière d\'étoiles.',
       'Les deux lunes s\'appellent Lumi et Brise. Les jours où elles s\'alignent, les Mélofée dansent autour de la fontaine.']) },
-    { id: 'timeo8', name: 'Timéo', look: LOOK.enfant, at: at(-31, 14.5, -2.2), villager: true, talk: n => A.chat(n, [
-      'Moi, je suis né sur Lumibrise ! La Terre, je l\'ai vue seulement dans le télescope de Lyra. C\'est vrai que l\'herbe y est verte ?',
-      'Mon Mélofée sait faire des pirouettes en apesanteur. Enfin… presque en apesanteur.'], 'wave') },
     { id: 'hortense8', name: 'Hortense', look: LOOK.mamie, at: at(-48, 14, 2.4), villager: true, talk: n => A.chat(n, [
       'Le grand hangar rouge, là ? C\'était une compagnie de livraison interplanétaire, bien avant ta naissance. La ville a poussé tout autour.',
       'Aujourd\'hui, les fusées se posent au spatioport, et le monorail fait le tour de la ville en deux minutes. De mon temps, on y allait à pied !']) },

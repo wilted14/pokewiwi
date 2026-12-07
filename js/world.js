@@ -6,7 +6,10 @@ import { THREE, scene, G, TAU, clamp, lerp, smooth, fbm, hash2, mulberry32, comp
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { ISLANDS } from './config.js';
-import { loadNature, pickNature } from './nature.js';
+import { loadNature, pickNature, PLANTES, plantMat } from './nature.js';
+/** île où le gazon 3D (gazon.js) est affiché : son herbe procédurale est alors masquée */
+export const GAZON_ISL = { isl: null };
+const GAZON_BIOMES = new Set(['tropical', 'prairie', 'jungle', 'rocher', 'fer']);
 
 export const boatColliders = [];   // obstacles marins {x,z,r}
 export const chests = [];
@@ -367,7 +370,7 @@ function decorate(isl) {
       const s = spot(hMin, hMax, minD); if (!s) continue;
       const sc = sMin + R() * (sMax - sMin);
       const col = _cc.setHSL(0, 0, 0.88 + R() * 0.24).clone();
-      if (!(type === 'pine' && B === 'glace') && type !== 'palm' && addQ(type, s.lx, s.h - 0.2, s.lz, sc, col, { small: type === 'bush' })) { if (colR) collide(s.lx, s.lz, colR * sc); continue; }
+      if (type !== 'palm' && addQ(type, s.lx, s.h - 0.2, s.lz, sc, col, { small: type === 'bush' })) { if (colR) collide(s.lx, s.lz, colR * sc); continue; }
       add(type, TREES[type], mat, compose(s.lx, s.h - 0.15, s.lz, 0, R() * TAU, 0, sc), col);
       if (colR) collide(s.lx, s.lz, colR * sc);
     }
@@ -380,7 +383,7 @@ function decorate(isl) {
       collide(s.lx, s.lz, sc * 0.9);
     }
   };
-  const flowers = (count, colors) => { for (let i = 0; i < count * 1.8; i++) { const s = spot(1.5, 30, 0, 1.6, 10); if (!s) continue; add('flower', TREES.flower, MAT.fern, compose(s.lx, s.h - 0.05, s.lz, 0, R() * TAU, 0, 0.8 + R() * 0.6), new THREE.Color(colors[Math.floor(R() * colors.length)]), { small: true, cast: false }); } };
+  const flowers = (count, colors) => { if (PLANTES.ready && GAZON_BIOMES.has(B)) { for (let i = 0; i < count * 0.7; i++) { const s = spot(1.5, 30, 0, 1.6, 10); if (s) addQ('fleurs', s.lx, s.h - 0.05, s.lz, 0.8 + R() * 0.5, null, { small: true, cast: false }); } return; } for (let i = 0; i < count * 1.8; i++) { const s = spot(1.5, 30, 0, 1.6, 10); if (!s) continue; add('flower', TREES.flower, MAT.fern, compose(s.lx, s.h - 0.05, s.lz, 0, R() * TAU, 0, 0.8 + R() * 0.6), new THREE.Color(colors[Math.floor(R() * colors.length)]), { small: true, cast: false }); } };
   const ferns = count => { for (let i = 0; i < count * 1.6; i++) { const s = spot(1.4, 40, 0, 2.5, 10); if (!s) continue; const sc = 0.8 + R() * 0.8; if (addQ('fern', s.lx, s.h - 0.05, s.lz, sc, null, { small: true, cast: false })) continue; add('fern', TREES.fern, MAT.fern, compose(s.lx, s.h - 0.1, s.lz, 0, R() * TAU, 0, sc), null, { small: true }); } };
   // bouquets de fleurs, champignons et herbes folles en 3D (Quaternius)
   const blooms = (count, type = 'bloom', hMin = 1.5) => { for (let i = 0; i < count; i++) { const s = spot(hMin, 40, 0, 2, 10); if (!s) continue; addQ(type, s.lx, s.h - 0.05, s.lz, 0.8 + R() * 0.6, null, { small: true, cast: false }); } };
@@ -437,14 +440,19 @@ function decorate(isl) {
       if (B !== 'prairie' && fbm(lx * 0.04, lz * 0.04, 2) < -0.2) continue;
       ms.push(compose(lx, h - 0.05, lz, 0, R() * TAU, 0, 0.9 + R() * 0.9, 0.7 + R() * 1.0, 0.9 + R() * 0.9));
     }
-    if (ms.length) { const im = new THREE.InstancedMesh(grassGeo, grassMat(grassTint), ms.length); ms.forEach((m, i) => im.setMatrixAt(i, m)); im.userData.kind = 'grass'; im.receiveShadow = true; im.computeBoundingSphere(); isl.group.add(im); near.push(im); }
+    if (ms.length) { const im = new THREE.InstancedMesh(grassGeo, grassMat(grassTint), ms.length); ms.forEach((m, i) => im.setMatrixAt(i, m)); im.userData.kind = 'grass'; im.receiveShadow = true; im.computeBoundingSphere(); isl.group.add(im); near.push(im); if (GAZON_BIOMES.has(B)) isl.oldGrass = im; }
+    if (GAZON_BIOMES.has(B)) isl.gazonCtx = { RX: isl.x, RZ: isl.z, h: H, ok: (lx, lz) => H(lx, lz) >= 1.9 && slopeAt(lx, lz) <= 1.6 && (B === 'prairie' || fbm(lx * 0.04, lz * 0.04, 2) >= -0.2) && !reserved.some(c => (c[0] - lx) ** 2 + (c[1] - lz) ** 2 < c[2] * c[2]) };
     // hautes herbes (touffes denses et sombres, comme dans les jeux Pokémon)
     const tall = [], tallTint = new THREE.Color(grassTint).offsetHSL(0, 0.05, -0.12).getStyle();
     for (let p = 0; p < 14 * (isl.R / 120) ** 2; p++) {
       const c = spot(2, 30, 10, 1.5, 30); if (!c) continue; const rad = 4 + R() * 5;
       for (let k = 0; k < 160; k++) { const a = R() * TAU, d = Math.sqrt(R()) * rad, lx = c.lx + Math.cos(a) * d, lz = c.lz + Math.sin(a) * d, h = H(lx, lz); if (h < 1.9) continue; tall.push(compose(lx, h - 0.05, lz, 0, R() * TAU, 0, 1.3 + R() * 0.6, 2.2 + R() * 1.2, 1.3 + R() * 0.6)); }
     }
-    if (tall.length) { const im = new THREE.InstancedMesh(grassGeo, grassMat(tallTint), tall.length); tall.forEach((m, i) => im.setMatrixAt(i, m)); im.receiveShadow = true; im.castShadow = true; im.computeBoundingSphere(); isl.group.add(im); near.push(im); }
+    if (tall.length && PLANTES.ready) {
+      const violet = B === 'mystique' || B === 'sombre', pool = PLANTES.grass, lists = pool.map(() => []), e = new THREE.Vector3(), q = new THREE.Quaternion(), sc = new THREE.Vector3();
+      tall.forEach(m => { m.decompose(e, q, sc); for (let k = 0; k < 3; k++) { const x = e.x + (R() - 0.5) * 1.2, z = e.z + (R() - 0.5) * 1.2, h = H(x, z); if (h < 1.9) continue; const s = 0.8 + R() * 0.4; lists[Math.floor(R() * pool.length)].push(compose(x, h - 0.1, z, 0, R() * TAU, 0, s * 1.6, s * (1.1 + R() * 0.3), s * 1.6)); } });
+      pool.forEach((c, k) => { if (!lists[k].length) return; const im = new THREE.InstancedMesh(c.geo, violet ? plantMat(c.mat, 0.07, ['#2a0f5a', '#f0b8ff'], 'violet') : plantMat(c.mat, 0.07, ['#0c3312', '#5fae3c'], 'vert'), lists[k].length); lists[k].forEach((m, i) => im.setMatrixAt(i, m)); im.receiveShadow = true; im.computeBoundingSphere(); isl.group.add(im); near.push(im); });
+    } else if (tall.length) { const im = new THREE.InstancedMesh(grassGeo, grassMat(tallTint), tall.length); tall.forEach((m, i) => im.setMatrixAt(i, m)); im.receiveShadow = true; im.castShadow = true; im.computeBoundingSphere(); isl.group.add(im); near.push(im); }
   }
   // ---- Construction des instances ----
   for (const b of batches.values()) {
@@ -706,6 +714,6 @@ export function updateWorld(dt, camPos) {
     if (near) { const p = s.pts.geometry.attributes.position.array, ox = camPos.x - isl.x, oz = camPos.z - isl.z; s.data.forEach((d, i) => { d.y -= dt * d.s; if (d.y < 0) d.y = 60; p[i * 3] = ox + d.x + Math.sin(G.time + d.ph) * 1.5; p[i * 3 + 1] = Math.max(0, camPos.y - 30) + d.y; p[i * 3 + 2] = oz + d.z; }); s.pts.geometry.attributes.position.needsUpdate = true; }
   }
   for (const b of fx.beams) b.rotation.y += dt * 0.8;
-  for (const isl of ISLANDS) { const d = Math.hypot(camPos.x - isl.x, camPos.z - isl.z) - isl.R; const v = d < 420; if (isl.near) for (const m of isl.near) m.visible = v; }
+  for (const isl of ISLANDS) { const d = Math.hypot(camPos.x - isl.x, camPos.z - isl.z) - isl.R; const v = d < 420; if (isl.near) for (const m of isl.near) m.visible = v; if (isl.oldGrass) isl.oldGrass.visible = v && GAZON_ISL.isl !== isl; }
   updateChests(dt, camPos);
 }

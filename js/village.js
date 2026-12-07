@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { NATURE, lodTrees } from './nature.js';
 
 export const VILLAGE = { style: 'nouveau', oldG: null, neoG: null, trees: [], queue: [], pairs: [], swaps: [] };   // swaps : fonctions (style) => void, pour ce qui change sans être doublé (sol, herbes)   // pairs : bâtiments dont on échange seulement le corps (arènes)
 
@@ -297,6 +298,18 @@ function treeGeo(kind) {
 const TREE_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, flatShading: true });
 /** VILLAGE.trees = [[x, y, z, ry, s], …] → quatre variantes en instances */
 export function buildCozyTrees(parent) {
+  // arbres réalistes du pack « Gravel Rally » (deni_spa, CC-BY) : charmes, bouleaux, hêtres… ; jeunes arbres dans les bacs.
+  // Par carrés de 120 m : arbres détaillés de près, imposteurs (3 plans croisés) au loin — VILLAGE.treeLods, géré par cullChunks
+  const names = ['GR_Hornbeam', 'GR_Birch', 'GR_Beech', 'GR_Oak', 'GR_Fruit_tree', 'GR_Hornbeam'].filter(n => NATURE[n]);
+  if (names.length) {
+    const m4 = () => new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), sc = new THREE.Vector3();
+    lodTrees(parent, VILLAGE.trees.map(([x, y, z, ry, s], i) => {
+      const n = s < 0.7 ? (NATURE.GR_Sapling ? 'GR_Sapling' : 'GR_Fruit_tree') : names[(((i * 7 + (x | 0)) % names.length) + names.length) % names.length], k = 9 / NATURE[n].h;   // même hauteur que les anciens arbres (≈ 9 m × s)
+      e.set(0, ry, 0); q.setFromEuler(e); v.set(x, y, z); sc.setScalar(s * k); return { name: n, m: m4().compose(v, q, sc) };
+    }), { noToon: true });
+    return;
+  }
+
   const by = [[], [], [], []];
   VILLAGE.trees.forEach((t, i) => by[(i * 7 + (t[0] | 0)) % 10 < 5 ? 0 : (i * 7 + (t[0] | 0)) % 10 < 7 ? 3 : (i % 2 ? 1 : 2)].push(t));
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), sc = new THREE.Vector3();
