@@ -20,10 +20,18 @@ const rand = Math.random;
 const flies = m => m.types.includes('Vol') || m.types.includes('Spectre') || [488, 491, 151, 380, 381, 494].includes(m.dex);
 const swims = m => m.types.includes('Eau') && !m.legend && !m.types.includes('Vol');
 
+/* ---------- WiWiDex plus facile à compléter ----------
+   les starters (toutes générations) sortent bien plus souvent, les espèces encore jamais attrapées sont favorisées,
+   et une espèce déjà présente au même endroit est moins tirée : on ne voit pas toujours les mêmes */
+const STARTER_DEX = new Set([1, 4, 7, 152, 155, 158, 252, 255, 258, 387, 390, 393, 495, 498, 501, 650, 653, 656, 722, 725, 728, 810, 813, 816, 906, 909, 912]);
+let dexPlayer = null;   // joueur dont on regarde le WiWiDex (pour favoriser ce qu'il n'a pas encore)
+const notCaught = dex => !!(dexPlayer && dexPlayer.dexCaught && !dexPlayer.dexCaught.has(dex));
 function pickSpecies(isl) {
-  const w = { c: 6, u: 3, r: 1.2 };
-  const tot = isl.spawns.reduce((s, m) => s + w[m.rarity], 0);
-  let r = rand() * tot; for (const m of isl.spawns) { r -= w[m.rarity]; if (r <= 0) return m; }
+  const w = { c: 3, u: 2, r: 1.2 };
+  const here = new Set(wilds.filter(x => x.isl === isl && !x.legend).map(x => x.mon.dex));
+  const wt = m => Math.max(w[m.rarity] || 1, STARTER_DEX.has(m.dex) ? 2 : 0) * (notCaught(m.dex) ? 2 : 1) * (here.has(m.dex) ? 0.6 : 1);
+  const tot = isl.spawns.reduce((s, m) => s + wt(m), 0);
+  let r = rand() * tot; for (const m of isl.spawns) { r -= wt(m); if (r <= 0) return m; }
   return isl.spawns[0];
 }
 /** rayon du corps d'un Pokémon au sol, d'après sa taille visible */
@@ -100,26 +108,33 @@ export function makeWild(isl, spec, pos, legend) {
 /* Rotation des Pokémon : chaque jour certaines espèces sont plus fréquentes (« Pokémon du jour »),
    certaines ne sortent que la nuit ou le jour, et les Pokémon finissent par repartir pour laisser la place à d'autres. */
 const dayBoost = (dex, day) => { const h = Math.sin(dex * 12.9898 + day * 78.233) * 43758.5453; const f = h - Math.floor(h); return f > 0.82 ? 3.5 : f < 0.25 ? 0.35 : 1; };
-function spawnWeight(m) {
+function spawnWeight(m, here) {
   if (m.time === 'nuit' && G.night < 0.5) return 0;
   if (m.time === 'jour' && G.night >= 0.5) return 0;
-  return (m.w || 1) * (m.rarity === 'r' ? 1 : dayBoost(m.dex, G.day || 1));
+  // écarts resserrés (racine carrée) : une rareté à 0,04 passe à 0,2 face à 1,7 pour un commun (au lieu de 0,04 face à 3)
+  let k = Math.sqrt(m.w || 1) * (m.rarity === 'r' ? 1 : dayBoost(m.dex, G.day || 1));
+  if (STARTER_DEX.has(m.dex)) k = Math.max(k, 1);
+  if (notCaught(m.dex)) k *= 2;
+  if (here && here.has(m.dex)) k *= 0.35;
+  return k;
 }
-export function populatePatches(isl) {
+export function populatePatches(isl, player) {
+  if (player) dexPlayer = player;
   for (const pt of isl.patches) {
-    // les Pokémon présents depuis longtemps s'en vont (s'ils ne sont pas en combat et loin du joueur)
-    for (const w of wilds.filter(w => w.patch === pt && w.state !== 'encounter')) { const age = G.time - (w.born || 0); if (age > (w.life || 120) && (camera.position.distanceTo(w.pos) > 45 || age > (w.life || 120) * 2)) removeWild(w); }
+    // les Pokémon s'en vont au bout d'une à deux minutes (s'ils ne sont pas en combat) : d'autres espèces prennent leur place
+    for (const w of wilds.filter(w => w.patch === pt && w.state !== 'encounter')) { const age = G.time - (w.born || 0), life = w.life || 90; if (age > life && (camera.position.distanceTo(w.pos) > 30 || age > life * 1.5)) removeWild(w); }
     const have = wilds.filter(w => w.patch === pt).length;
     for (let i = have; i < pt.count; i++) {
-      const tot = pt.spawns.reduce((s, m) => s + spawnWeight(m), 0); if (tot <= 0) break;
+      const here = new Set(wilds.filter(w => w.patch === pt).map(w => w.mon.dex));
+      const tot = pt.spawns.reduce((s, m) => s + spawnWeight(m, here), 0); if (tot <= 0) break;
       let r = rand() * tot, spec = null;
-      for (const m of pt.spawns) { r -= spawnWeight(m); if (r <= 0) { spec = m; break; } }
+      for (const m of pt.spawns) { r -= spawnWeight(m, here); if (r <= 0) { spec = m; break; } }
       if (!spec) continue;
       // un endroit où l'on peut marcher (pas sur la montagne, pas dans la rivière)
       let x = 0, z = 0, ok = false;
       for (let k = 0; k < 10 && !ok; k++) { const a = rand() * TAU, d = Math.sqrt(rand()) * pt.r * 0.85; x = pt.x + Math.cos(a) * d; z = pt.z + Math.sin(a) * d; ok = !(pt.ok ? !pt.ok(x, z) : isl.blocked && isl.blocked(x, z)) && !hitsObstacle(isl, x, z, 1.2); }
       if (!ok) continue;
-      const w = makeWild(isl, { ...spec, lv: pt.lv }, new THREE.Vector3(x, isl.heightFn(x, z), z), false); w.patch = pt; w.roam = pt.r * 0.5; w.born = G.time; w.life = 70 + rand() * 110;
+      const w = makeWild(isl, { ...spec, lv: pt.lv }, new THREE.Vector3(x, isl.heightFn(x, z), z), false); w.patch = pt; w.roam = pt.r * 0.5; w.born = G.time; w.life = 50 + rand() * 70;
     }
   }
 }
@@ -130,7 +145,8 @@ function removeWild(w) {
 }
 /** Fait apparaître les Pokémon d'une île (et son légendaire si le joueur ne l'a pas encore) */
 export function populateIsland(isl, player) {
-  if (isl.patches) return populatePatches(isl);
+  if (player) dexPlayer = player;
+  if (isl.patches) return populatePatches(isl, player);
   const have = wilds.filter(w => w.isl === isl && !w.legend).length;
   for (let i = have; i < CFG.wildPerIsland; i++) {
     const spec = pickSpecies(isl), pos = findSpot(isl, swims(spec) && rand() < 0.6);

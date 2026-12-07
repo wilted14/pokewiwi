@@ -2923,7 +2923,7 @@ export function updateAdventure(dt, p) {
     else if (n.camHid) { g.visible = true; n.camHid = false; }
   }
   // Pokémon sauvages dans les hautes herbes
-  popT -= dt; if (popT <= 0) { popT = 2; populatePatches(REGION); if (p.island && p.island !== REGION && p.island.patches && p.island.patches.length) populatePatches(p.island); }
+  popT -= dt; if (popT <= 0) { popT = 2; populatePatches(REGION, p); if (p.island && p.island !== REGION && p.island.patches && p.island.patches.length) populatePatches(p.island, p); }
   if (p.island && p.island.cave && ROOMS._lamp) { ROOMS._lamp.position.set(p.tpos.x, p.tpos.y + 9, p.tpos.z + 2); ROOMS._lamp.intensity = 55; ROOMS._lamp.distance = 42; }
   // portes : on entre / on sort en marchant
   ADV.doorT -= dt;
