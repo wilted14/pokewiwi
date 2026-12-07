@@ -1942,7 +1942,7 @@ function titleGo(kind, chosen = false) {
 }
 function titleLaunch() {
   const ts = $('titleScreen'), kind = TITLE.go; ts.classList.add('gone'); setTimeout(() => { ts.classList.add('hidden'); $('titleVideo').pause(); }, 700);
-  if (kind === 'modes') { for (const o of ARCHI) o.visible = true; $('home').classList.remove('hidden'); return; }
+  if (kind === 'modes') { for (const o of ARCHI) o.visible = true; $('home').classList.remove('hidden'); Sound.setMusic('menu'); return; }
   const a = readAdvSave(slot, true);
   if (kind === 'new' || !a) openCreate(); else loadAdventure(a);
 }
@@ -1953,11 +1953,14 @@ function titleLaunch() {
   tv.play().catch(() => {});
   if (readAdvSave()) $('tsNew').classList.remove('hidden');
   ts.addEventListener('click', e => { if (e.target.closest('.ts-links')) return; titleGo('start'); });
-  // musique de l'écran titre : on essaie de la lancer tout de suite ; si le navigateur bloque le son
-  // avant le premier geste, le bouton « Activer la musique » la démarre sans lancer la partie
-  const snd = $('tsSound'), sndCheck = () => snd.classList.toggle('hidden', Sound.unlocked());
-  Sound.init(); Sound.setMusic('menu');
-  snd.addEventListener('click', e => { e.stopPropagation(); Sound.unlock(); Sound.setMusic('menu'); setTimeout(sndCheck, 400); });
+  // musique de l'écran titre = la bande-son de la vidéo d'ouverture (« Chiptune Adventures », Juhani Junkala, CC0).
+  // On essaie de la lancer tout de suite ; si le navigateur bloque le son avant le premier geste,
+  // la vidéo tourne sans le son et le bouton « Activer la musique » le remet sans lancer la partie
+  const snd = $('tsSound'), sndCheck = () => snd.classList.toggle('hidden', !tv.muted || Sound.muted);
+  const vidSound = () => { if (Sound.muted) return; tv.volume = Math.min(1, Math.max(0, Sound.musicVol / 0.42 * 0.75)); tv.muted = false;
+    tv.play().catch(() => { tv.muted = true; tv.play().catch(() => {}); sndCheck(); }); };
+  Sound.init(); vidSound();
+  snd.addEventListener('click', e => { e.stopPropagation(); Sound.unlock(); vidSound(); setTimeout(sndCheck, 400); });
   const sndT = setInterval(() => { sndCheck(); if (ts.classList.contains('hidden')) clearInterval(sndT); }, 700); setTimeout(sndCheck, 1500);
   $('tsNew').addEventListener('click', () => titleGo('new')); $('tsSlots').addEventListener('click', () => { Sound.init(); Sound.blip(); openSlots(); }); $('tsModes').addEventListener('click', () => titleGo('modes'));
   addEventListener('keydown', e => { if (!TITLE.go && !ts.classList.contains('hidden') && !openModals.has('slotModal') && (e.code === 'Enter' || e.code === 'Space' || e.code === 'NumpadEnter')) { e.preventDefault(); e.stopImmediatePropagation(); titleGo('start'); } }, true);

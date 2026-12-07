@@ -115,6 +115,22 @@ function treeMat(src, leaf, mystic) {
   m.customProgramCacheKey = () => 'arbre' + (leaf ? 'L' : 'B');
   return m;
 }
+/* certains arbres du pack (pins, genévrier) ont des triangles en double, exactement superposés : ils se disputent l'affichage
+   et clignotent. On garde un seul exemplaire (pour l'écorce, une face retournée sert à voir l'intérieur : on la garde). */
+function dedupeTris(g, twoSided, off = 0) {
+  if (!off) dedupeTris(g, twoSided, 0.5);   // deux grilles décalées : deux points voisins tombent forcément ensemble dans l'une des deux
+  const pos = g.attributes.position, idx = g.index, n = idx ? idx.count : pos.count, at = i => idx ? idx.getX(i) : i, q = x => Math.round(x * 250 + off);
+  const key = v => q(pos.getX(v)) + ',' + q(pos.getY(v)) + ',' + q(pos.getZ(v));   // à 4 mm près
+  const seen = new Set(), keep = []; let drop = 0;
+  for (let t = 0; t < n; t += 3) {
+    const v = [at(t), at(t + 1), at(t + 2)], k = v.map(key), s = k.indexOf([...k].sort()[0]);
+    const oriented = k[s] + '|' + k[(s + 1) % 3] + '|' + k[(s + 2) % 3], any = [...k].sort().join('|');
+    if (seen.has(oriented) || (twoSided && seen.has(any))) { drop++; continue; }
+    seen.add(oriented); seen.add(any); keep.push(...v);
+  }
+  if (drop) g.setIndex(keep);
+  return g;
+}
 function processTrees(gltf) {
   gltf.scene.updateMatrixWorld(true);
   let summer = null; gltf.scene.traverse(o => { if (!summer && /^Summer/.test(o.name)) summer = o; });
@@ -126,7 +142,7 @@ function processTrees(gltf) {
       for (const a of Object.keys(g.attributes)) if (!['position', 'normal', 'uv', 'color'].includes(a)) g.deleteAttribute(a);
       const c = g.attributes.color; if (c && c.itemSize === 4) { const n = c.count, rgb = new Float32Array(n * 3); for (let i = 0; i < n; i++) { rgb[i * 3] = c.getX(i); rgb[i * 3 + 1] = c.getY(i); rgb[i * 3 + 2] = c.getZ(i); } g.setAttribute('color', new THREE.BufferAttribute(rgb, 3)); }
       if (!g.attributes.color) g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(1), 3));
-      raw.push({ g, src: o.material, leaf: o.material.alphaTest > 0 || /leaves|needles/.test(o.material.name) }); });
+      const leaf = o.material.alphaTest > 0 || /leaves|needles/.test(o.material.name); raw.push({ g: dedupeTris(g, leaf), src: o.material, leaf }); });
     if (!raw.length) continue;
     // pied de l'arbre : moyenne des points de l'écorce près du sol
     let sx = 0, sz = 0, n = 0, minY = Infinity; for (const r of raw) { const p = r.g.attributes.position; for (let i = 0; i < p.count; i++) minY = Math.min(minY, p.getY(i)); }

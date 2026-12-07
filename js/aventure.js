@@ -265,11 +265,12 @@ function chunkOf(group, ck) {
 function cullChunks(p) {
   const inside = p.island && p.island.interior, cx = camera.position.x, cz = camera.position.z;
   for (const c of CHUNKS.values()) {
-    const d2 = (c.x - cx) ** 2 + (c.z - cz) ** 2, near = !inside && d2 < 185 * 185;
+    // marge (hystérésis) : un carré pile à la limite ne bascule pas sans arrêt entre version détaillée et version de loin
+    const d2 = (c.x - cx) ** 2 + (c.z - cz) ** 2, near = !inside && d2 < (c.g.visible ? 200 * 200 : 185 * 185);
     c.g.visible = near; c.small.visible = !inside && d2 < 160 * 160; c.lod.visible = !inside && !near && d2 < 760 * 760;
   }
   for (const L of TREE_LODS) { if (L.ox == null) { L.parent.updateWorldMatrix(true, false); L.ox = L.parent.matrixWorld.elements[12]; L.oz = L.parent.matrixWorld.elements[14]; }   // centre du carré en coordonnées du monde
-    const d2 = (L.x + L.ox - cx) ** 2 + (L.z + L.oz - cz) ** 2, near = !inside && d2 < 150 * 150; L.near.visible = near; L.far.visible = !inside && !near && d2 < 760 * 760; }
+    const d2 = (L.x + L.ox - cx) ** 2 + (L.z + L.oz - cz) ** 2, near = !inside && d2 < (L.near.visible ? 165 * 165 : 150 * 150); L.near.visible = near; L.far.visible = !inside && !near && d2 < 760 * 760; }
 }
 /* ---------- les petits objets lointains (maisons, drapeaux, fanions, panneaux…) ne sont pas dessinés ---------- */
 const FAR = [], FAR_R = 460;
