@@ -9,7 +9,7 @@
    Décor de l'espace : « Need some space? » (Loïc Norgeot) et
    « Theia Prime C » (ADITYA 3D), licence CC-BY-4.0 (voir assets/CREDITS.txt)
    ===================================================================== */
-import { THREE, scene, camera, G, TAU, canvasTex, glowTex, softTex } from './core.js';
+import { THREE, scene, camera, renderer, G, TAU, canvasTex, glowTex, softTex } from './core.js';
 import { Sound } from './audio.js';
 import { shake } from './feel.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -388,6 +388,10 @@ function buildSpaceScene() {
   SPC = S; return S;
 }
 export function preloadSpace() { buildSpaceScene(); }
+function precompileSpace() {
+  if (!SPC || SPC.compiled) return; SPC.compiled = true; const g = SPC.g, was = g.visible;
+  try { g.visible = true; if (renderer.compileAsync) renderer.compileAsync(scene, camera).catch(() => {}); else renderer.compile(scene, camera); } catch (e) { } finally { g.visible = was; }
+}
 
 /* =====================================================================
    OUTILS DES SCÈNES : écran du compte à rebours, panneau de vol, flash,
@@ -405,7 +409,7 @@ function css() {
 #lumiHud .d{font-size:32px;color:#fff;line-height:1.05}
 #lumiCap{position:fixed;left:50%;bottom:9%;transform:translateX(-50%);z-index:65;pointer-events:none;font:700 22px 'Barlow Condensed',sans-serif;letter-spacing:1px;color:#fff;text-shadow:0 2px 8px #000;background:linear-gradient(90deg,transparent,rgba(8,8,24,.72),transparent);padding:8px 70px;opacity:0;transition:opacity .6s}
 #lumiCap.on{opacity:1}
-#lumiFlash{position:fixed;inset:0;z-index:70;pointer-events:none;background:#fff;opacity:0;transition:opacity .5s}`;
+#lumiFlash{position:fixed;inset:0;z-index:70;pointer-events:none;background:#07060f;opacity:0;transition:opacity .5s ease-in-out}`;
   document.head.appendChild(s);
 }
 function countHud(on) {
@@ -425,7 +429,8 @@ function caption(txt) {
   css(); let el = document.getElementById('lumiCap'); if (!el) { el = document.createElement('div'); el.id = 'lumiCap'; document.body.appendChild(el); }
   if (!txt) { el.classList.remove('on'); return; } el.textContent = txt.replace(/\{nom\}/g, A.P().cfg.pseudo); el.classList.add('on');
 }
-function flash(on, sec = 0.5) { css(); let el = document.getElementById('lumiFlash'); if (!el) { el = document.createElement('div'); el.id = 'lumiFlash'; document.body.appendChild(el); } el.style.transition = `opacity ${sec}s`; el.style.opacity = on ? 1 : 0; return wait(sec * 1000); }
+/* passage d'une scène à l'autre : un fondu doux vers le noir de l'espace (plus de flash blanc) */
+function flash(on, sec = 0.5) { css(); let el = document.getElementById('lumiFlash'); if (!el) { el = document.createElement('div'); el.id = 'lumiFlash'; document.body.appendChild(el); } el.style.transition = `opacity ${sec}s ease-in-out`; el.style.opacity = on ? 1 : 0; return wait(sec * 1000); }
 function cleanUi() { countHud(false); flightHud(false); caption(null); const f = document.getElementById('lumiFlash'); if (f) f.style.opacity = 0; }
 
 /* la fumée : un réservoir de sprites, au niveau de la scène */
@@ -495,8 +500,10 @@ async function liftoff(o, song) {
     else if (t < 0.6) { _e.copy(base).addScaledVector(side, 32).addScaledVector(perp, 8); _e.y = base.y + 3; shot(_e, V3(base.x, base.y + 6 + st.alt * 0.5, base.z)); }
     else if (t < 4.2) { _e.copy(base).addScaledVector(side, 70).addScaledVector(perp, -26); _e.y = base.y + 2.5; shot(_e, V3(rp.x, rp.y + 14, rp.z)); }
     else if (t < 8) { _e.copy(rp).addScaledVector(side, 46).addScaledVector(perp, 14); _e.y = rp.y + 6 - (t - 4.2) * 2; shot(_e, V3(rp.x, rp.y + 16, rp.z)); }
-    else if (t < 11) { _e.copy(rp).addScaledVector(side, 30).addScaledVector(perp, -10); _e.y = rp.y + 60; shot(_e, V3(rp.x, rp.y - 30, rp.z)); }
-    else { _e.copy(base).addScaledVector(side, 40); _e.y = base.y + 2; shot(_e, rp); }
+    // vue du dessus jusqu'au fondu (le dernier plan, filmé du sol, était dans la fumée : écran tout blanc pendant 2 s)
+    else { _e.copy(rp).addScaledVector(side, 30).addScaledVector(perp, -10); _e.y = rp.y + 60; shot(_e, V3(rp.x, rp.y - 30, rp.z)); }
+    // l'espace se prépare pendant la montée : ses shaders compilés maintenant, pas au moment où il apparaît (à-coup)
+    if (!st.pre && t > 3 && SPC && SPC.loaded) { st.pre = true; precompileSpace(); }
   };
   ADV.ride = frame; frame(0);
   await A.fade(false);
@@ -512,12 +519,13 @@ async function liftoff(o, song) {
    ===================================================================== */
 async function spaceTrip(song, opts = {}) {
   const S = buildSpaceScene(), ADV = A.ADV, rk = S.rocket, ud = rk.userData, g = S.g;
-  hideWorld(g); g.visible = true; G.dimK = 1;
+  hideWorld(g); g.visible = true; G.dimK = 1; g.updateMatrixWorld(true);
   seatIn(rk);
   const T = opts.dur || 26, back = !!opts.home;   // home : on revient vers la Terre (la planète s'éloigne)
   const st = { t: 0, flip: 0 }; const el = flightHud(true, back ? 'LUMI-1 · RETOUR VERS LA TERRE' : 'LUMI-1 · CAP SUR LUMIBRISE');
   if (song) song.setPhase('space');
-  const P0 = back ? V3(0, -40, -1350) : V3(0, 120, 900), P1 = back ? V3(140, 160, 700) : V3(0, -200 + S.PR * 0.05, -1900 + S.PR + 110);
+  // (arrivée à ~240 m au-dessus du sol de la planète, pas 110 : de trop près, son sol flou remplissait l'écran)
+  const P0 = back ? V3(0, -40, -1350) : V3(0, 120, 900), P1 = back ? V3(140, 160, 700) : V3(0, -200 + S.PR * 0.05, -1900 + S.PR + 240);
   const ctrl = back ? V3(-260, 60, -300) : V3(-220, 40, -200);
   const bez = (k, o) => { const a = 1 - k; return o.set(a * a * P0.x + 2 * a * k * ctrl.x + k * k * P1.x, a * a * P0.y + 2 * a * k * ctrl.y + k * k * P1.y, a * a * P0.z + 2 * a * k * ctrl.z + k * k * P1.z); };
   const pos = V3(), ahead = V3(), dir = V3(), up = V3(0, 1, 0), q = new THREE.Quaternion(), roll = new THREE.Quaternion(), flipQ = new THREE.Quaternion();
@@ -529,37 +537,67 @@ async function spaceTrip(song, opts = {}) {
       case 'port': { const seat = ud.seat.getWorldPosition(V3()).sub(g.position), out = V3().subVectors(seat, rp); out.addScaledVector(dir, -out.dot(dir)).normalize(); return [_e.copy(seat).addScaledVector(out, 5.2).addScaledVector(dir, 1.0 + Math.sin(tt * 0.6) * 0.3), _l.copy(seat).addScaledVector(dir, 1.3)]; }
       case 'chase': return [_e.copy(rp).addScaledVector(dir, -48).add(V3(0, 12, 0)).addScaledVector(sideV, 8), _l.copy(rp).addScaledVector(dir, 120)];
       case 'leave': return [_e.copy(rp).addScaledVector(dir, 75 - tt * 1.5).addScaledVector(sideV, 26).add(V3(0, 10, 0)), _l.copy(rp).addScaledVector(dir, -15)];   // devant la fusée : Lumibrise s'éloigne derrière elle
-      case 'wide': return [_e.copy(rp).addScaledVector(sideV, -150).addScaledVector(dir, 120).add(V3(0, 50, 0)), _l.copy(rp).lerp(S.PC, 0.35)];
+      case 'wide': return [_e.copy(rp).addScaledVector(sideV, -150).addScaledVector(dir, 120).add(V3(0, 50, 0)), _l.copy(rp).lerp(S.PC, 0.1)];   // (0,35 : la fusée sortait du cadre)
       case 'front': return [_e.copy(rp).addScaledVector(dir, -60 + tt * 0.8).addScaledVector(sideV, 26).add(V3(0, 7, 0)), _l.copy(rp).addScaledVector(dir, 70)];   // derrière la fusée : la planète grossit devant elle
       default: return [_e.copy(rp).addScaledVector(sideV, 40).add(V3(0, 10, 0)), _l.copy(rp)];
     }
   };
   const SH = back ? [['chase', 0.3], ['port', 0.3], ['leave', 0.4]] : [['side', 0.22], ['port', 0.2], ['chase', 0.22], ['wide', 0.16], ['front', 0.2]];
   const cum = []; { let a = 0; for (const [n, d] of SH) { cum.push([n, a, a + d]); a += d; } }
-  let lastShot = null;
-  const frame = dt => {
-    dt = Math.min(dt, 0.05); st.t += dt; const k = clamp(st.t / T, 0, 1), e = ease(k);
+  const shotAt = k => cum.find(c => k >= c[1] && k < c[2]) || cum[cum.length - 1];
+  /** place la fusée au temps t du voyage (position, direction, demi-tour, roulis) */
+  const place = t => {
+    const k = clamp(t / T, 0, 1), e = ease(k);
     bez(e, pos); bez(Math.min(1, e + 0.01), ahead); dir.subVectors(ahead, pos); if (dir.lengthSq() < 1e-6) dir.set(0, 0, -1); dir.normalize();
     rk.position.copy(pos);
     // le nez dans la direction du vol ; à l'approche, demi-tour pour freiner (les moteurs vers la planète)
     const fk = back ? 0 : smooth(0.74, 0.86, k); st.flip = fk;
-    q.setFromUnitVectors(up, dir); roll.setFromAxisAngle(up, (back ? 0.6 : 0.2) + st.t * 0.08); flipQ.setFromAxisAngle(V3(1, 0, 0), fk * Math.PI);
-    rk.quaternion.copy(q).multiply(flipQ).multiply(roll);
+    q.setFromUnitVectors(up, dir); roll.setFromAxisAngle(up, (back ? 0.6 : 0.2) + t * 0.08); flipQ.setFromAxisAngle(V3(1, 0, 0), fk * Math.PI);
+    rk.quaternion.copy(q).multiply(flipQ).multiply(roll); rk.updateMatrixWorld(true);
+    return k;
+  };
+  /* la caméra ne rentre jamais dans la fusée (cylindre autour de son axe) ni dans l'atmosphère de la planète */
+  const _v = V3(), _ax = V3(), _rad = V3();
+  /** distance de la caméra à l'axe de la fusée (Infinity si elle est devant le nez ou derrière les moteurs) */
+  const radial = eye => { _ax.set(0, 1, 0).applyQuaternion(rk.quaternion); _v.subVectors(eye, rk.position); const al = _v.dot(_ax); return al > -7 && al < ROCKET.B1 + 9 ? _rad.copy(_v).addScaledVector(_ax, -al).length() : Infinity; };
+  const keepOut = (eye, R0 = 8.5) => {
+    _ax.set(0, 1, 0).applyQuaternion(rk.quaternion); _v.subVectors(eye, rk.position); const al = _v.dot(_ax);
+    if (al > -7 && al < ROCKET.B1 + 9) { _rad.copy(_v).addScaledVector(_ax, -al); const L = _rad.length(); if (L < R0) { if (L < 1e-3) _rad.set(1, 0, 0); _rad.setLength(R0); eye.copy(rk.position).addScaledVector(_ax, al).add(_rad); } }
+    _v.subVectors(eye, S.PC); const minR = S.PR * 1.16; if (_v.length() < minR) eye.copy(S.PC).add(_v.setLength(minR));
+    return eye;
+  };
+  /* les astéroïdes s'écartent du trajet de la fusée et des caméras (avant : ils traversaient la fusée ou la caméra) */
+  { const pts = [];
+    for (let i = 0; i <= 240; i++) { const t = T * i / 240, k = place(t), c = shotAt(k); pts.push([pos.clone(), 26]); const [ey] = camAt(c[0], (k - c[1]) * T); const eye = keepOut(ey.clone()); pts.push([eye, 8]); pts.push([eye.clone().lerp(pos, 0.5), 7]); }
+    for (const r of S.rocks) {
+      if (!r.userData.p0) { r.userData.p0 = r.position.clone(); r.geometry.computeBoundingSphere(); r.userData.rad = r.geometry.boundingSphere.radius * 1.3; }
+      r.position.copy(r.userData.p0);
+      for (let pass = 0; pass < 2; pass++) for (const [p, m] of pts) { _v.subVectors(r.position, p); const need = r.userData.rad + m, L = _v.length(); if (L < need) r.position.copy(p).add(L < 1e-3 ? _v.set(0, need, 0) : _v.setLength(need)); }
+    }
+  }
+  let lastShot = null, prevShot = null, blendT = 9; const BLEND = 1.6, _e0 = V3(), _l0 = V3(), _e1 = V3(), _l1 = V3();
+  const frame = dt => {
+    dt = Math.min(dt, 0.05); st.t += dt; const k = place(st.t), e = ease(k);
     // poussée : en croisière, puis freinage
     const thr = back ? 0.85 : k < 0.72 ? 0.9 : k < 0.86 ? 0.25 : 1.15; ud.setThrust(thr); ud.tick(dt, st.t); if (song) song.setRoar(thr * 0.18);
     // traînée de lueurs
     if (Math.random() < 0.9) { const tr = S.trail.find(o => o.life <= 0); if (tr) { tr.life = 1.4; tr.s.visible = true; tr.s.position.copy(rk.localToWorld(V3(0, -2, 0))).sub(g.position); } }
     for (const tr of S.trail) { if (tr.life <= 0) continue; tr.life -= dt; tr.s.scale.setScalar(3 + (1.4 - tr.life) * 6); tr.s.material.opacity = Math.max(0, tr.life / 1.4) * 0.5; if (tr.life <= 0) tr.s.visible = false; }
     // le plasma de l'entrée dans l'atmosphère (côté moteurs, après le demi-tour)
-    const pk = back ? 0 : smooth(0.88, 0.97, k); S.plasma.material.opacity = pk * (0.2 + Math.random() * 0.1); S.plasma.position.y = -1.5; S.plasma.rotation.x = Math.PI; S.plasma.scale.setScalar(0.85 + pk * 0.25);
+    const pk = back ? 0 : smooth(0.88, 0.97, k); S.plasma.material.opacity = pk * (0.24 + 0.05 * Math.sin(st.t * 6.3) * Math.sin(st.t * 2.1));   // une pulsation douce, pas un scintillement aléatoire à chaque image S.plasma.position.y = -1.5; S.plasma.rotation.x = Math.PI; S.plasma.scale.setScalar(0.85 + pk * 0.25);
     if (pk > 0.1) shake(dt * pk * 0.9);
     // la planète tourne, les nuages aussi ; lunes, astéroïdes
     if (S.pl) S.pl.rotation.y += dt * 0.012; if (S.clouds) S.clouds.rotation.y += dt * 0.02;
     for (const m of S.moons) m.rotation.y += dt * (m.userData.spin || 0.05);
     for (const r of S.rocks) { r.rotation.x += dt * r.userData.spin.x; r.rotation.y += dt * r.userData.spin.y; }
     // caméra
-    const cur = cum.find(c => k >= c[1] && k < c[2]) || cum[cum.length - 1]; if (cur[0] !== lastShot) { lastShot = cur[0]; if (cur[0] === 'port') { wave(back ? 'cheer' : 'wave'); caption(back ? '{nom} regarde Lumibrise s\'éloigner…' : '{nom} colle son nez au hublot : les étoiles défilent !'); } else caption(null); }
-    const [eye, look] = camAt(cur[0], (k - cur[1]) * T); shot(eye.clone().add(g.position), look.clone().add(g.position));
+    const cur = shotAt(k); if (cur[0] !== lastShot) { prevShot = lastShot ? cum.find(c => c[0] === lastShot) : null; blendT = 0; lastShot = cur[0]; if (cur[0] === 'port') { wave(back ? 'cheer' : 'wave'); caption(back ? '{nom} regarde Lumibrise s\'éloigner…' : '{nom} colle son nez au hublot : les étoiles défilent !'); } else caption(null); }
+    // d'un plan à l'autre, la caméra glisse (1,6 s) au lieu de sauter
+    blendT += dt; { const [a, b] = camAt(cur[0], (k - cur[1]) * T); _e1.copy(a); _l1.copy(b); }
+    // pendant le glissement, la caméra contourne la fusée (jamais plus près de son axe que les deux plans qu'elle relie, ni que 14 m)
+    let R0 = 0;
+    if (prevShot && blendT < BLEND) { const [a, b] = camAt(prevShot[0], (k - prevShot[1]) * T); _e0.copy(a); _l0.copy(b); R0 = Math.min(14, radial(_e0), radial(_e1)); const s = smooth(0, BLEND, blendT); _e1.lerpVectors(_e0, _e1, s); _l1.lerpVectors(_l0, _l1, s); }
+    keepOut(_e1, R0); shot(_e1.clone().add(g.position), _l1.clone().add(g.position));
     // panneau de vol
     if (el) { const dist = back ? Math.round(lerp(1200, 384400, e)) : Math.round(lerp(384400, 120, e)); el.querySelector('.d').textContent = `${dist.toLocaleString('fr-FR')} km`; el.querySelector('.c').textContent = !back && k > 0.86 ? 'Entrée dans l\'atmosphère !' : !back && k > 0.74 ? 'Demi-tour : freinage' : `${Math.round(lerp(28000, 40000, Math.sin(k * Math.PI)))} km/h`; }
     hideWorld(g); G.dimK = 1;
