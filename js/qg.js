@@ -1529,7 +1529,7 @@ export function qgSync(f) {
 }
 /** Toji pour les scènes en surface : un personnage créé à la demande */
 export async function qgSceneChars(makeChar, C) {
-  const char = await makeChar(C.maelle); char.group.visible = false;
+  const char = await makeChar({ ...C.maelle, nom: 'Champion Toji' }); char.group.visible = false;   // (même nom que dans l'Arène : même personnage)
   const n = { id: 'tojiTmp', name: 'Toji', title: 'Champion', char, ry: 0, still: false, home: char.group.position.clone(), scene: true };
   A.ADV.npcs.push(n); A.ADV.byId.tojiTmp = n;
 }

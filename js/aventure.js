@@ -2202,7 +2202,13 @@ async function chat(npc, lines, anim = 'talk') {
   m.n++; m.day = day; m.badges = badges;
 }
 async function talk(npc, lines, anim = 'talk') {
-  for (const l of [].concat(lines)) { if (anim && !npc.still) npc.char.play(anim); if (/OWEN/.test(l)) owenJump(); await say(npc.title ? `${npc.title} ${npc.name}` : npc.name, l.replace(/\{nom\}/g, pname())); }
+  const ch = npc.char, was = ch && ch.talking; if (ch) ch.talking = true;   // (bouche qui bouge pendant que le texte s'écrit — PNJ VRoid)
+  try {
+    for (const l of [].concat(lines)) {
+      if (anim && !npc.still) npc.char.play(anim); else if (anim && ch && ch.expr) ch.expr({ wave: 'joy', no: 'angry', cheer: 'joy' }[anim] || 'fun', 1.6, anim === 'talk' ? 0.6 : 1);   // (assis : seulement le visage)
+      if (/OWEN/.test(l)) owenJump(); await say(npc.title ? `${npc.title} ${npc.name}` : npc.name, l.replace(/\{nom\}/g, pname()));
+    }
+  } finally { if (ch) ch.talking = was; }
 }
 const baseOf = npc => npc.room && ROOMS[npc.room] ? ROOMS[npc.room] : { x: RX, z: RZ };
 function walkTo(npc, lx, lz, speed = 6) { const b = baseOf(npc); return walkW(npc, b.x + lx, b.z + lz, speed); }
@@ -2668,7 +2674,7 @@ export async function spawnNPCs() {
   ADV.npcs = []; ADV.byId = {}; ADV.crowd = [];
   const f = F();
   for (const d of NPC_DEFS) {
-    const char = await makeChar(d.look);
+    const char = await makeChar({ ...d.look, nom: (d.title ? d.title + ' ' : '') + (d.name || '') });
     const rov = d.room && ROOMS[d.room] && ROOMS[d.room].npcAt && ROOMS[d.room].npcAt[d.id.replace(/\d+$/, '')];   // une pièce modélisée place elle-même ses PNJ (derrière le comptoir)
     let [lx, lz, ry] = rov || d.at; if (d.beach !== undefined) lz = sandZ(d.bx ?? lx, d.beach) + (d.beachDz || 0);
     char.group.position.copy(d.room ? ROOMS[d.room].toWorld(lx, lz) : L(lx, lz)); char.group.rotation.y = ry;
@@ -2682,7 +2688,7 @@ export async function spawnNPCs() {
   }
   // villageois en promenade
   for (const w of WALKERS) {
-    const char = await makeChar(w.look); const [lx, lz] = w.path[0]; char.group.position.copy(L(lx, lz));
+    const char = await makeChar({ ...w.look, nom: (w.title ? w.title + ' ' : '') + (w.name || '') }); const [lx, lz] = w.path[0]; char.group.position.copy(L(lx, lz));
     const npc = { ...w, char, ry: 0, wander: 1, pause: Math.random() * 2, talk: n => talk(n, n.lines) };
     ADV.npcs.push(npc); ADV.byId[w.id] = npc;
   }
@@ -2916,8 +2922,8 @@ async function leaderWon(n) {
 async function runNPC(n) {
   if (ADV.lock) return;
   if (n.trainer) { if (P().adv.defeated.includes(n.id)) { ADV.lock = true; face(n); try { if (typeof n.trainer.after === 'function') await n.trainer.after(n); else await talk(n, n.trainer.after || (n.leader ? ['Tu as le ' + n.badge.name + ' ! Je suis fier de toi. Et un peu vexé. Surtout vexé.'] : ['Bien joué !'])); } finally { closeDialog(); ADV.lock = false; } return; } return runTrainer(n); }
-  ADV.lock = true; ADV.talking = n; face(n);
-  try { await n.talk(n); } finally { closeDialog(); ADV.lock = false; ADV.talking = null; X.updateHUD(true); }
+  ADV.lock = true; ADV.talking = n; face(n); if (n.char) n.char.talking = true;
+  try { await n.talk(n); } finally { closeDialog(); ADV.lock = false; ADV.talking = null; if (n.char) n.char.talking = false; X.updateHUD(true); }
 }
 /** Prompt « Appuyer sur E » */
 export function advPrompt(p) {

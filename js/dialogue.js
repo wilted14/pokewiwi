@@ -45,10 +45,10 @@ export function say(name, text, opts = {}) {
   nx.classList.add('hidden');
   const html = mottoFx(text.replace(/[<>&]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c])).replace(/\{b\}(.*?)\{\/b\}/g, '<b>$1</b>'));
   return new Promise(res => {
-    typing = true; skip = false; tx.innerHTML = '';
+    typing = DLG.typing = true; skip = false; tx.innerHTML = '';
     const plain = text.replace(/\{\/?b\}/g, ''); let i = 0;
     const step = () => {
-      if (skip || i >= plain.length) { tx.innerHTML = html; typing = false; nx.classList.remove('hidden'); advance = res; if (opts.auto) setTimeout(() => { if (advance === res) next(); }, opts.auto); return; }
+      if (skip || i >= plain.length) { tx.innerHTML = html; typing = DLG.typing = false; nx.classList.remove('hidden'); advance = res; if (opts.auto) setTimeout(() => { if (advance === res) next(); }, opts.auto); return; }
       i = Math.min(plain.length, i + Math.max(1, Math.round(DLG.speed * 1.5)));
       tx.textContent = plain.slice(0, i);
       if (i % 3 === 0 && Sound.ctx && !opts.silent) Sound.tone(560 + (i % 5) * 40, Sound.now(), 0.03, 'square', 0.012);

@@ -8,6 +8,8 @@ import { THREE, scene, camera, canvasTex } from './core.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { buildRigged } from './rigauto.js';
+import { loadVroid, vroidFace, tintVroid, vroidLook } from './vroid.js';
+import { DLG } from './dialogue.js';
 
 /* Modèles disponibles (les « modulaires » partagent 24 animations) */
 export const CHAR_MODELS = {
@@ -59,6 +61,7 @@ const RIGS = {
 export const isRigged = name => !!RIGS[name];
 const _fv = new THREE.Vector3();
 export function loadChar(name) {
+  if (/^vr_/.test(name) && !cache.has(name)) cache.set(name, loadChar('casual').then(base => loadVroid(name.slice(3), base, loader)));
   if (RIGS[name] && !cache.has(name)) cache.set(name, loadChar(RIGS[name].base).then(async base => {
     const r = await buildRigged(RIGS[name], base, loader), box = new THREE.Box3();
     r.scene.updateMatrixWorld(true); r.scene.traverse(o => { if (o.isSkinnedMesh) { o.computeBoundingBox(); box.union(o.boundingBox.clone().applyMatrix4(o.matrixWorld)); } });
@@ -94,7 +97,7 @@ outlineMat.userData.noToon = true;
 addEventListener('resize', () => { const s = outlineMat.userData.sh; if (s) s.uniforms.uAspect.value = innerWidth / innerHeight; });
 setTimeout(() => { const s = outlineMat.userData.sh; if (s) s.uniforms.uAspect.value = innerWidth / innerHeight; }, 1500);
 function outline(root) {
-  const list = []; root.traverse(o => { if ((o.isSkinnedMesh || o.isMesh) && !o.userData.isOutline) list.push(o); });
+  const list = []; root.traverse(o => { if ((o.isSkinnedMesh || o.isMesh) && !o.userData.isOutline && !o.userData.noOutline) list.push(o); });
   for (const o of list) {
     let ol;
     if (o.isSkinnedMesh) { ol = new THREE.SkinnedMesh(o.geometry, outlineMat); ol.bind(o.skeleton, o.bindMatrix); }
@@ -131,8 +134,8 @@ function fakeSitPose(model, group) {
     out.push([b, new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0).applyQuaternion(_fq).normalize(), ang), b.quaternion.clone(), new THREE.Quaternion(2, 0, 0, 0)]); };
   for (const s of ['l', 'r']) {
     const side = s === 'l' ? 'left' : 'right';
-    add([`upperleg${s}`, `${side}upleg`], -Math.PI / 2); add([`lowerleg${s}`, `${side}leg`], Math.PI / 2 - 0.05);
-    add([`upperarm${s}`, `${side}arm`], -0.22); add([`lowerarm${s}`, `${side}forearm`], -0.85);
+    add([`upperleg${s}`, `${side}upleg`, `jbip${s}upperleg`], -Math.PI / 2); add([`lowerleg${s}`, `${side}leg`, `jbip${s}lowerleg`], Math.PI / 2 - 0.05);
+    add([`upperarm${s}`, `${side}arm`, `jbip${s}upperarm`], -0.22); add([`lowerarm${s}`, `${side}forearm`, `jbip${s}lowerarm`], -0.85);
   }
   return out.length >= 4 ? out : null;
 }
@@ -149,6 +152,7 @@ function applyFakeSit(list, on) {
  * + play(nomAnim), emote(symbole), update(dt) automatique.
  */
 export async function makeChar(def) {
+  if (!def.player && !RIGS[def.model] && !/^vr_/.test(def.model || '')) def = vroidLook(def, CHAR_MODELS);   // tous les PNJ deviennent des personnages VRoid (sauf le joueur et le professeur)
   const data = await loadChar(def.model || 'casual');
   const model = SkeletonUtils.clone(data.gltf.scene);
   const k = CHAR_H / data.h * (def.scale || 1);
@@ -157,7 +161,7 @@ export async function makeChar(def) {
   const mats = new Map();
   model.traverse(o => {
     if (!o.isMesh) return; o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false;
-    const src = o.material; if (!mats.has(src)) { const m = src.clone(); const c = def.colors && def.colors[src.name]; if (c) m.color.set(c); m.roughness = 0.75; m.metalness = 0; mats.set(src, m); }
+    const src = o.material; if (!mats.has(src)) { const m = src.clone(); const c = def.colors && def.colors[src.name]; if (c) { if (data.vrm) tintVroid(m, c); else m.color.set(c); } m.roughness = 0.75; m.metalness = 0; mats.set(src, m); }
     o.material = mats.get(src);
   });
   // modèles à parties recolorables (Ethan) : on remplace la texture commune par sa version recolorée
@@ -165,6 +169,12 @@ export async function makeChar(def) {
     for (const m of mats.values()) { const o = m.userData.origMap || (data.atlases && data.atlases.includes(m.map) && m.map); if (!o) continue; m.userData.origMap = o; m.map = (res && res.get(o)) || o; m.needsUpdate = true; } };
   if (data.recolor && def.colors) recolor(def.colors);
   outline(model);
+  // PNJ VRoid (≈ 20 morceaux + contours chacun) : niveaux de détail, voir updateChars
+  let vlod = null;
+  if (data.vrm) {
+    vlod = { outl: [], shad: [], lvl: -1 };
+    model.traverse(o => { if (!o.isMesh) return; if (o.userData.isOutline) vlod.outl.push(o); else if (/_FACE|_EYE/.test(o.material.userData.src || '')) o.castShadow = false; else vlod.shad.push(o); });
+  }
   const group = new THREE.Group(); group.add(model); group.userData.char = true; group.userData.farLim = 350; scene.add(group);   // au-delà de ~380 m : plus dessiné (≈ 4 pixels de haut)
   // style chibi : tête un peu plus grande, mains et pieds plus expressifs (appliqué après l'animation)
   const chibi = [], bones = {}, noChibi = data.rig && data.rig.noChibi;
@@ -179,6 +189,7 @@ export async function makeChar(def) {
   if (acc) for (const it of acc) { group.add(it.obj); accItems.push(it); }
   const _v = new THREE.Vector3();
   const mixer = new THREE.AnimationMixer(model);
+  const face = data.vrm ? vroidFace(model, data) : null;   // clignements, expressions, bouche qui parle
   const actions = {};
   const getAction = name => {
     if (actions[name]) return actions[name];
@@ -219,7 +230,7 @@ export async function makeChar(def) {
     for (const [b, ax, k, rest] of amp.fingers) b.quaternion.copy(rest).multiply(_aq.setFromAxisAngle(ax, k * amp.fist));
   }
   const c = {
-    group, model, mixer, def, height: CHAR_H * (def.scale || 1),
+    group, model, mixer, def, vlod, height: CHAR_H * (def.scale || 1),
     hipL: dummy(), hipR: dummy(), armL: dummy(), armR: dummy(), head: dummy(), label: null,
     base: 'idle', cur: null, onceT: 0, emoteSprite: null, emoteT: 0,
     /** animation de fond : idle / walk / run */
@@ -233,7 +244,9 @@ export async function makeChar(def) {
       a.reset(); a.setEffectiveWeight(1); a.play(); if (this.cur) this.cur.crossFadeTo(a, dur, false); this.cur = a;
     },
     /** animation ponctuelle (salut, parler, coup…) puis retour à l'animation de fond */
-    play(name) { const a = getAction(name); if (!a) return 0; this._fade(name, 0.18); this.onceT = a.getClip().duration * 0.92; return this.onceT; },
+    /** expression du visage (personnages VRoid) : joy, angry, sorrow, fun */
+    expr(name, sec, amount) { if (face) face.set(name, sec, amount); },
+    play(name) { if (face) face.onAnim(name); const a = getAction(name); if (!a) return 0; this._fade(name, 0.18); this.onceT = a.getClip().duration * 0.92; return this.onceT; },
     emote(sym, sec = 1.8) {
       if (!this.emoteSprite) { this.emoteSprite = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthTest: false })); this.emoteSprite.renderOrder = 20; this.emoteSprite.userData.noToon = true; group.add(this.emoteSprite); }
       this.emoteSprite.material.map = emoteTexture(sym); this.emoteSprite.material.needsUpdate = true; this.emoteSprite.visible = true; this.emoteT = sec;
@@ -241,6 +254,7 @@ export async function makeChar(def) {
     },
     update(dt) {
       mixer.update(dt);
+      if (face) face.update(dt, this.talking && DLG.typing);
       if (amp) ample(this, dt);
       if (this.trackSteps && (this.base === 'walk' || this.base === 'run')) this._feet();
       if (this.base === 'sit' && this.fakeSit) applyFakeSit(this.fakeSit, true);
@@ -404,12 +418,22 @@ function buildAccessory(kind, sc) {
 }
 /** animations des personnages : complètes de près, une image sur 2 puis sur 4 plus loin, arrêtées au-delà de 400 m
  *  (et quand ils sont cachés) — à cette distance on ne voit pas la différence, mais le calcul des os coûte cher */
+const _frus = new THREE.Frustum(), _pm = new THREE.Matrix4(), _sph = new THREE.Sphere();
 export function updateChars(dt) {
   const cp = camera.position;
+  _frus.setFromProjectionMatrix(_pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
   for (const c of live) {
     if (c.sleep || !c.group.visible) continue;
     const e = c.group.matrixWorld.elements, dx = e[12] - cp.x, dy = e[13] - cp.y, dz = e[14] - cp.z, d2 = dx * dx + dy * dy + dz * dz;
-    const every = d2 < 3600 ? 1 : d2 < 22500 ? 2 : d2 < 160000 ? 4 : 0;
+    let off = false;
+    if (c.vlod) {   // PNJ VRoid : pas dessinés ni animés hors de l'écran ; contours et ombres seulement d'assez près
+      _sph.center.set(e[12], e[13] + c.height * 0.5, e[14]); _sph.radius = c.height * 1.4 + 1;
+      off = d2 > 25 && !_frus.intersectsSphere(_sph);
+      if (c.model.visible === off) c.model.visible = !off;
+      const lvl = d2 < 2500 ? 0 : d2 < 6400 ? 1 : 2, L = c.vlod;   // < 50 m : tout ; < 80 m : sans ombre ; au-delà : sans contour
+      if (lvl !== L.lvl) { L.lvl = lvl; for (const o of L.outl) o.visible = lvl < 2; for (const o of L.shad) o.castShadow = lvl < 1; }
+    }
+    const every = off ? 0 : d2 < 3600 ? 1 : d2 < 22500 ? 2 : d2 < 160000 ? 4 : 0;
     c._acc = (c._acc || 0) + dt; c._tick = (c._tick || 0) + 1;
     const now = every > 0 && c._tick % every === 0;
     // les os ne sont parcourus (calcul des positions) que les images où l'animation avance ; si le perso se déplace, ils suivent quand même

@@ -1867,7 +1867,7 @@ let acLook = { model: 'ethan', colors: {} }, acChar = null, acBusy = 0;
 function lookColors(look) { look.colors = look.colors || {}; if (AC_RIG_COLORS[look.model]) return { ...look.colors }; const parts = AC_PARTS[look.model] || {}, c = {}; for (const k of ['top', 'bottom', 'hair']) if (look.colors[k] && parts[k]) c[parts[k]] = look.colors[k]; if (look.colors.skin) c.Skin = look.colors.skin; return c; }
 async function refreshAcChar(anim = 'wave') {
   if (anim === 'talk' && acChar && acChar.setColors && acChar.def.model === acLook.model && AC_RIG_COLORS[acLook.model]) { acChar.setColors(lookColors(acLook)); acChar.play('talk'); return; }
-  const id = ++acBusy; const ch = await makeChar({ model: acLook.model, colors: lookColors(acLook) });
+  const id = ++acBusy; const ch = await makeChar({ model: acLook.model, colors: lookColors(acLook), player: true });
   if (id !== acBusy) { ch.dispose(); return; }
   if (acChar) acChar.dispose(); acChar = ch; ch.group.position.copy(startPosition()); ch.group.rotation.y = 0; ch.play(anim);
 }
@@ -1940,7 +1940,7 @@ async function loadAdventure(s) {
   const cfg = normalizeCfg(s.player.cfg, 0), ship = createShip(cfg); const p = createPlayer(0, cfg, ship, s.player);
   p.balls = s.player.balls || {}; p.tpos.set(...s.tpos); p.tyaw = s.tyaw || 0;
   s.look = migrateLook(s.look);
-  const char = await makeChar({ model: s.look.model, colors: lookColors(s.look) });
+  const char = await makeChar({ model: s.look.model, colors: lookColors(s.look), player: true });
   adventurize(p, Object.assign({ flags: {}, badges: [], defeated: [], heal: 'maison' }, s.adv), s.look, char, false);
   players.length = 0; players.push(p); curIdx = 0;   // avant restoreRoom : les barrières d'histoire lisent les badges du joueur
   if (s.rz === undefined && !s.room) p.tpos.z += RZ - RZ_OLD;   // ancienne sauvegarde : la région a été déplacée près de l'archipel
