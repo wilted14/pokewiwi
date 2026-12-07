@@ -130,13 +130,18 @@ export function plantMat(src, amp, grad, key = '') {
     sh.vertexShader = 'uniform float uTime;\n' + sh.vertexShader.replace('#include <begin_vertex>', WIND_VS);
     // les deux faces d'une feuille sont éclairées pareil (sinon le dos des brins est noir)
     if (leafy) sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n#ifndef FLAT_SHADED\n normal = normalize(vNormal);\n#endif');
+    // de loin, les petites images (mipmaps) rendent les brins transparents et ils disparaissent : on garde leur épaisseur
+    if (leafy && m.alphaTest > 0) sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+      #ifdef USE_MAP
+        { vec2 ts = vec2(textureSize(map, 0)), du = dFdx(vMapUv * ts), dv = dFdy(vMapUv * ts); diffuseColor.a *= 1.0 + 0.32 * max(0.0, 0.5 * log2(max(dot(du, du), dot(dv, dv)))); }
+      #endif`);
     if (grad) {
       sh.uniforms.uLo = m.userData.uLo; sh.uniforms.uHi = m.userData.uHi;
       sh.fragmentShader = 'uniform vec3 uLo;\nuniform vec3 uHi;\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
         { float L = clamp(dot(diffuseColor.rgb, vec3(0.30, 0.59, 0.11)) * 1.9, 0.0, 1.0); diffuseColor.rgb = mix(uLo, uHi, L); }`);
     }
   };
-  m.customProgramCacheKey = () => 'plante' + (leafy ? 'L' : '') + (grad ? 'G' : '');
+  m.customProgramCacheKey = () => 'plante' + (leafy ? 'L' : '') + (leafy && m.alphaTest > 0 ? 'M' : '') + (grad ? 'G' : '');
   plantMats.set(k, m); return m;
 }
 /** découpe une géométrie en touffes : morceaux reliés, puis regroupés quand leurs emprises au sol se chevauchent */

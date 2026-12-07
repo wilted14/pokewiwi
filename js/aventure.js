@@ -402,7 +402,7 @@ function tallGrass(group, R) {
     v.setAttribute('color', new THREE.BufferAttribute(arr, 3)); return v; };
   const vGeos = geos.map(toViolet), vNeo = neoGeos.map(toViolet);
   // nouveau style : vraies touffes d'herbe du pack de plantes (ondulent au vent) ; l'ancien style garde les brins d'origine
-  const pack = PLANTES.ready, packMat = (c, pt) => pt.snow ? plantMat(c.mat, 0.06, ['#6f8f99', '#f2fbff'], 'neige') : pt.sand ? plantMat(c.mat, 0.06, ['#6a4c1c', '#f3dd92'], 'sable') : pt.violet ? plantMat(c.mat, 0.07, ['#2a0f5a', '#f0b8ff'], 'violet') : plantMat(c.mat, 0.07, ['#123f19', '#8fd650'], 'vert');
+  const pack = PLANTES.ready, packMat = (c, pt) => pt.snow ? plantMat(c.mat, 0.06, ['#6f8f99', '#f2fbff'], 'neige') : pt.sand ? plantMat(c.mat, 0.06, ['#6a4c1c', '#f3dd92'], 'sable') : pt.violet ? plantMat(c.mat, 0.07, ['#2a0f5a', '#f0b8ff'], 'violet') : plantMat(c.mat, 0.07, ['#0c3312', '#5fae3c'], 'vert');
   for (const pt of REGION.patches) {
     const lists = geos.map(() => []), caps = [], pool = pack ? (pt.sand && PLANTES.dry.length ? PLANTES.dry : PLANTES.grass) : [], plists = pool.map(() => []), pg = new THREE.Group(); group.add(pg);   // un groupe par zone : le masquage au loin agit sur le groupe, le style sur chaque touffe
     const n = Math.round(pt.r * pt.r * (pt.snow || pt.sand ? 3 : 2.6));
@@ -439,7 +439,24 @@ function tallGrass(group, R) {
       im.castShadow = false; im.receiveShadow = true; im.userData.kind = 'grass'; im.computeBoundingSphere(); pg.add(im);
       im.visible = VILLAGE.style !== 'ancien'; VILLAGE.swaps.push(s => { im.visible = s !== 'ancien'; });
     });
+    if (pool.length && !pt.snow && !pt.sand) grassUnderlay(pg, pt);
   }
+}
+/** sol plus sombre sous une zone de hautes herbes : de loin, la zone se détache du pré (comme dans les jeux Pokémon) */
+const underMat = new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, depthWrite: false, roughness: 1, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+function grassUnderlay(pg, pt) {
+  const S = 2 * (pt.r + 3), n = Math.max(8, Math.round(S / 1.5)), geo = new THREE.PlaneGeometry(S, S, n, n); geo.rotateX(-Math.PI / 2);
+  const pos = geo.attributes.position, col = new Float32Array(pos.count * 4), c = new THREE.Color(pt.violet ? '#2e1260' : '#1f4f17');
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), z = pos.getZ(i), lx = pt.lx + x, lz = pt.lz + z, d = Math.hypot(x, z);
+    pos.setY(i, heightLocal(lx, lz) + 0.05);
+    const a = (1 - smooth(pt.r - 1, pt.r + 2.6, d)) * (wdist(lx, lz) > -0.8 ? 0 : 0.72);
+    col[i * 4] = c.r; col[i * 4 + 1] = c.g; col[i * 4 + 2] = c.b; col[i * 4 + 3] = a;
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 4)); geo.computeVertexNormals();
+  const m = new THREE.Mesh(geo, underMat); m.position.set(RX + pt.lx, 0, RZ + pt.lz); m.receiveShadow = true; m.renderOrder = -1;
+  m.userData.noFloor = true; m.userData.noToon = true; m.userData.kind = 'grass'; pg.add(m);
+  m.visible = VILLAGE.style !== 'ancien'; VILLAGE.swaps.push(s => { m.visible = s !== 'ancien'; });
 }
 /** nature du sol sous les pieds (pour les bruits de pas) : mêmes règles que la couleur du terrain */
 export function groundKind(x, z, isl) {
