@@ -579,10 +579,7 @@ function buildTemple(group, g) {
   const eye = new THREE.Mesh(new THREE.TorusGeometry(1.2, 0.18, 8, 24), gold); eye.scale.y = 0.55; eye.position.set(0, 12.6, -d / 2 - 0.9); pg.add(eye); const iris = new THREE.Mesh(new THREE.CircleGeometry(0.42, 16), ghostM); iris.position.set(0, 12.6, -d / 2 - 1.0); iris.rotation.y = Math.PI; pg.add(iris);
   // deux gardiens à tête de chacal et deux braseros de flammes spectrales
   for (const s of [-1, 1]) {
-    const st = new THREE.Group(); st.position.set(s * 11, 1.2, -d / 2 - 5); st.rotation.y = Math.PI; pg.add(st);
-    bx(st, 2.6, 1.4, 3.6, stone2, 0, 0.7, 0); bx(st, 1.6, 2.2, 3, dark, 0, 2.5, 0.2); bx(st, 1.2, 2.6, 1.2, dark, 0, 4.2, -0.9); const hd = bx(st, 1.0, 1.0, 1.6, dark, 0, 5.8, -0.6); void hd;
-    for (const e of [-1, 1]) { const ear = new THREE.Mesh(new THREE.ConeGeometry(0.22, 1.1, 4), dark); ear.position.set(e * 0.32, 6.7, -0.9); st.add(ear); const ey = new THREE.Mesh(new THREE.SphereGeometry(0.08, 6, 5), gold); ey.position.set(e * 0.3, 5.95, -1.42); st.add(ey); }
-    const sn = bx(st, 0.5, 0.45, 1, dark, 0, 5.6, -1.6); void sn;
+    // (les gardiens à tête de chacal sont des statues d'Anubis en 3D : arenes-deco.js)
     colL(x + s * 11, z - d / 2 - 5, 2);
     const bz = new THREE.Group(); bz.position.set(s * 6.5, 1.2, -d / 2 - 2.2); pg.add(bz); cyl(bz, 0.9, 0.5, 1.6, gold, 0, 0.8, 0, 10); const bf = new THREE.Mesh(new THREE.ConeGeometry(0.75, 2.2, 8), ghostM); bf.position.y = 2.6; bz.add(bf); const bg = glow(bz, 0, 2.6, 0, '#a070ff', 4.5, 0.75);
     S7.fx.push((dt, t) => { bf.scale.set(1, 1 + Math.sin(t * 9 + s) * 0.2, 1); bg.material.opacity = 0.6 + Math.sin(t * 6 + s) * 0.15; });

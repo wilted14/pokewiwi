@@ -125,3 +125,67 @@ Voilier de course du port (assets/bateaux/kaiman, licence CC-BY-4.0 : l’auteur
 Habitants de la région (PNJ) en 3D (assets/persos/vroid) — modèles d’exemple du projet VRoid (pixiv) : AvatarSample D, Base Female, Base Male, HairSample Female, HairSample Male, AvatarSample C, Sakurada Fumiriya, Sendagaya Shibu, Sendagaya Shino, Victoria Rubin, Vita, Vivi
 - Auteur : VRoid Project (pixiv Inc.), https://vroid.com — licence CC0 pour les uns, conditions d’utilisation des modèles d’exemple VRoid pour les autres (AvatarSample C : https://vroid.pixiv.help/hc/en-us/articles/4402394424089 — modification et redistribution gratuite autorisées, ce n’est pas du CC0) ; crédit non obligatoire, donné par reconnaissance
 - Modifiés pour le jeu : morceaux réunis, textures réduites, expressions du visage gardées (clignement, joie, colère, tristesse, amusement, voyelles), couleurs des tenues changées, animations recopiées depuis les personnages Quaternius (CC0)
+
+=== Modèles 3D poly.pizza (dossier assets/poly/, ajoutés en décembre 2026) ===
+r11.glb — « Castle » par CreativeTrio — CC0 1.0 (domaine public) — https://poly.pizza/m/4360GdbxRe
+r18.glb — « Tower » par Quaternius — CC0 1.0 (domaine public) — https://poly.pizza/m/iuMDwgTRMU
+r35.glb — « Large Rock Formation » par Kenney — CC0 1.0 (domaine public) — https://poly.pizza/m/8O8Eh7B4GU
+r37.glb — « Rock Large » par Quaternius — CC0 1.0 (domaine public) — https://poly.pizza/m/54jZKTAt5p
+r39.glb — « Mountain Group » par Quaternius — CC0 1.0 (domaine public) — https://poly.pizza/m/a52gSEEq8X
+e7.glb — « Light House » par MaverickFX — CC0 1.0 (domaine public) — https://poly.pizza/m/KRebJXIRb8
+e22.glb — « Fountain » par Isa Lousberg — CC0 1.0 (domaine public) — https://poly.pizza/m/WHc7dwttlk
+e27.glb — « Waterfall » par Poly by Google — CC-BY 3.0 (https://creativecommons.org/licenses/by/3.0/) — https://poly.pizza/m/7mrPbZToHh2
+e34.glb — « Boat » par Poly by Google — CC-BY 3.0 (https://creativecommons.org/licenses/by/3.0/) — https://poly.pizza/m/84-DYhLzxNq
+l1.glb — « Power plant, level 2 » par Kenny Deriemaeker — CC-BY 3.0 (https://creativecommons.org/licenses/by/3.0/) — https://poly.pizza/m/0Ipa29gN-iV
+l6.glb — « Generator » par KolosStudios — CC-BY 3.0 (https://creativecommons.org/licenses/by/3.0/) — https://poly.pizza/m/K58RQ63qR5
+l8.glb — « Turbine » par Kay Lousberg — CC0 1.0 (domaine public) — https://poly.pizza/m/79RIeBw3Wk
+l16.glb — « Transmission Tower » par iPoly3D — CC0 1.0 (domaine public) — https://poly.pizza/m/TYK3rPu7E5
+f3.glb — « Volcano » par Poly by Google — CC-BY 3.0 (https://creativecommons.org/licenses/by/3.0/) — https://poly.pizza/m/ehL08wrtLCN
+f9.glb — « Blacksmith » par Quaternius — CC0 1.0 (domaine public) — https://poly.pizza/m/bV52eTG1Aj
+f10.glb — « Workbench Anvil » par Kenney — CC0 1.0 (domaine public) — https://poly.pizza/m/bY1pp3kAAb
+f22.glb — « Bonfire » par Quaternius — CC0 1.0 (domaine public) — https://poly.pizza/m/k1e0cOzi8A
+f25.glb — « Tree Lava » par Quaternius — CC0 1.0 (domaine public) — https://poly.pizza/m/9gRfmVKx9W
+c1.glb — « Pagoda » par Poly by Google — CC-BY 3.0 (https://creativecommons.org/licenses/by/3.0/) — https://poly.pizza/m/1zS7ucaAd4J
+c4.glb — « Bamboo » par Poly by Google — CC-BY 3.0 (https://creativecommons.org/licenses/by/3.0/) — https://poly.pizza/m/auVD_m-ugF0
+c12.glb — « Torii Gate » par Quaternius — CC0 1.0 (domaine public) — https://poly.pizza/m/7SyXZ62xR5
+c14.glb — « Bonsai » par Poly by Google — CC-BY 3.0 (https://creativecommons.org/licenses/by/3.0/) — https://poly.pizza/m/1BtyNc_gX5a
+c15.glb — « Japanese Stone Lamp » par Flopsi — CC-BY 3.0 (https://creativecommons.org/licenses/by/3.0/) — https://poly.pizza/m/5gZfOZIW92k
+g3.glb — « Igloo » par Poly by Google — CC-BY 3.0 (https://creativecommons.org/licenses/by/3.0/) — https://poly.pizza/m/d-ad5gtnq8Z
+g9.glb — « Crystal » par iPoly3D — CC0 1.0 (domaine public) — https://poly.pizza/m/ySa8IekR6i
+g11.glb — « Crystal » par iPoly3D — CC0 1.0 (domaine public) — https://poly.pizza/m/Ftu5CcnxFZ
+g12.glb — « Icicle » par Poly by Google — CC-BY 3.0 (https://creativecommons.org/licenses/by/3.0/) — https://poly.pizza/m/dEz_atLOlje
+g13.glb — « Iceberg 1 » par S. Paul Michael — CC-BY 3.0 (https://creativecommons.org/licenses/by/3.0/) — https://poly.pizza/m/edgjUwbVVtl
+g28.glb — « Rock Snow » par Quaternius — CC0 1.0 (domaine public) — https://poly.pizza/m/eZRzCg5BcR
+g30.glb — « Pine Tree with Snow » par Quaternius — CC0 1.0 (domaine public) — https://poly.pizza/m/17vQv2X5rh
+d2.glb — « Pyramid » par Poly by Google — CC-BY 3.0 (https://creativecommons.org/licenses/by/3.0/) — https://poly.pizza/m/3pabPM-VTTH
+d13.glb — « Anubis Statue » par Zach Miller — CC-BY 3.0 (https://creativecommons.org/licenses/by/3.0/) — https://poly.pizza/m/9iPeQxL30oq
+d19.glb — « Roman Pillar » par Peter Gedeon — CC-BY 3.0 (https://creativecommons.org/licenses/by/3.0/) — https://poly.pizza/m/3GnC-e_xWS-
+d22.glb — « Palm Tree » par Quaternius — CC0 1.0 (domaine public) — https://poly.pizza/m/A6cKJYFsIb
+p1.glb — « Greenhouse » par J-Toastie — CC-BY 3.0 (https://creativecommons.org/licenses/by/3.0/) — https://poly.pizza/m/exys3emjr1
+p7.glb — « Houseplant » par Quaternius — CC0 1.0 (domaine public) — https://poly.pizza/m/f6GPjbEgg0
+p11.glb — « Geodesic Dome » par Quaternius — CC0 1.0 (domaine public) — https://poly.pizza/m/T7Ge6maWq4
+p12.glb — « Base Large » par Quaternius — CC0 1.0 (domaine public) — https://poly.pizza/m/UyH95ZAeJ2
+p34.glb — « Satellite antenna » par Hennadiy Kyseliov — CC-BY 3.0 (https://creativecommons.org/licenses/by/3.0/) — https://poly.pizza/m/cOEOSO0-LIF
+v2.glb — « Car » par Poly by Google — CC-BY 3.0 (https://creativecommons.org/licenses/by/3.0/) — https://poly.pizza/m/75h3mi6uHuC
+v3.glb — « Red Car » par J-Toastie — CC-BY 3.0 (https://creativecommons.org/licenses/by/3.0/) — https://poly.pizza/m/dVLJ5CjB0h
+v6.glb — « Police Car » par Quaternius — CC0 1.0 (domaine public) — https://poly.pizza/m/BwwnUrWGmV
+v17.glb — « Taxi » par Quaternius — CC0 1.0 (domaine public) — https://poly.pizza/m/x43lOScTpN
+v24.glb — « Bus » par Poly by Google — CC-BY 3.0 (https://creativecommons.org/licenses/by/3.0/) — https://poly.pizza/m/4CPpvEmrMoF
+v26.glb — « Truck » par Quaternius — CC0 1.0 (domaine public) — https://poly.pizza/m/cXw6oiFtZ8
+v28.glb — « Pickup Truck » par Quaternius — CC0 1.0 (domaine public) — https://poly.pizza/m/qn4grQgHm8
+v43.glb — « Van » par Poly by Google — CC-BY 3.0 (https://creativecommons.org/licenses/by/3.0/) — https://poly.pizza/m/aT_24cDaW1a
+b10.glb — « Bakery » par Poly by Google — CC-BY 3.0 (https://creativecommons.org/licenses/by/3.0/) — https://poly.pizza/m/6BGhNQlUzRR
+b14.glb — « Building » par Kay Lousberg — CC0 1.0 (domaine public) — https://poly.pizza/m/qOhhGLftam
+b16.glb — « Market Stalls » par Quaternius — CC0 1.0 (domaine public) — https://poly.pizza/m/jSqGy8V0MQ
+b24.glb — « Building » par Kay Lousberg — CC0 1.0 (domaine public) — https://poly.pizza/m/otRsYa6pan
+o1.glb — « Rocks » par Quaternius — CC0 1.0 (domaine public) — https://poly.pizza/m/OQvi8PIZ40
+o2.glb — « Rock » par Quaternius — CC0 1.0 (domaine public) — https://poly.pizza/m/4MUaQTcDdc
+o6.glb — « Rock Path Round Small » par Quaternius — CC0 1.0 (domaine public) — https://poly.pizza/m/QnRnpe7dd0
+o10.glb — « Cobble Stones Large » par Isa Lousberg — CC0 1.0 (domaine public) — https://poly.pizza/m/6wJH2Eeyrw
+o12.glb — « Crystal » par iPoly3D — CC0 1.0 (domaine public) — https://poly.pizza/m/WzWPKHFMkL
+o18.glb — « Mineral » par Quaternius — CC0 1.0 (domaine public) — https://poly.pizza/m/STixpWYaTd
+o23.glb — « Houseplant » par Quaternius — CC0 1.0 (domaine public) — https://poly.pizza/m/bfLOqIV5uP
+o29.glb — « Flowers » par Quaternius — CC0 1.0 (domaine public) — https://poly.pizza/m/NBUxHir6FJ
+o42.glb — « Mushroom » par Quaternius — CC0 1.0 (domaine public) — https://poly.pizza/m/db1tjMhmiA
+o47.glb — « Fern » par Quaternius — CC0 1.0 (domaine public) — https://poly.pizza/m/jqcanvH7D6
+o57.glb — « Green Cactus » par Daniel Melchior — CC-BY 3.0 (https://creativecommons.org/licenses/by/3.0/) — https://poly.pizza/m/2Kng1KnfMEc

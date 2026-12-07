@@ -39,6 +39,7 @@ import { initQG, buildQG, qgSync, qgUpdate, qgNpcs, qgWalkers, qgObjective, qgSc
 import { initFossiles, fossileNpcs, buildFossiles, fossilesUpdate } from './fossiles.js';
 import { wiwidexLines, checkWiwidex } from './wiwidex.js';
 import { loadGazon, initGazon, updateGazon } from './gazon.js';
+import { preloadArenaDeco, decorateArenas } from './arenes-deco.js';
 
 let X = null;
 const $ = id => document.getElementById(id);
@@ -1012,16 +1013,12 @@ function gymFacade(c, theme, lx, lz) {
     // piliers sculptés, lanternes chaudes, rochers de la même pierre que la grotte, marches brutes
     for (const sx of [-1, 1]) { carvedPillar(c, sx * 11, 17.5, 9); glowLamp(c, sx * 4.4, 0, 19.5); }
     for (let i = 0; i < 3; i++) box(c, 9 - i * 1.6, 0.25, 1.6, mat(i % 2 ? '#8a8072' : '#7d7266'), (i % 2 ? 0.4 : -0.3), 0.06 + (2 - i) * 0.12, 22.5 + i * 1.6);
-    for (let i = 0; i < 12; i++) { const q = pickNature('rock', R); if (!q) break; const sx = i % 2 ? 1 : -1, x = sx * (14 + R() * 6), z = 8 + R() * 14; for (const p of q.parts) { const m = new THREE.Mesh(p.geo, p.mat); m.scale.setScalar(q.k * (1.4 + R() * 1.4)); m.position.set(x, -0.3, z); m.rotation.y = R() * TAU; m.castShadow = true; c.add(m); } }
+    // (rochers, pics et tours de pierre : modèles 3D posés par arenes-deco.js)
   } else if (theme === 'eau') {
     // bassins de pierre moussue, cascades sur les flancs, reflets bleutés
     const stone = mat('#7f8a78'), moss = mat('#5f8a4a'), water = new THREE.MeshStandardMaterial({ color: '#3aa7e0', emissive: '#1a6fa8', emissiveIntensity: 0.4, roughness: 0.08, transparent: true, opacity: 0.9 });
     for (const sx of [-1, 1]) {
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(3.2, 0.55, 8, 28).rotateX(Math.PI / 2), stone); ring.position.set(sx * 11, 0.45, 20); c.add(ring);
-      const mossR = new THREE.Mesh(new THREE.TorusGeometry(3.25, 0.25, 6, 28).rotateX(Math.PI / 2), moss); mossR.position.set(sx * 11, 0.85, 20); c.add(mossR);
-      const w = new THREE.Mesh(new THREE.CircleGeometry(3, 28).rotateX(-Math.PI / 2), water); w.position.set(sx * 11, 0.6, 20); c.add(w);
-      for (let k = 0; k < 3; k++) { const lily = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.06, 12), moss); lily.position.set(sx * 11 + (R() - 0.5) * 3, 0.66, 20 + (R() - 0.5) * 3); c.add(lily); }
-      REGION.colliders.push({ x: RX + lx + sx * 11, z: RZ + lz + 20, r: 3.8 });
+      // (les bassins devant la porte sont maintenant des fontaines 3D : arenes-deco.js)
       // cascade qui tombe du rempart, dans un petit bassin
       const fallTex = canvasTex(64, 256, (g, W, H) => { for (let y = 0; y < H; y += 3) { g.fillStyle = `rgba(255,255,255,${0.25 + Math.random() * 0.6})`; g.fillRect(Math.random() * W, y, 3 + Math.random() * 8, 2); } }); fallTex.wrapS = fallTex.wrapT = THREE.RepeatWrapping;
       const fall = new THREE.Mesh(new THREE.PlaneGeometry(4, 6.4), new THREE.MeshStandardMaterial({ map: fallTex, color: '#bfe9ff', emissive: '#4ab0ff', emissiveIntensity: 0.5, transparent: true, opacity: 0.85, side: THREE.DoubleSide }));
@@ -2539,6 +2536,7 @@ export async function buildRegion(ctx) {
   ADV.loadT = {}; let lastT = performance.now();
   const T = async (label, next) => { const now = performance.now(); ADV.loadT[label] = Math.round(now - lastT); (ADV.loadAt = ADV.loadAt || {})[label] = Math.round(now); if (next && X.progress) X.progress(next); await new Promise(r => setTimeout(r, 0)); lastT = performance.now(); };
   await loadSignFont(); await loadCentreModel(); await loadLaboModel(); await loadGazon();
+  preloadArenaDeco();   // modèles 3D du décor des arènes (poly.pizza) : chargés pendant le reste de la construction
   await Promise.all([buildInteriors(), loadMedieval(), loadVie()]);
   await T('modeles', 'Les grottes…');
   await buildCave(mon);
@@ -2617,6 +2615,7 @@ export async function buildRegion(ctx) {
   await T('villages', 'Les personnages…');
   await preloadChars([...new Set([...Object.values(C).map(c => c.model), ...VILLAGERS.map(v => v.look.model), ...CROWD_MODELS, ...WALKERS.map(w => w.look.model)])]);
   await T('persos', 'Dernières finitions…');
+  await decorateArenas({ ADV, REGION, RX, RZ });   // bâtiments, rochers, cristaux, voitures… autour des 8 arènes
   REGION.group.updateMatrixWorld(true);
   freezeStyle(REGION.group); for (const r of Object.values(ROOMS)) if (r && r.group) freezeStyle(r.group);
   await T('fusion');
