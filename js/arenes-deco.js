@@ -9,10 +9,9 @@ import { loadPolys, poly } from './polyprops.js';
 
 // [modèle, a, b, { h | w | s, ry (en plus de l'orientation de l'arène), r (rayon d'obstacle), y }]
 const DECO = {
-  // 1. Rocaille (Roche) : deux tours de pierre, la forteresse en fond, rochers et pics
+  // 1. Rocaille (Roche) : deux tours de pierre, rochers et pics (la forteresse noire au milieu de la forêt a été enlevée)
   arene: [
     ['r18', -24, -8, { h: 14, r: 4.2 }], ['r18', 24, -8, { h: 14, r: 4.2, ry: Math.PI }],
-    ['r11', 0, -62, { w: 52, r: 0 }],
     ['r39', -33, 10, { h: 6.5, r: 3, ry: 0.6 }], ['r39', 34, 14, { h: 5.5, r: 2.6, ry: 2.2 }],
     ['r37', -21, 28, { h: 2.6, r: 2.6, ry: 1.1 }], ['r37', 22, 30, { h: 2.1, r: 2.2, ry: 4 }], ['r37', -30, -18, { h: 3, r: 2.8 }],
     ['r35', -46, -30, { h: 14, r: 5, ry: 0.4 }], ['r35', 44, -34, { h: 11, r: 4.5, ry: 2.8 }],
@@ -22,11 +21,10 @@ const DECO = {
     // la place de Galetville : voitures garées
     ['v3', -14, 50, { w: 4.4, ry: Math.PI / 2, r: 2 }], ['v6', 14, 50, { w: 4.6, ry: -Math.PI / 2, r: 2 }],
   ],
-  // 2. Torrent (Eau) : un phare, deux fontaines, une cascade, un bateau sur la plage, quelques immeubles et voitures
+  // 2. Torrent (Eau) : un phare, deux fontaines, un bateau sur la plage, quelques immeubles et voitures (la cascade collée à un bâtiment a été enlevée)
   arene2: [
     ['e7', 60, -56, { h: 24, r: 4 }],
     ['e22', -11, 20, { w: 6.4, r: 3.4 }], ['e22', 11, 20, { w: 6.4, r: 3.4 }],
-    ['e27', -55, -32, { w: 20, r: 8 }],
     ['e34', -30, -64, { w: 12, ry: 0.5, r: 4 }],
     ['b14', -42, -25, { h: 11, r: 5 }], ['b24', -15, -46, { h: 13, r: 5, ry: Math.PI / 2 }],
     ['b10', 15, 70, { w: 14, r: 6 }], ['b16', -46, 10, { w: 6, ry: Math.PI / 2, r: 2.5 }],
@@ -40,12 +38,11 @@ const DECO = {
     ['l6', -40, -6, { w: 4.2, r: 2.2, ry: Math.PI / 2 }],
     ['v26', -22, 42, { w: 6, ry: Math.PI / 2, r: 2.6 }], ['v28', 24, 56, { w: 5.2, ry: -Math.PI / 2, r: 2.3 }],
   ],
-  // 4. Cassoulet (Feu) : la forge, son enclume, des brasiers, arbres de lave et un volcan à l'horizon
+  // 4. Cassoulet (Feu) : la forge, son enclume, des brasiers, arbres de lave (le volcan, en plein sur le trajet du téléphérique, a été enlevé)
   arene4: [
     ['f9', 33, -12, { w: 12, r: 5.5, ry: -Math.PI / 2 }], ['f10', 26, -1, { h: 1.1, r: 0.8 }],
     ['f22', -24, 22, { h: 2.4, r: 1.4 }], ['f22', 24, 27, { h: 2.2, r: 1.4, ry: 1 }],
     ['f25', -26, -26, { h: 5, r: 1 }], ['f25', 20, -30, { h: 6, r: 1, ry: 2 }], ['f25', 46, -26, { h: 4.5, r: 1, ry: 4 }],
-    ['f3', -40, -160, { w: 110 }],
   ],
   // 5. Harmonie (Combat, dojo) : pagode, torii, lanternes de pierre, bambous, bonsaïs, fleurs, champignons, fougères
   arene5: [
