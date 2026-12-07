@@ -55,3 +55,10 @@ Voyage dans l'espace (assets/espace, licence CC-BY-4.0 : les auteurs doivent êt
 
 Lumibrise, la ville (assets/lumibrise, licence CC-BY-4.0 : les auteurs doivent être cités)
 - « Planet Express » (le spatioport de Lumibrise, sans logos ni décor d’origine, retouché) — drnoltze — https://sketchfab.com/3d-models/planet-express-38dceb6ed31e425595a953b14ae96ea2 — CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+Hautes herbes, fleurs, fougères, trèfle, framboisiers et grands arbres (assets/plantes, licence CC-BY-4.0 : l’auteur doit être cité)
+- This work is based on "Plants Asset Set" (https://sketchfab.com/3d-models/plants-asset-set-2edf52774f4d4cde8d8c3a19b8dda205) by Em Marshall (https://sketchfab.com/emarshall) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/) — textures réduites, découpé en touffes et recoloré dans le jeu.
+
+Bourg-Pépère : sol de dalles et pas japonais (assets/sol, licence CC-BY-4.0 : les auteurs doivent être cités)
+- This work is based on "Stone Ground 01" (https://sketchfab.com/3d-models/stone-ground-01-cab20eda996a43d8879e048fd761c3d2) by Game industry veteran (https://sketchfab.com/zhengzhangxun) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/) — seule la texture est utilisée (recadrée et réduite), en sol du bourg.
+- This work is based on "Way Path Blocks" (https://sketchfab.com/3d-models/way-path-blocks-d376db1e5cdd4f0385c5619fb392f150) by Bull studios (https://sketchfab.com/dzemalmclaren) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/) — couché et posé bout à bout pour les chemins.

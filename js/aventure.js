@@ -7,7 +7,7 @@
 import { THREE, scene, camera, G, TAU, clamp, lerp, smooth, fbm, compose, detailTex, canvasTex, monImg, monArt, monTexture, glowTex } from './core.js';
 import { inkSprite } from './style.js';
 import { EXTRA_LANDS } from './world.js';
-import { pickNature, NATURE } from './nature.js';
+import { pickNature, NATURE, PLANTES, plantMat, splitClumps } from './nature.js';
 import { makeChar, preloadChars, updateChars, setCharActive } from './persos.js';
 import { freezeStyle, stylizeNow } from './style.js';
 import { say, ask, closeDialog, DLG } from './dialogue.js';
@@ -185,7 +185,7 @@ function buildNature(group) {
   const R = rnd(4242), batches = new Map();
   const add = (type, lx, lz, sc, opts = {}) => {
     const q = pickNature(type, R); if (!q) return;
-    const h = heightLocal(lx, lz), ck = Math.floor(lx / 120) + ',' + Math.floor(lz / 120), tree = type === 'pine' || type === 'broad', bourg = tree && inStyled(lx, lz), key = q.name + (opts.tint || '') + '@' + ck + (bourg ? '#bourg' : '');
+    const h = heightLocal(lx, lz), ck = Math.floor(lx / 120) + ',' + Math.floor(lz / 120), tree = type === 'pine' || type === 'broad' || type === 'grandArbre', bourg = tree && type !== 'grandArbre' && inStyled(lx, lz), key = q.name + (opts.tint || '') + '@' + ck + (bourg ? '#bourg' : '');
     let b = batches.get(key); if (!b) batches.set(key, b = { parts: q.parts, ms: [], tint: opts.tint, cast: opts.cast !== false, ck, tree, name: q.name, pine: type === 'pine', bourg });
     if (bourg) VILLAGE.trees.push([RX + lx, h - 0.2, RZ + lz, (Math.abs(lx * 12.9898 + lz * 78.233) % TAU), sc]);
     b.ms.push(compose(RX + lx, h - 0.2, RZ + lz, opts.rx || 0, R() * TAU, opts.rz || 0, sc * q.k));
@@ -203,12 +203,31 @@ function buildNature(group) {
     const lx = -400 + R() * 620, lz = 290 - R() * 1140, d = wdist(lx, lz); if (d > 1 || d < -40) continue;
     if (Math.abs(lz - RIVER_Z) < 9 || rectD(lx, lz, RECTS.brume) < 2) continue;
     const dp = lz < 170 && lz > -110 ? lineD(lx, lz, PATH) : 99; if (dp < 5) continue;
-    if (inPatch(lx, lz) || nearBuilding(lx, lz) || rectD(lx, lz, RECTS.arene) < 3 || gareClear(lx, lz)) continue;
+    if (inPatch(lx, lz) || inBourgSol(lx, lz, -1) || nearBuilding(lx, lz) || rectD(lx, lz, RECTS.arene) < 3 || gareClear(lx, lz)) continue;
     const r = R();
     if (d > -5 && r < 0.45) add('bush', lx, lz, 0.9 + R() * 0.6, { col: 0.9 });
     else if (r < 0.8) add('bloom', lx, lz, 0.9 + R() * 0.5, { cast: false });
     else if (r < 0.88) add('rock', lx, lz, 0.7 + R() * 0.8, { col: 1.2 });
     else add('fern', lx, lz, 1 + R() * 0.5, { cast: false });
+  }
+  // pack de plantes : touffes d'herbe, fleurs des champs, trèfle et framboisiers dans les prés, grands arbres feuillus au bord des forêts
+  if (NATURE.PA_Herbe_0) {
+    const R3 = rnd(9191), free = (lx, lz) => !(Math.abs(lz - RIVER_Z) < 9 || rectD(lx, lz, RECTS.brume) < 2 || inPatch(lx, lz) || nearBuilding(lx, lz) || rectD(lx, lz, RECTS.arene) < 3 || gareClear(lx, lz) || heightLocal(lx, lz) < 1.6 || (lz < 170 && lz > -110 && lineD(lx, lz, PATH) < 4.5) || lineD(lx, lz, [...EXIT, ...ROUTE2.slice(1)]) < 4 || lineD(lx, lz, ROUTE3) < 4 || groundKind(RX + lx, RZ + lz, REGION) === 'pave');
+    for (let i = 0; i < 9000; i++) {
+      const lx = -590 + R3() * 970, lz = 410 - R3() * 1330, d = wdist(lx, lz);
+      if (d > 0.6 || d < -70 || !free(lx, lz)) continue;
+      const r = R3(), town = inStyled(lx, lz);
+      if (r < 0.55) add('herbe', lx, lz, 0.8 + R3() * 0.6, { cast: false });
+      else if (r < 0.72) add('fleurs', lx, lz, 0.8 + R3() * 0.5, { cast: false });
+      else if (r < 0.84) add('trefle', lx, lz, 1 + R3() * 1.2, { cast: false });
+      else if (r < 0.9 && !town) add('framboise', lx, lz, 0.9 + R3() * 0.5, { cast: false });
+    }
+    // grands arbres : en lisière (juste derrière les chemins), hors des villes
+    for (let i = 0; i < 2600; i++) {
+      const lx = -590 + R3() * 970, lz = 410 - R3() * 1330, d = wdist(lx, lz);
+      if (d < 2.5 || d > 14 || R3() > 0.35 || inStyled(lx, lz) || !free(lx, lz) || heightLocal(lx, lz) > 60) continue;
+      add('grandArbre', lx, lz, 0.85 + R3() * 0.4, { col: 0.5 });
+    }
   }
   tallGrass(group, R);
   for (const b of batches.values()) for (const part of b.parts) {
@@ -311,7 +330,14 @@ function routeEdges(group) {
   const tuftGeo = grassClump(R), tuftMat = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.95 }); tuftMat.userData.foliage = true;
   const put = (geo, matl, list, cast = false) => { if (!list.length) return; const im = new THREE.InstancedMesh(geo, matl, list.length); list.forEach((m, i) => im.setMatrixAt(i, m)); im.castShadow = cast; im.receiveShadow = true; im.computeBoundingSphere(); group.add(im); };
   put(tuftGeo, tuftMat, tufts);
-  { const tg = group.children[group.children.length - 1], neoTuft = softenGeo(tuftGeo); if (tufts.length && tg.geometry === tuftGeo) VILLAGE.swaps.push(s => { tg.geometry = s !== 'ancien' ? neoTuft : tuftGeo; }); }
+  { const tg = group.children[group.children.length - 1], neoTuft = softenGeo(tuftGeo); if (tufts.length && tg.geometry === tuftGeo) {
+    if (PLANTES.ready) {   // nouveau style : touffes du pack de plantes (dans un groupe : le masquage au loin n'y touche pas)
+      const wrap = new THREE.Group(), pool = PLANTES.grass, lists = pool.map(() => []); group.remove(tg); wrap.add(tg); group.add(wrap);
+      tufts.forEach((m, i) => lists[(i * 5 + (i >> 3)) % pool.length].push(m));
+      const ims = pool.map((c, k) => { if (!lists[k].length) return null; const im = new THREE.InstancedMesh(c.geo, plantMat(c.mat, 0.07), lists[k].length); lists[k].forEach((m, i) => im.setMatrixAt(i, m)); im.receiveShadow = true; im.computeBoundingSphere(); wrap.add(im); return im; }).filter(Boolean);
+      const vis = s => { tg.visible = s === 'ancien'; for (const im of ims) im.visible = s !== 'ancien'; }; vis(VILLAGE.style); VILLAGE.swaps.push(vis);
+    } else VILLAGE.swaps.push(s => { tg.geometry = s !== 'ancien' ? neoTuft : tuftGeo; });
+  } }
   put(new THREE.DodecahedronGeometry(1, 0), mat('#9a948a'), pebbles); put(new THREE.SphereGeometry(1, 10, 6, 0, TAU, 0, Math.PI / 2), mat('#5f8a3a'), moss);
   for (const b of batches.values()) for (const part of b.parts) put(part.geo, part.mat, b.ms, true);
 }
@@ -375,8 +401,10 @@ function tallGrass(group, R) {
     const arr = new Float32Array(c.array.length); for (let i = 0; i < c.count; i++) { const k = Math.min(1, Math.max(0, (c.getY(i) - 0.14) / 0.72)); q.copy(a).lerp(b, Math.min(1, k * 1.6)).lerp(t, Math.max(0, k - 0.6) / 0.4); arr[i * 3] = q.r; arr[i * 3 + 1] = q.g; arr[i * 3 + 2] = q.b; }
     v.setAttribute('color', new THREE.BufferAttribute(arr, 3)); return v; };
   const vGeos = geos.map(toViolet), vNeo = neoGeos.map(toViolet);
+  // nouveau style : vraies touffes d'herbe du pack de plantes (ondulent au vent) ; l'ancien style garde les brins d'origine
+  const pack = PLANTES.ready, packMat = (c, pt) => pt.snow ? plantMat(c.mat, 0.06, ['#6f8f99', '#f2fbff'], 'neige') : pt.sand ? plantMat(c.mat, 0.06, ['#6a4c1c', '#f3dd92'], 'sable') : pt.violet ? plantMat(c.mat, 0.07, ['#2a0f5a', '#f0b8ff'], 'violet') : plantMat(c.mat, 0.07, ['#123f19', '#8fd650'], 'vert');
   for (const pt of REGION.patches) {
-    const lists = geos.map(() => []), caps = [];
+    const lists = geos.map(() => []), caps = [], pool = pack ? (pt.sand && PLANTES.dry.length ? PLANTES.dry : PLANTES.grass) : [], plists = pool.map(() => []), pg = new THREE.Group(); group.add(pg);   // un groupe par zone : le masquage au loin agit sur le groupe, le style sur chaque touffe
     const n = Math.round(pt.r * pt.r * (pt.snow || pt.sand ? 3 : 2.6));
     for (let i = 0; i < n; i++) {
       const a = R() * TAU, d = Math.sqrt(R()) * (pt.r + 0.8), lx = pt.lx + Math.cos(a) * d, lz = pt.lz + Math.sin(a) * d;
@@ -384,14 +412,32 @@ function tallGrass(group, R) {
       const edge = 1 - smooth(pt.r - 1.5, pt.r + 0.8, d), sc = (0.75 + R() * 0.4) * (0.55 + 0.45 * edge);
       const m = compose(RX + lx, heightLocal(lx, lz) - 0.15, RZ + lz, 0, R() * TAU, 0, sc * 1.15, sc * (1 + R() * 0.25), sc * 1.15);
       lists[i % 3].push(m); if ((pt.snow || pt.sand) && R() < 0.62) caps.push(m);
+      if (pool.length) plists[(i * 7 + (i >> 2)) % pool.length].push(m);
     }
-    if (caps.length) { const im = new THREE.InstancedMesh(capGeo, pt.sand ? sandCapMat : capMat, caps.length); caps.forEach((m, i) => im.setMatrixAt(i, m)); im.castShadow = false; im.receiveShadow = true; im.userData.kind = 'grass'; im.computeBoundingSphere(); group.add(im); }
+    // les touffes du pack sont plus fines que les anciennes : on en ajoute (tirage à part, pour garder l'ancien style identique)
+    if (pool.length) {
+      const R4 = rnd(Math.round(pt.lx * 31 + pt.lz * 17) | 0);
+      for (let i = 0; i < n * 4.5; i++) {
+        const a = R4() * TAU, d = Math.sqrt(R4()) * (pt.r + 0.6), lx = pt.lx + Math.cos(a) * d, lz = pt.lz + Math.sin(a) * d;
+        if ((pt.snow || pt.sand ? wdist(lx, lz) > 0.5 || neigeBlocked(lx, lz) || neigeSurface(lx, lz) : wdist(lx, lz) > -0.8) || (Math.abs(lz - RIVER_Z) < 6 && lz < -380)) continue;
+        const edge = 1 - smooth(pt.r - 1.5, pt.r + 0.6, d), sc = (0.8 + R4() * 0.4) * (0.6 + 0.4 * edge);
+        plists[Math.floor(R4() * pool.length)].push(compose(RX + lx, heightLocal(lx, lz) - 0.15, RZ + lz, 0, R4() * TAU, 0, sc * 1.6, sc * (1.1 + R4() * 0.3), sc * 1.6));
+      }
+    }
+    if (caps.length) { const im = new THREE.InstancedMesh(capGeo, pt.sand ? sandCapMat : capMat, caps.length); caps.forEach((m, i) => im.setMatrixAt(i, m)); im.castShadow = false; im.receiveShadow = true; im.userData.kind = 'grass'; im.computeBoundingSphere(); pg.add(im); }
     geos.forEach((g, k) => {
       if (!lists[k].length) return;
       const im = new THREE.InstancedMesh(pt.violet ? vGeos[k] : g, pt.snow ? snowMat : pt.sand ? sandMat : pt.violet ? violetMat : mat, lists[k].length); lists[k].forEach((m, i) => im.setMatrixAt(i, m));
-      im.castShadow = false; im.receiveShadow = true; im.userData.kind = 'grass'; im.computeBoundingSphere(); group.add(im);
-      if (pt.violet) VILLAGE.swaps.push(s => { im.geometry = s !== 'ancien' ? vNeo[k] : vGeos[k]; });
+      im.castShadow = false; im.receiveShadow = true; im.userData.kind = 'grass'; im.computeBoundingSphere(); pg.add(im);
+      if (pack) { im.visible = VILLAGE.style === 'ancien'; VILLAGE.swaps.push(s => { im.visible = s === 'ancien'; }); }
+      else if (pt.violet) VILLAGE.swaps.push(s => { im.geometry = s !== 'ancien' ? vNeo[k] : vGeos[k]; });
       else VILLAGE.swaps.push(s => { im.geometry = s !== 'ancien' ? neoGeos[k] : g; });   // nouveau style : brins aux tons plus doux
+    });
+    pool.forEach((c, k) => {
+      if (!plists[k].length) return;
+      const im = new THREE.InstancedMesh(c.geo, packMat(c, pt), plists[k].length); plists[k].forEach((m, i) => im.setMatrixAt(i, m));
+      im.castShadow = false; im.receiveShadow = true; im.userData.kind = 'grass'; im.computeBoundingSphere(); pg.add(im);
+      im.visible = VILLAGE.style !== 'ancien'; VILLAGE.swaps.push(s => { im.visible = s !== 'ancien'; });
     });
   }
 }
@@ -405,6 +451,7 @@ export function groundKind(x, z, isl) {
   if (lx > PLANET_X) return planetGround(lx, lz);
   if (rectD(lx, lz, RECTS.ponton) <= 0 || onBridge(lx, lz)) return 'bois';
   if (rectD(lx, lz, RECTS.arene) <= 0) return 'terre';
+  if (inBourgSol(lx, lz, -2)) return 'pave';   // Bourg-Pépère : dalles de pierre
   if (heightLocal(lx, lz) < 1.5 || (lz < -838 && rectD(lx, lz, RECTS.plage) < 2)) return 'sable';
   if (rectD(lx, lz, [-372, -248, -462, -328]) <= 0 || rectD(lx, lz, [-6, 130, -840, -660]) <= 0 || rectD(lx, lz, [-36, 36, 176, 206]) < 1 || rectD(lx, lz, [-6, 6, 160, 262]) < 0.5 || rectD(lx, lz, [-60, 64, -200, -128]) <= 0) return 'pave';
   const dp = lz < 172 && lz > -112 ? lineD(lx, lz, PATH) : 1e9;
@@ -964,6 +1011,70 @@ function signpost(group, lx, lz, lines, ry = 0) {
   ADV.signs.push({ x: RX + lx, z: RZ + lz, lines });
 }
 function fence(group, a, b) { const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 2.2), m = mat('#f2efe8'); for (let i = 0; i <= n; i++) { const lx = lerp(a[0], b[0], i / n), lz = lerp(a[1], b[1], i / n); box(group, 0.35, 1.3, 0.35, m, RX + lx, heightLocal(lx, lz) + 0.65, RZ + lz); if (i < n) { const mx = lerp(a[0], b[0], (i + 0.5) / n), mz = lerp(a[1], b[1], (i + 0.5) / n); box(group, 0.15, 0.25, 2.2, m, RX + mx, heightLocal(mx, mz) + 0.95, RZ + mz, Math.atan2(b[0] - a[0], b[1] - a[1])); } } }
+
+/* ---------- Bourg-Pépère : sol de dalles de pierre et chemins de pas japonais vers chaque bâtiment ----------
+   « Stone Ground 01 » (Game industry veteran, CC-BY-4.0) et « Way Path Blocks » (Bull studios, CC-BY-4.0) */
+const BOURG_SOL = [-64, 64, 168, 294];
+const inBourgSol = (lx, lz, m = 0) => lx > BOURG_SOL[0] - m && lx < BOURG_SOL[1] + m && lz > BOURG_SOL[2] - m && lz < BOURG_SOL[3] + m;
+const BOURG_CHEMINS = [
+  [[0, 168], [0, 277]],                              // grande allée : de l'arche de la Route 1 à la statue de Mew
+  [[-46, 262], [46, 262]],                           // la rue des maisons
+  [[-34, 251.6], [-34, 261]], [[34, 251.6], [34, 261]],   // maison du joueur, maison du rival
+  [[-46, 272.4], [-46, 263]], [[46, 272.4], [46, 263]],   // maisons du fond
+  [[30.6, 198], [1, 198]],                           // Laboratoire du Prof. Fougère
+  [[1, 232], [12, 232], [16, 222]],                  // l'étal du revendeur
+];
+async function bourgSol(group) {
+  const tl = new THREE.TextureLoader(), soft = p => p.catch(e => { console.warn('Sol du bourg', e); return null; });
+  const [tex, ptex, gl] = await Promise.all([soft(tl.loadAsync('assets/sol/dalles.jpg')), soft(tl.loadAsync('assets/sol/pas-japonais.jpg')), soft(new GLTFLoader().loadAsync('assets/sol/pas/scene.gltf'))]);
+  const wrap = new THREE.Group(); wrap.userData.noCull = true; group.add(wrap);   // jamais masqué au loin en bloc : le style décide
+  // 1) dalles : une nappe qui épouse le relief, fondue sur les bords (texture en miroir : pas de couture visible)
+  if (tex) {
+    tex.wrapS = tex.wrapT = THREE.MirroredRepeatWrapping; tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+    const [x0, x1, z0, z1] = BOURG_SOL, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, TILE = 6.5;
+    const geo = new THREE.PlaneGeometry(x1 - x0, z1 - z0, x1 - x0, z1 - z0).rotateX(-Math.PI / 2);
+    const pos = geo.attributes.position, uv = geo.attributes.uv, col = new Float32Array(pos.count * 4);
+    for (let i = 0; i < pos.count; i++) {
+      const lx = cx + pos.getX(i), lz = cz + pos.getZ(i), inner = Math.min(lx - x0, x1 - lx, lz - z0, z1 - lz), n = fbm(lx * 0.09, lz * 0.09, 3);
+      pos.setXYZ(i, RX + lx, heightLocal(lx, lz) + 0.07, RZ + lz); uv.setXY(i, lx / TILE, lz / TILE);
+      const v = 0.88 + n * 0.2, dp = Math.min(...BOURG_CHEMINS.map(l => lineD(lx, lz, l))), lane = (1 - smooth(1.5, 2.4, dp)) * 0.62;   // bordure de terre sombre sous les chemins : on les voit de loin
+      col[i * 4] = v * 1.02 * (1 - lane) + 0.36 * lane; col[i * 4 + 1] = v * (1 - lane) + 0.29 * lane; col[i * 4 + 2] = v * 0.96 * (1 - lane) + 0.2 * lane; col[i * 4 + 3] = smooth(0, 5, inner + (n - 0.5) * 6);
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 4)); geo.computeVertexNormals(); geo.computeBoundingSphere();
+    const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: tex, vertexColors: true, transparent: true, roughness: 0.92, polygonOffset: false }));
+    m.receiveShadow = true; m.userData.noFloor = true; m.renderOrder = -1; wrap.add(m);
+  }
+  // 2) pas japonais : la dalle du pack (9 pierres plates) est couchée puis posée bout à bout le long de chaque chemin ; ce sont de vrais objets (on marche dessus)
+  if (gl) {
+    const geos = []; gl.scene.updateMatrixWorld(true);
+    gl.scene.traverse(o => { if (!o.isMesh) return; const g = o.geometry.clone().applyMatrix4(o.matrixWorld); for (const a of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(a)) g.deleteAttribute(a); geos.push(g); });
+    const tile = geos.length > 1 ? mergeGeometries(geos, false) : geos[0];
+    if (tile) {
+      tile.computeBoundingBox(); let b = tile.boundingBox; const ex = b.max.x - b.min.x, ey = b.max.y - b.min.y, ez = b.max.z - b.min.z;
+      if (ez < ey && ez <= ex) tile.rotateX(-Math.PI / 2); else if (ex < ey && ex < ez) tile.rotateZ(Math.PI / 2);   // modélisée debout : on la couche
+      tile.computeBoundingBox(); b = tile.boundingBox; if (b.max.x - b.min.x > b.max.z - b.min.z) { tile.rotateY(Math.PI / 2); tile.computeBoundingBox(); b = tile.boundingBox; }   // la longueur dans l'axe du chemin
+      const W = 2.5, s = W / (b.max.x - b.min.x), TL = (b.max.z - b.min.z) * s;
+      tile.translate(-(b.min.x + b.max.x) / 2, -b.max.y, -(b.min.z + b.max.z) / 2); tile.scale(s, 0.18 / (b.max.y - b.min.y), s);
+      const pmat = new THREE.MeshStandardMaterial({ map: ptex, color: ptex ? '#fff2d6' : '#e8dcc0', emissive: '#3a2e1c', emissiveIntensity: 0.35, roughness: 0.85 }); if (ptex) ptex.colorSpace = THREE.SRGBColorSpace;
+      const R = rnd(5150), m4 = new THREE.Matrix4();
+      for (const line of BOURG_CHEMINS) {
+        const parts = [];
+        for (let k = 0; k < line.length - 1; k++) {
+          const [ax, az] = line[k], [bx, bz] = line[k + 1], L = Math.hypot(bx - ax, bz - az), dx = (bx - ax) / L, dz = (bz - az) / L, n = Math.max(1, Math.round(L / TL)), step = L / n;
+          for (let i = 0; i < n; i++) {
+            const lx = ax + dx * step * (i + 0.5), lz = az + dz * step * (i + 0.5), flip = R() < 0.5, mx = R() < 0.5 ? 1 : -1;
+            const g = tile.clone(); g.applyMatrix4(m4.compose(new THREE.Vector3(RX + lx, heightLocal(lx, lz) + 0.2, RZ + lz), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.atan2(dx, dz) + (flip ? Math.PI : 0), 0)), new THREE.Vector3(mx, 1, step / TL)));
+            if (mx < 0 && g.index) g.index.array.reverse();   // dalle retournée en miroir : on remet les faces à l'endroit
+            parts.push(g);
+          }
+        }
+        const geo = mergeGeometries(parts, false); if (!geo) continue; geo.computeVertexNormals(); geo.computeBoundingSphere();
+        const me = new THREE.Mesh(geo, pmat); me.receiveShadow = true; me.castShadow = false; wrap.add(me);
+      }
+    }
+  }
+  const vis = s => { wrap.visible = s !== 'ancien'; }; vis(VILLAGE.style); VILLAGE.swaps.push(vis);
+}
 
 /* Maisons médiévales (toutes assemblées à partir du kit Kenney) */
 function houses(group) {
@@ -2325,6 +2436,7 @@ export async function buildRegion(ctx) {
   kprop(group, 'stall-green', 16, 210, 0, 4.2, 2.4); kprop(group, 'stall-red', 24, -162, 0, 4.2, 2.4); kprop(group, 'stall-red', 28, -700, 0, 4.2, 2.4);
   for (const [lx, lz, ry] of [[16, 210, 0], [24, -162, 0], [28, -700, 0], [-300, -398, Math.PI]]) { const sg = fancySign(['Revendeur', 'Je rachète vos Pokémon !'], 'marche', 4.6); sg.position.set(RX + lx, heightLocal(lx, lz) + 6.6, RZ + lz); sg.rotation.y = ry; group.add(sg); }
   decorateWorld(group);
+  await bourgSol(group);   // Bourg-Pépère : dalles de pierre et pas japonais vers chaque maison
   await T('decor', 'Les panneaux et les habitants…');
   signpost(group, 10, 158, ['Bourg-Pépère', 'Même les Roucool font la grasse mat\'']);
   signpost(group, -12, -100, ['Galetville', 'La ville au cœur de pierre (et tendre)']);
