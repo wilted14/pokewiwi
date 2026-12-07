@@ -19,7 +19,7 @@ import { maxHp as maxHpFn, MOVES as MV } from './combat.js';
 import { startDuoBattle, updateDuo, initDuo, isDuo, VGC_LEVEL } from './duo.js';
 import { makeForeuse, drillRide, drillSong, initForeuse } from './foreuse.js';
 import { initEspace, voyageLumibrise, voyageTerre } from './espace.js';
-import { initPlanete, buildPlanete, planeteUpdate, planeteObjective, planetPad } from './planete.js';
+import { initPlanete, buildPlanete, planeteUpdate, planeteObjective, planetPad, planeteTour } from './planete.js';
 import { sableRocket } from './sable.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -1501,8 +1501,10 @@ async function boardLumi() {
   await A.fade(false);
   if (first) {
     await line(null, 'La LUMI-1 se pose en douceur sur ses gros ressorts. L\'écoutille s\'ouvre sur un ciel violet où flotte une immense planète à anneaux…');
+    A.closeDialog(); A.X().toast && A.X().toast('✦ Lumibrise, la ville des étoiles ✦', 5000);
+    await planeteTour();   // la caméra survole la ville, puis revient sur le dresseur
     await line(null, 'Bienvenue sur Lumibrise ! L\'air sent la menthe, des spores lumineuses dansent au-dessus de l\'herbe turquoise.');
-    await line(null, '(La ville de Lumibrise, son Centre Pokémon, sa boutique et l\'Arène de Krostoss arrivent dans la prochaine étape du voyage. Pour rentrer sur Terre, remonte à bord de la LUMI-1.)');
+    await line(null, 'Le Centre Pokémon est au sud de la place, la boutique au nord. Les habitants ont sûrement plein de choses à te raconter ! (Pour rentrer sur Terre, remonte à bord de la LUMI-1.)');
   }
 }
 /** le retour sur Terre (le panneau au pied de l'échelle, sur Lumibrise) */

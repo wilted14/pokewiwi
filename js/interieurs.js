@@ -659,7 +659,7 @@ const gymExtra = (T = ROCK) => (g, room) => {
 };
 DEFS.arene = { name: 'Arène de Galetville', w: 52, d: 76, floor: ['pierre'], wall: '#7d7264', low: '#5a5046', wallH: 14, windows: 0, door: 8, music: 'tropical', extra: gymExtra(ROCK) };
 DEFS.centre.model = { src: 'assets/pokecenter-rse/scene.gltf', depth: 26, closeRight: 'Wall', closeW: 3.6, wallT: 1.7, panel: { u: [0, 0.125], v: [0.5, 0.719], w: 3.467 }, panelSide: { u: [0.25, 0.375], v: [0.5, 0.719], w: 3.467 }, enclose: { wall: '#f6ecdf', low: '#e07a2e', ceil: '#f2dcc2' }, posters: [CARTE('pika'), CARTE('meganium')], hide: ['TY_Chansey', 'Occlusion'],
-  npcAt: { joelle: [1.9, -9.6, 0], capa: [-8.2, -9.4, 0.25] },   // derrière le comptoir : l'infirmière entre la machine de soin et le PC, Mémoria dans l'aile gauche
+  npcAt: { joelle: [1.0, -9.6, 0], capa: [3.3, -9.6, -0.2] },   // derrière le comptoir, dans le passage libre à droite de la machine de soin (l'aile gauche est pleine : Mémoria y était coincée dans le meuble)
   solid: [['Balcony'], ['Bookshelf'], ['HealingMachine'], ['PC_02'], ['Tree'], ['Table'], ['Chair_01'], ['Chair_02'], ['Chair_03'], ['Chair_04'], ['Chair_05'], ['Chair_06'], ['Escalator', 0.4]] };
 // les Boutiques : le même bâtiment, tout en bleu ; plus de machine de soin ni de Leuphorie, les sièges passent à gauche (l'escalator à droite)
 DEFS.boutique.model = { ...DEFS.centre.model, posterZr: -6.6, recolor: toBlue, hide: ['TY_Chansey', 'Occlusion', 'HealingMachine_GRP'], mirror: ['TableChair_GRP', 'Escalator'],
@@ -717,6 +717,9 @@ DEFS.arene7 = { name: 'Arène de Sables-d\'Or', w: 52, d: 76, floor: ['carreaux'
 DEFS.centre7 = { ...DEFS.centre, name: 'Centre Pokémon de Sables-d\'Or', ox: 8020 };
 DEFS.boutique7 = { ...DEFS.boutique, name: 'Boutique de Sables-d\'Or', ox: 8160 };
 DEFS.arene7.art = { banners: ['arcanin', 'darkrai', 'lunala', 'mimiki'] };
+DEFS.centre8 = { ...DEFS.centre, name: 'Centre Pokémon de Lumibrise', ox: 8300 };
+DEFS.boutique8 = { ...DEFS.boutique, name: 'Boutique de Lumibrise', ox: 8440 };
+DEFS.centre8.art = { frames: [CARTE('mew'), CARTE('arceus')], gap: 20, y: 4.2, side: [CARTE('rayquaza'), CARTE('dialga')] };
 DEFS.centre7.art = { frames: [CARTE('arcanin'), CARTE('mimiki')], gap: 20, y: 4.2, side: [CARTE('zarbi'), CARTE('toutenkafer')] };
 
 /* =====================================================================

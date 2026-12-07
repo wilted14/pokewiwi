@@ -623,7 +623,7 @@ async function voyage(from, to, opts) {
     ADV.ride = null; ADV.cine = null; G.dimK = 0; showWorld(); cleanUi();
     if (SPC) SPC.g.visible = false;
     for (const r of [from.rocket, to.rocket]) if (r) { r.userData.setThrust(0); r.userData.busy = false; }
-    unseat(); p.tpos.copy(to.ramp); p.tyaw = to.face; p.camYaw = to.face; p.camPitch = 0.32; p.camDist = 12;
+    unseat(); p.tpos.copy(to.ramp); p.tyaw = to.face; p.camYaw = to.camYaw != null ? to.camYaw : to.face; p.camPitch = 0.32; p.camDist = 12;
     A.X().snapCam && A.X().snapCam();
     ADV.rideZone = prevZone || null; ADV.music = null;
     if (song) setTimeout(() => song.stop(2.4), 3500);

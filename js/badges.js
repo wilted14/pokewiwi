@@ -10,8 +10,8 @@ export const BADGES = [
   { id: 'cassoulet', name: 'Cassoulet', type: 'Feu', col: '#e8742c', ic: '🍲', img: 'assets/badges/cassoulet.png' },
   { id: 'harmonie', name: 'Harmonie', type: 'Combat', col: '#e0a020', ic: '🥊', img: 'assets/badges/harmonie.png' },
   { id: 'givredragon', name: 'Givredragon', type: 'Dragon / Glace', col: '#6ad0ff', ic: '❄️', img: 'assets/badges/givredragon.png' },
-  { id: 'mirage', name: 'Mirage', type: 'Spectre', col: '#a070ff', ic: '👻', img: 'assets/badges/mirage.svg' },
-  { id: 'b8', name: '???', type: '?', col: '#555', ic: '' },
+  { id: 'mirage', name: 'Mirage', type: 'Spectre', col: '#a070ff', ic: '👻', img: 'assets/badges/mirage.png' },
+  { id: 'spatial', name: 'Spatial', type: 'Plante / Acier', col: '#7a5aff', ic: '🪐', img: 'assets/badges/spatial.png' },
 ];
 export const badgeById = id => BADGES.find(b => b.id === id);
 /** petite image du badge (ou son emoji s'il n'a pas encore d'image) */

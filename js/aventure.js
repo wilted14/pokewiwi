@@ -32,7 +32,7 @@ import { chooseStarter } from './starter.js';
 import { levelCap } from './regles.js';
 import { badgeAward } from './badges.js';
 import { initGare, gareWD, garePlateau, gareDip, gareBlocked, gareTint, gareClear, fenceSkip, gareZone, garePatches, buildGare, gareSync, gareUpdate, gareNpcs, gareWalkers, gareObjective } from './gare.js';
-import { PLANET_X, planetH, planetWD, planetBlocked, planetZone, planetGround } from './planete.js';
+import { PLANET_X, planetH, planetWD, planetBlocked, planetZone, planetGround, planeteNpcs, planeteWalkers } from './planete.js';
 import { NORD_Z, initNeige, neigeWD, neigeH, aeroFlat, neigeBlocked, neigeSurface, neigeGround, neigeZone, neigeFenceSkip, neigePatches, buildNeige, neigeSync, neigeUpdate, neigeNpcs, neigeWalkers, neigeObjective } from './neige.js';
 import { initSable, sablePatches, buildSable, sableSync, sableUpdate, sableNpcs, sableWalkers, sableObjective } from './sable.js';
 import { initQG, buildQG, qgSync, qgUpdate, qgNpcs, qgWalkers, qgObjective, qgSceneChars } from './qg.js';
@@ -1972,7 +1972,7 @@ function walkW(npc, x, z, speed = 6) {
 const groundOf = (npc, x, z) => npc.room && ROOMS[npc.room] ? ROOMS[npc.room].y + (npc.yOff || 0) : REGION.heightFn(x, z);
 function giveItem(id, n = 1) { const p = P(); p.items[id] = (p.items[id] || 0) + n; Sound.item && Sound.item(); }
 function heal(where) { const p = P(); healAll(p); p.adv.heal = where; Sound.heal(); X.updateHUD(true); }
-const HEALS = { centre: ['centre', 'au Centre Pokémon de Galetville'], centre2: ['centre2', 'au Centre Pokémon de Port-Brume'], centre3: ['centre3', 'au Centre Pokémon du Mont-Éclair'], centre4: ['centre4', 'au Centre Pokémon de Castelmijot'], centre5: ['centre5', 'au Centre Pokémon de Lacsérène'], centre6: ['centre6', 'au Centre Pokémon de Cimegivre'], centre7: ['centre7', "au Centre Pokémon de Sables-d'Or"], maison: ['maison_joueur', 'chez toi, à Bourg-Pépère'] };
+const HEALS = { centre: ['centre', 'au Centre Pokémon de Galetville'], centre2: ['centre2', 'au Centre Pokémon de Port-Brume'], centre3: ['centre3', 'au Centre Pokémon du Mont-Éclair'], centre4: ['centre4', 'au Centre Pokémon de Castelmijot'], centre5: ['centre5', 'au Centre Pokémon de Lacsérène'], centre6: ['centre6', 'au Centre Pokémon de Cimegivre'], centre7: ['centre7', "au Centre Pokémon de Sables-d'Or"], centre8: ['centre8', 'au Centre Pokémon de Lumibrise'], maison: ['maison_joueur', 'chez toi, à Bourg-Pépère'] };
 /* la ligne Express (gare.js) : on lui prête les outils d'aventure.js, puis on ajoute ses personnages */
 initGare({ RX, RZ, REGION, ADV, L, heightLocal, addFloor, solid, addDoor, pokeCenter, shop, styledHouse, kprop, signpost, mon, talk, chat, say, ask, closeDialog, fade, setRoom, P, F, face, walkW, talkJoelle, talkCapa, talkRevendeur, X: () => X });
 NPC_DEFS.push(...gareNpcs(C)); WALKERS.push(...gareWalkers());
@@ -1982,15 +1982,16 @@ NPC_DEFS.push(...neigeNpcs(C)); WALKERS.push(...neigeWalkers());
 /* les Sables d'Or (sable.js) : Route 7, Sables-d'Or et l'Arène de Mcrk9 */
 initSable({ RX, RZ, REGION, ADV, L, heightLocal, addFloor, solid, addDoor, pokeCenter, shop, kprop, signpost, mon, talk, chat, say, ask, closeDialog, fade, setRoom, P, F, face, walkW, talkJoelle, talkCapa, talkRevendeur, X: () => X, C });
 NPC_DEFS.push(...sableNpcs(C)); WALKERS.push(...sableWalkers());
-initQG({ RX, RZ, REGION, ADV, L, heightLocal, addFloor, solid, addDoor, mon, talk, chat, say, ask, closeDialog, fade, setRoom, P, F, face, walkW, X: () => X, C });   // après le 7e badge : la foreuse, le QG Flichte, les combats Duo
+initQG({ RX, RZ, REGION, ADV, L, heightLocal, addFloor, solid, addDoor, pokeCenter, shop, kprop, signpost, mon, talk, chat, say, ask, closeDialog, fade, setRoom, P, F, face, walkW, talkJoelle, talkCapa, talkRevendeur, X: () => X, C });   // après le 7e badge : la foreuse, le QG Flichte, les combats Duo
 NPC_DEFS.push(...qgNpcs(C)); WALKERS.push(...qgWalkers());
+NPC_DEFS.push(...planeteNpcs(C)); WALKERS.push(...planeteWalkers());   // Lumibrise, la ville de la planète
 initFossiles({ RX, RZ, REGION, ADV, heightLocal, talk, say, ask, closeDialog, P, F, X: () => X });
 NPC_DEFS.push(...fossileNpcs());   // le Maître des fossiles, dans chaque ville
 // le comptoir de rachat, à gauche dans chaque Boutique : on y vend ses Pokémon et les trouvailles des îles
-for (const [room, name, f] of [['boutique', 'Gaëlle', 1], ['boutique2', 'Yannick', 0], ['boutique3', 'Ohmine', 1], ['boutique5', 'Hiro', 0], ['boutique6', 'Sigrid', 1], ['boutique7', 'Karim', 0]])
+for (const [room, name, f] of [['boutique', 'Gaëlle', 1], ['boutique2', 'Yannick', 0], ['boutique3', 'Ohmine', 1], ['boutique5', 'Hiro', 0], ['boutique6', 'Sigrid', 1], ['boutique7', 'Karim', 0], ['boutique8', 'Nadia', 1]])
   NPC_DEFS.push({ id: 'rachat' + room.slice(8), name, title: f ? 'Acheteuse' : 'Acheteur', look: f ? { model: 'woman3', colors: { Shirt: '#f2b632' } } : { model: 'man', colors: { Shirt: '#f2b632', Pants: '#1d3f6e', Hair: '#2b1d14' } }, room, at: [-19.5, -7.6, 0], talk: talkRachat });
 // le vendeur de CT stratégiques, tout à droite dans chaque Boutique : il arrive avec le 6e badge
-for (const [room, name] of [['boutique', 'Silvère'], ['boutique2', 'Maëlys'], ['boutique3', 'Volt'], ['boutique5', 'Ren'], ['boutique6', 'Ingrid'], ['boutique7', 'Tarik']])
+for (const [room, name] of [['boutique', 'Silvère'], ['boutique2', 'Maëlys'], ['boutique3', 'Volt'], ['boutique5', 'Ren'], ['boutique6', 'Ingrid'], ['boutique7', 'Tarik'], ['boutique8', 'Kaël']])
   NPC_DEFS.push({ id: 'ctv' + room.slice(8), ctv: true, name, title: 'Vendeur de CT', look: { model: 'man', colors: { Shirt: '#7b3fd6', Pants: '#22223a', Hair: '#1a1a1a' } }, room, at: [21.4, -1, -Math.PI / 2], reach: 6, when: f => !!f.badge6, talk: talkCT });
 async function talkCT(npc) {
   const first = !F()['vu_' + npc.id]; F()['vu_' + npc.id] = true;

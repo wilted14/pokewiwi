@@ -52,3 +52,6 @@ Voyage dans l'espace (assets/espace, licence CC-BY-4.0 : les auteurs doivent êt
 - « Need some space? » (la galaxie) — Loïc Norgeot — https://sketchfab.com/3d-models/need-some-space-d6521362b37b48e3a82bce4911409303 — CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
 - « Theia Prime C: Custom Sci-Fi Planet system » (la planète Lumibrise et ses lunes, textures réduites) — ADITYA 3D — https://sketchfab.com/3d-models/theia-prime-c-custom-sci-fi-planet-system-e6c73a817fde439793c5ffa020f4373c — CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
 - La fusée LUMI-1 est modélisée directement dans le code (js/espace.js).
+
+Lumibrise, la ville (assets/lumibrise, licence CC-BY-4.0 : les auteurs doivent être cités)
+- « Planet Express » (le spatioport de Lumibrise, sans logos ni décor d’origine, retouché) — drnoltze — https://sketchfab.com/3d-models/planet-express-38dceb6ed31e425595a953b14ae96ea2 — CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
