@@ -18,7 +18,8 @@ for (const S of ['L', 'R']) {
 /* pour aligner les directions des os (bras le long du corps → bras en T du modèle VRoid) : os → os « enfant » visé */
 const AIM = {};
 for (const S of ['L', 'R']) {
-  Object.assign(AIM, { ['Shoulder' + S]: 'UpperArm' + S, ['UpperArm' + S]: 'LowerArm' + S, ['LowerArm' + S]: 'Wrist' + S, ['Wrist' + S]: 'Middle1' + S,
+  // (pas les clavicules : celles des modèles Quaternius montent en biais, recopiées elles haussaient les épaules et cachaient le cou)
+  Object.assign(AIM, { ['UpperArm' + S]: 'LowerArm' + S, ['LowerArm' + S]: 'Wrist' + S, ['Wrist' + S]: 'Middle1' + S,
     ['UpperLeg' + S]: 'LowerLeg' + S, ['LowerLeg' + S]: ['Foot' + S, `J_Bip_${S}_Foot`] });
   for (const q of ['Index', 'Middle', 'Ring', 'Pinky', 'Thumb']) { AIM[q + 1 + S] = q + 2 + S; AIM[q + 2 + S] = q + 3 + S; }
 }
