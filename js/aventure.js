@@ -1553,10 +1553,6 @@ function townLife(group) {
   };
   const FOODS = (lx, lz, ry, y, list, w = 3.4) => list.forEach((f, i) => { const t = list.length > 1 ? i / (list.length - 1) : 0.5, [ox, oz] = off(ry, -w / 2 + t * w, (i % 2 ? -0.35 : 0.25)); A('food/' + f, lx + ox, lz + oz, R() * TAU, { abs: y, h: (FOOD_H[f] || 0.5) * 1.5, minOutline: 0.6 }); });
   const STALL = (lx, lz, ry, v, foods) => { A('etal' + v, lx, lz, ry, { r: 2.6, spot: 3.5 }); FOODS(lx, lz, ry, H(lx, lz) + 1.38, foods); };
-  const KIOSK = (lx, lz, ry, v, lines, style) => {
-    A('kiosque' + v, lx, lz, ry, { r: 3.4, spot: 4.5 });
-    const s = fancySign(lines, style, 4.8), [ox, oz] = off(ry, 0, 2.12); s.position.set(RX + lx + ox, H(lx, lz) + 4.45, RZ + lz + oz); s.rotation.y = ry; s.scale.setScalar(0.92); group.add(s);
-  };
   const TABLE = (lx, lz, ry = 0, foods = ['cup-coffee', 'croissant'], umb = true) => { A('table', lx, lz, ry, { r: 1.7 }); if (umb) A('parasolT', lx, lz, ry); FOODS(lx, lz, ry, H(lx, lz) + 1.2, foods, 0.8); };
   const BENCH = (lx, lz, ry) => A('kay/bench', lx, lz, ry, { h: 0.72, r: 1.3 });   // banc à taille humaine : assise à 0,72 m
   const TREEBOX = (lx, lz, k = 'tree', cols = FLOWERS) => {
@@ -1620,7 +1616,6 @@ function townLife(group) {
   /* ================= GALETVILLE ================= */
   zone();
   // Café du Roc (terrasse, parasols, croissants « en pierre »)
-  KIOSK(-55, -194, Math.PI / 2, 3, ['Café du Roc', 'Croissants en pierre (tendres)'], 'route');
   TABLE(-45, -198); TABLE(-45, -188, 0.4, ['cup-coffee', 'donut-sprinkles']); TABLE(-36, -193, 0.2, ['cup-coffee', 'cupcake']); TABLE(-36, -183, 0.6, ['croissant', 'cup-coffee']);
   MON(66, -49, -187.4, ['Machoc porte trois plateaux à la fois. Il n\'en a jamais fait tomber un seul. Enfin, presque.']);
   MON(58, -41.6, -199.6, ['Caninos attend sous la table qu\'un croissant tombe. Il est très patient.']);
@@ -1634,7 +1629,6 @@ function townLife(group) {
   for (const [k, x, z] of [['barrel', 31.2, -197.5], ['crate', 31.4, -194.6], ['crate-bottles', 63.6, -197], ['barrel', 63.6, -194.4]]) A('pirate/' + k, x, z, R() * TAU, { h: k === 'barrel' ? 1.6 : 1.2, r: 0.9 });
   MON(37, 42, -192.8, ['Goupix surveille les pommes. Il prétend être le vigile du marché.'], { size: 1.3 });
   // le fleuriste
-  KIOSK(61, -133, -Math.PI / 2, 0, ['Fleuriste', 'Bouquets de Bulbi'], 'centre');
   for (const [x, z] of [[57.5, -127.5], [57.5, -138.5], [55.4, -126.6], [55.4, -139.4]]) { A('nature/pot_large', x, z, 0, { h: 0.9 }); if (ALOES) A(aloeKey(), x, z, R() * TAU, { abs: H(x, z) + 0.75, h: 1.1, minOutline: 9 }); else for (let i = 0; i < 4; i++) A(FLOWERS[(R() * 9) | 0], x + (R() - 0.5) * 1.2, z + (R() - 0.5) * 1.2, R() * TAU, { abs: H(x, z) + 0.8, h: 0.9, minOutline: 9 }); }
   MON(43, 55.6, -130.6, ['Mystherbe s\'est planté dans un pot pour se faire passer pour une fleur. Ça marche plutôt bien.'], { size: 1.2 });
   // le dojo de plein air (Kévin)
@@ -1662,7 +1656,6 @@ function townLife(group) {
   for (const [k, x, z, y] of [['crate', 50, -842], ['crate', 50.2, -842, 1.15], ['crate', 51.8, -840.2], ['barrel', 73.5, -840], ['barrel', 72.6, -843.4], ['chest', 47.4, -839.4]]) A('pirate/' + k, x, z, R() * TAU, { h: k === 'barrel' ? 1.6 : k === 'chest' ? 1.4 : 1.2, y, r: y ? 0 : 0.9 });
   A('pirate/cannon', 77, -838, 0.2, { s: 1.6, r: 1.4 }); A('bouee', 53, -844, 0); A('bouee', 69.5, -844, 0);
   // crêperie « Ressac » et sa terrasse
-  KIOSK(116, -736, -Math.PI / 2, 1, ['Crêperie Ressac', 'Crêpes au sel de mer'], 'boutique');
   TABLE(105, -727, 0.2, ['pie', 'soda']); TABLE(105, -745, 0.5, ['cupcake', 'cup-coffee']); TABLE(98, -736, 0.1, ['donut-sprinkles', 'soda']);
   MON(278, 103.6, -749.6, ['Goélise lorgne la crêpe du voisin. Il prépare son coup depuis vingt minutes.'], { size: 1.4 });
   // coin des pêcheurs (barque en réparation, Ramoloss qui pêche dans une flaque)
@@ -1695,7 +1688,6 @@ function townLife(group) {
   for (const [x, f, v] of [[34, 0.18, 0], [35.4, 0.2, 1], [36.8, 0.18, 2]]) A('surf' + v, x, SZ(x, f), 0.1);
   A('pirate/boat-row-large', 79, SZ(79, 0.78), 0.5, { s: 1.6, r: 2.6 }); A('pirate/boat-row-small', 88, SZ(88, 0.8), -0.4, { s: 1.6, r: 2.4 }); A('nature/canoe', 101, SZ(101, 0.6), 1.2, { s: 5 });
   A('pirate/rocks-sand-a', -20, SZ(-20, 0.75), 0.4, { h: 3.2, r: 2.4 }); A('pirate/rocks-sand-c', 111, SZ(111, 0.55), 1.2, { h: 2.6, r: 2 }); A('pirate/patch-sand-foliage', -1, SZ(-1, 0.05), 0.3, { s: 1.2, minOutline: 9, r: 3.4 }); A('pirate/patch-sand-foliage', 94, SZ(94, 0.12), 2.1, { s: 1.2, minOutline: 9, r: 3.4 });   // dunes : à l'écart des gens, et on ne marche pas dedans
-  KIOSK(14, SZ(14, 0) + 1, 0, 0, ['Glaces', 'Parfum Fraise-Bulbizarre'], 'centre');
   FOODS(14, SZ(14, 0) + 2.6, 0, H(14, SZ(14, 0) + 1) + 1.42, ['ice-cream', 'ice-cream', 'cupcake', 'ice-cream'], 3);
   MON(98, -16.5, SZ(-16.5, 0.6), ['Krabby fait des bulles et claque des pinces. Il veut que tu partes de SON rocher.'], { size: 1.3 });
   MON(120, 70.5, SZ(70.5, 0.9), ['Stari clignote doucement. On dirait qu\'il envoie un message en morse…'], { size: 1.2 });
@@ -1725,7 +1717,6 @@ function townLife(group) {
   for (const x of [-284.5, -280.5]) A('borne', x, -352, Math.PI, { r: 0.7 });
   MON(81, -282.5, -355.5, ['Magnéti se recharge à la borne. Batterie : 87 %.'], { mode: 'float', size: 1.4 });
   // Café Volt
-  KIOSK(-268, -418, -Math.PI / 2, 2, ['Café Volt', 'Expresso à 10 000 volts'], 'arene_elec');
   TABLE(-275.5, -411, 0.3, ['cup-coffee', 'soda']); TABLE(-275.5, -429, 0.1, ['cup-coffee', 'donut-sprinkles']);
   MON(239, -271, -412.4, ['Élekid fait tourner ses bras comme une dynamo. Le café est toujours chaud grâce à lui.'], { size: 1.3 });
   // bancs autour de la fontaine
@@ -1736,7 +1727,6 @@ function townLife(group) {
   field(-310, -395, 70, 70, 40, YELLOWS, 0.7, 1.0); field(-250, -350, 10, 20, 26, YELLOWS); field(-375, -455, 6, 12, 20, YELLOWS);
   monStatue(group, RX - 322, H(-322, -366), RZ - 366, 0, 25, 5, 'or'); REGION.colliders.push({ x: RX - 322, z: RZ - 366, r: 3 }); BUILD_SPOTS.push([-322, -366, 4]);
   ADV.signs.push({ x: RX - 322, z: RZ - 362.5, lines: ['« Pikachu d\'or, protecteur du Mont-Éclair ».', 'Les habitants le frottent pour avoir de la chance. Il est tout lisse au niveau des joues.'] });
-  KIOSK(-352, -447, 0, 2, ['Arcade Volt', 'Record : 999 999 points'], 'arene_elec');
   for (const [x, z] of [[-276, -440], [-356, -372], [-262, -372], [-300, -366]]) TREEBOX(x, z, 'tree', YELLOWS);
   SIGN(-372, -362, Math.PI / 2, ['Ferme solaire du Mont-Éclair', 'Fonctionne aussi la nuit (grâce aux Pokémon Électrik).']);
 
@@ -2945,6 +2935,25 @@ function addSeat(d, char, hl = null) {
   else g.add(benchModel(top));   // un vrai banc (le modèle 3D du jeu), à la hauteur des hanches
   const local = parent.worldToLocal(pos.clone()); g.position.copy(local); g.position.y -= 0.02; g.rotation.y = cg.rotation.y; parent.add(g); SEATS.set(d.id, g);
 }
+/** assis sur un banc (ou une chaise) du décor : on mesure la hauteur de l'assise sous ses hanches et il s'y pose
+    (le banc peut finir de se charger après lui : on réessaie quelques fois) */
+function fitSeat(d, char, tries = 6) {
+  setTimeout(() => {
+    const g = char.group; if (!g.parent || char.base !== 'sit') return;
+    g.updateMatrixWorld(true); let hip = null; g.traverse(o => { if (!hip && o.isBone && /hips|pelvis/i.test(o.name)) hip = o; });
+    if (!hip) return;
+    const hp = hip.getWorldPosition(new THREE.Vector3()), root = d.room && ROOMS[d.room] ? ROOMS[d.room].group : REGION.group, box = new THREE.Box3(), cands = [];
+    root.traverse(o => {
+      if (!o.isMesh || o.isSkinnedMesh || !o.visible || !o.geometry) return;
+      for (let p = o; p; p = p.parent) if (p === g) return;
+      if (o.isInstancedMesh) { if (!o.boundingBox) o.computeBoundingBox(); box.copy(o.boundingBox); } else { if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); box.copy(o.geometry.boundingBox); }
+      box.applyMatrix4(o.matrixWorld);
+      if (hp.x > box.min.x && hp.x < box.max.x && hp.z > box.min.z && hp.z < box.max.z && box.max.y > g.position.y + 0.25) cands.push(o);
+    });
+    const hit = new THREE.Raycaster(new THREE.Vector3(hp.x, hp.y + 0.05, hp.z), new THREE.Vector3(0, -1, 0), 0, 1.5).intersectObjects(cands, false).find(h => h.point.y - g.position.y > 0.25);
+    if (hit) char.reseat(hit.point.y - g.position.y); else if (tries > 1) fitSeat(d, char, tries - 1);
+  }, 1500);
+}
 /** un objet (pilier, palmier, rocher…) occupe la place : on décale le personnage vers l'endroit libre le plus proche */
 function freeAt(isl, x, z, rr = 0.55) {
   if (isl.walkable && !isl.walkable(x, z)) return false;
@@ -2978,7 +2987,7 @@ export async function spawnNPCs() {
     char.group.position.copy(d.room ? ROOMS[d.room].toWorld(lx, lz) : L(lx, lz)); char.group.rotation.y = ry;
     if (d.dy) char.group.position.y += d.dy; if (d.sitStyle) char.sitStyle = d.sitStyle; if (d.pose) char.setBase(d.pose);
     if (d.seat) addSeat(d, char);
-    else if (d.pose === 'sit') { const k = d.sitShift ?? 0.68; char.group.position.x += Math.sin(ry) * k; char.group.position.z += Math.cos(ry) * k; }   // assis sur un banc : les hanches (0,73 m derrière les pieds) tombent sur l'assise
+    else if (d.pose === 'sit') { const k = d.sitShift ?? 0.68; char.group.position.x += Math.sin(ry) * k; char.group.position.z += Math.cos(ry) * k; fitSeat(d, char); }   // assis sur un banc : les hanches (0,73 m derrière les pieds) tombent sur l'assise
     else if (!d.pose && !rov) nudgeFree(char.group.position, d.room ? ROOMS[d.room] : REGION);
     const npc = { ...d, char, home: char.group.position.clone(), ry };
     if (d.when && !d.when(f)) char.group.visible = false;

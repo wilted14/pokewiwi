@@ -148,6 +148,8 @@ function headLook(c, bones, group, dt, ownAdd) {
 
 /* ---------- Création d'un personnage ---------- */
 const live = new Set();
+/* assise par défaut (le banc du jeu : 0,64 m) et épaisseur des fesses sous l’articulation de la hanche */
+const SEAT_H = 0.64, BUTT_R = 0.13;
 /* pose « assis » fabriquée pour les modèles qui n'ont pas d'animation assise : on plie les hanches et les genoux par-dessus
    l'animation de repos. Les angles des jambes sont calculés avec la longueur des os pour que les pieds touchent le sol
    quelle que soit la hauteur de l'assise. Deux styles :
@@ -164,18 +166,49 @@ function fakeSitPose(model, group, style = 'droit', m = null, sc = 1) {
     if (prev) prev[1].premultiply(q); else out.push([b, q, b.quaternion.clone(), new THREE.Quaternion(2, 0, 0, 0)]); };
   const lazy = style === 'detendu';
   // jambes : a = cuisse inclinée vers le bas (depuis l'horizontale), b = tibia penché vers l'avant (depuis la verticale)
+  // assise basse (banc) : les genoux remontent à peine au-dessus des hanches et les tibias partent vers l'avant, les pieds restent au sol
   let a = 0, bk = lazy ? 0.55 : 0.08;
-  if (m && m.thigh > 0.1) { const H = m.seatHip - m.hipOff; a = Math.asin(Math.max(-0.12, Math.min(0.75, (H - m.foot - m.shin * Math.cos(bk)) / m.thigh))); }
+  if (m && m.thigh > 0.1) {
+    const H = m.seatHip - m.hipOff; let sa = (H - m.foot - m.shin * Math.cos(bk)) / m.thigh;
+    if (sa < -0.12) { sa = -0.12; bk = Math.acos(Math.max(0.35, Math.min(1, (H - m.thigh * sa - m.foot) / m.shin))); }
+    a = Math.asin(Math.max(-0.12, Math.min(0.75, sa)));
+  }
+  const bone = keys => keys.map(k => B[k]).find(Boolean);
+  const LEG = s => { const side = s === 'l' ? 'left' : 'right'; return [[`upperleg${s}`, `${side}upleg`, `jbip${s}upperleg`], [`lowerleg${s}`, `${side}leg`, `jbip${s}lowerleg`]]; };
   for (const s of ['l', 'r']) {
-    const side = s === 'l' ? 'left' : 'right', sg = s === 'l' ? 1 : -1;
-    add([`upperleg${s}`, `${side}upleg`, `jbip${s}upperleg`], -(Math.PI / 2 - a)); add([`lowerleg${s}`, `${side}leg`, `jbip${s}lowerleg`], Math.PI / 2 - a - bk);
-    if (lazy) {
-      add([`upperleg${s}`, `${side}upleg`, `jbip${s}upperleg`], sg * 0.1, AX.y);   // genoux un peu écartés
-      add([`upperarm${s}`, `${side}arm`, `jbip${s}upperarm`], 0.55); add([`upperarm${s}`, `${side}arm`, `jbip${s}upperarm`], sg * 0.32, AX.z);   // bras en arrière, mains sur le banc
-      add([`lowerarm${s}`, `${side}forearm`, `jbip${s}lowerarm`], -0.12);
-    } else { add([`upperarm${s}`, `${side}arm`, `jbip${s}upperarm`], -0.22); add([`lowerarm${s}`, `${side}forearm`, `jbip${s}lowerarm`], -0.85); }
+    const sg = s === 'l' ? 1 : -1, [ul, ll] = LEG(s);
+    add(ul, -(Math.PI / 2 - a)); add(ll, Math.PI / 2 - a - bk);
+    if (lazy) add(ul, sg * 0.1, AX.y);   // genoux un peu écartés
   }
   if (lazy) { add(['jbipcspine', 'spine', 'abdomen'], -0.2); add(['jbipcneck', 'neck'], 0.12); }   // buste en arrière, la tête reste droite
+  // les mains posées sur les genoux : petite cinématique inverse à deux os (bras, avant-bras) vers le dessus de chaque genou
+  const gInvM = new THREE.Matrix4().copy(group.matrixWorld).invert();
+  const P = b => b.getWorldPosition(new THREE.Vector3()).applyMatrix4(gInvM);
+  const Q = b => b.getWorldQuaternion(new THREE.Quaternion()).premultiply(gInv);
+  const rotOf = b => { const o = out.find(x => x[0] === b); if (!o) return new THREE.Quaternion(); return Q(b).multiply(o[1]).multiply(Q(b).invert()); };   // rotation (repère du perso) déjà donnée à cet os
+  const spine = bone(['jbipcspine', 'spine', 'abdomen']), qs = spine ? rotOf(spine) : new THREE.Quaternion(), ps = spine ? P(spine) : new THREE.Vector3();
+  const bent = v => v.sub(ps).applyQuaternion(qs).add(ps);   // position après le buste penché (style détendu)
+  for (const s of ['l', 'r']) {
+    const side = s === 'l' ? 'left' : 'right', sg = s === 'l' ? 1 : -1, [ulK, llK] = LEG(s);
+    const ub = bone([`upperarm${s}`, `${side}arm`, `jbip${s}upperarm`]), fb = bone([`lowerarm${s}`, `${side}forearm`, `jbip${s}lowerarm`]), hb = bone([`hand${s}`, `${side}hand`, `jbip${s}hand`]);
+    const ulb = bone(ulK), knb = bone(llK);
+    if (!ub || !fb || !hb || !ulb || !knb) continue;
+    // le genou, une fois la cuisse pliée
+    const pu = P(ulb), knee = P(knb).sub(pu).applyQuaternion(rotOf(ulb)).add(pu);
+    const T = lazy ? pu.clone().lerp(knee, 0.72) : knee.clone();
+    T.y += 0.1 * sc; T.z -= (lazy ? 0.02 : 0.09) * sc; T.x -= sg * 0.03 * sc;   // la main posée sur le dessus du genou (un peu en arrière de la rotule, les doigts dessus)
+    const S = bent(P(ub)), E = bent(P(fb)), W = bent(P(hb)), L1 = S.distanceTo(E), L2 = E.distanceTo(W);
+    const toT = T.clone().sub(S), d = Math.min(Math.max(toT.length(), 0.05), (L1 + L2) * 0.995), dir = toT.normalize();
+    const cosA = Math.max(-1, Math.min(1, (L1 * L1 + d * d - L2 * L2) / (2 * L1 * d))), sinA = Math.sqrt(1 - cosA * cosA);
+    const pole = new THREE.Vector3(sg * 0.55, -0.25, -1).normalize(), perp = pole.sub(dir.clone().multiplyScalar(pole.dot(dir))).normalize();   // coude vers l'arrière et un peu dehors
+    const eDir = dir.clone().multiplyScalar(cosA).add(perp.multiplyScalar(sinA)), E2 = S.clone().add(eDir.clone().multiplyScalar(L1));
+    const qU = new THREE.Quaternion().setFromUnitVectors(E.clone().sub(S).normalize(), eDir);
+    const f1 = W.clone().sub(E).normalize().applyQuaternion(qU), qF = new THREE.Quaternion().setFromUnitVectors(f1, T.clone().sub(E2).normalize());
+    // en rotations locales des os (le buste penché est déjà compté dans la rotation du parent)
+    const Wu = qs.clone().multiply(Q(ub)), Wf = qU.clone().multiply(qs).multiply(Q(fb));
+    out.push([ub, Wu.clone().invert().multiply(qU).multiply(Wu), ub.quaternion.clone(), new THREE.Quaternion(2, 0, 0, 0)]);
+    out.push([fb, Wf.clone().invert().multiply(qF).multiply(Wf), fb.quaternion.clone(), new THREE.Quaternion(2, 0, 0, 0)]);
+  }
   return out.length >= 4 ? out : null;
 }
 /** applique (on) ou retire la pose assise fabriquée ; un os que l'animation ne touche pas garde sa rotation d'origine (pas d'accumulation) */
@@ -294,8 +327,10 @@ export async function makeChar(def) {
       const L = o => group.worldToLocal(o.getWorldPosition(new THREE.Vector3())), h = L(hip), kn = L(knee), ft = L(foot), ul = uleg ? L(uleg) : h;
       if (kn.y - ft.y < 0.2 || h.y < kn.y) return;
       const s = def.scale || 1, shin = kn.y - ft.y, footY = Math.max(0, ft.y);
-      this._sitM = { y0: model.position.y, z0: model.position.z, hy: h.y, hz: h.z, shin, foot: footY, thigh: Math.max(0, ul.y - kn.y), hipOff: Math.max(0, h.y - ul.y), seatHip: Math.max(0.84 * s, shin + footY) };
+      this._sitM = { y0: model.position.y, z0: model.position.z, hy: h.y, hz: h.z, shin, foot: footY, thigh: Math.max(0, ul.y - kn.y), hipOff: Math.max(0, h.y - ul.y), seatHip: (this.seatH ?? SEAT_H) + Math.max(0, h.y - ul.y) + BUTT_R * s };   // les hanches juste au-dessus de l’assise : fesses posées sur le banc
     },
+    /** hauteur de l'assise sous le personnage (mesurée sur le vrai banc) : il s'y pose, les pieds au sol */
+    reseat(h) { if (!(h > 0.25 && h < 1.3) || Math.abs((this.seatH ?? SEAT_H) - h) < 0.015) return; this.seatH = h; this._reseat = true; },
     _sitDrop(on) {
       const m = this._sitM; if (!m || !this.fakeSit) return;
       if (!on) { model.position.y = m.y0; model.position.z = m.z0; return; }
@@ -322,6 +357,9 @@ export async function makeChar(def) {
       for (const a of own) { if (a[0].quaternion.equals(a[2])) a[0].quaternion.copy(a[1]); else a[1].copy(a[0].quaternion); }
       if (amp) ample(this, dt);
       if (this.trackSteps && (this.base === 'walk' || this.base === 'run')) this._feet();
+      if (this._reseat && this.base === 'sit' && this.fakeSit) {   // nouvelle hauteur d’assise (banc mesuré sous le personnage) : on refait la pose
+        this._reseat = false; this._sitDrop(false); this._sitMeasure(); this.fakeSit = fakeSitPose(model, group, this.sitStyle, this._sitM, def.scale || 1) || this.fakeSit; for (const f of this.fakeSit) ownAdd(f[0]); this._sitDrop(true);
+      }
       if (this.base === 'sit' && this.fakeSit) applyFakeSit(this.fakeSit);
       if (bones.head && (this.lookAtPt || this._hl)) headLook(this, bones, group, dt, ownAdd);
       for (const a of own) a[2].copy(a[0].quaternion);
