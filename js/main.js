@@ -29,6 +29,7 @@ import { loadFrames, withFx, plateHTML } from './hud-types.js';
 import { openRelearn, askLearn } from './combat-ui.js';
 import { initCombat, startBattle, battleKey, battleCamera, updateBattle, renderHudTeam, openTeam, openDex, prepPlayer, healAll, teamOf, inTeam, toggleTeam, HEAL_SHOP } from './combat-ui.js';
 import { monValue, fmt, STARS, RARITY_NAME, SIZE, rankOf, ballById } from './economy.js';
+import { createFinder, pinButton } from './tri-pokemon.js';
 import { Sound } from './audio.js';
 import { actOf, HELD, boundFromDefault, ACTIONS, BIND, RESERVED, keyName, keyOf, setKey, resetKeys, refreshKeyLabels } from './touches.js';
 import { CFG, ECO, ITEMS, LOTS, BALLS, ISLANDS, FIGUREHEADS, ACCESSORIES, HULL_PATTERNS, HULL_FINISHES, TRAINERS, LOOK_PARTS, STRAT_SHOP } from './config.js';
@@ -589,9 +590,12 @@ function setPrompt(html) { if (html === lastPrompt) return; lastPrompt = html; c
 /* =====================================================================
    SAC À DOS
    ===================================================================== */
-let bagTab = 'mons', bagSort = 'recent';
+let bagTab = 'mons';
 document.querySelectorAll('#bagTabs .chip').forEach(b => b.addEventListener('click', () => { bagTab = b.dataset.bt; renderBag(); Sound.blip(); }));
-$('bagSort').addEventListener('change', e => { bagSort = e.target.value; renderBag(); });
+$('bagSort').classList.add('hidden');   // remplacé par la barre de recherche (tri-pokemon.js)
+// trouver un Pokémon : recherche, filtres, tri, épinglés en tête (dans le sac et au comptoir de rachat)
+const bagFinder = createFinder({ id: 'sac', sorts: ['recent', 'value', 'level', 'old', 'dex', 'name', 'power'], def: 'recent', valueOf: monValue, onChange: () => renderBag() });
+const sellFinder = createFinder({ id: 'vente', sorts: ['value', 'level', 'recent', 'dex', 'name'], def: 'value', valueOf: monValue, onChange: () => renderShop() });
 function toggleBag() { Sound.sfx('cloth', 0.5); if (openModals.has('bagModal')) closeModal('bagModal'); else { renderBag(); openModal('bagModal'); } }
 function card(cls) { return el('div', 'slot ' + (cls || '')); }
 function priceBar(v, label = 'Prix de vente') { const d = el('div', 'price'); d.append(el('span', '', label), el('b', '', fmt(v))); return d; }
@@ -622,14 +626,17 @@ function renderBag() {
   $('bagWorth').textContent = `Valeur de revente du sac : ${fmt(monsVal + itemsVal + giftsVal)} — à vendre aux marchands du port`;
   const counts = { mons: p.mons.length, items: itemsList(p).length, balls: totalBalls(p), gifts: p.giftsOwned.size, lots: p.lots.length };
   document.querySelectorAll('#bagTabs .chip').forEach(b => { b.classList.toggle('on', b.dataset.bt === bagTab); b.querySelector('i').textContent = counts[b.dataset.bt]; });
-  $('bagSort').classList.toggle('hidden', bagTab !== 'mons');
+  if (!bagFinder.bar.isConnected) grid.before(bagFinder.bar);
+  bagFinder.bar.classList.toggle('hidden', bagTab !== 'mons' || !p.mons.length);
   const mk = (d, cls, txt) => { const e = el('div', cls, txt); d.appendChild(e); return e; };
   if (bagTab === 'mons') {
     if (!p.mons.length) grid.appendChild(el('p', 'empty', "Aucun Pokémon pour l'instant. Accoste sur une île, approche-toi d'un Pokémon sauvage et appuie sur E !"));
-    const list = [...p.mons]; if (bagSort === 'value') list.sort((a, b) => monValue(b) - monValue(a)); else list.reverse();
+    const list = bagFinder.apply(p.mons);
+    if (p.mons.length && !list.length) grid.appendChild(bagFinder.emptyNote());
     for (const m of list) {
-      const d = card((m.shiny ? 'shiny ' : '') + (m.alpha ? 'alpha ' : '') + (m.legend ? 'legend' : ''));
+      const d = card((m.shiny ? 'shiny ' : '') + (m.alpha ? 'alpha ' : '') + (m.legend ? 'legend ' : '') + (m.pin ? 'pinned' : ''));
       d.appendChild(monImgEl(m)); const bi = el('img', 'ballico'); bi.src = ballById(m.ball).img; d.appendChild(bi);
+      d.appendChild(pinButton(m, 'pin-btn', on => { Sound.blip(); toast(on ? `📌 ${m.name} est épinglé en tête de la liste.` : `${m.name} n’est plus épinglé.`); renderBag(); saveGame(); }));
       mk(d, 'nm', m.name); mk(d, 'sub', `Niv. ${m.level} · ${m.hp != null ? (m.hp > 0 ? `${m.hp} PV` : 'K.O.') : ''} · ${m.island}`); const tg = mk(d, 'tags'); monTags(m, tg);
       const tb = el('button', 'btn small team-tog' + (inTeam(p, m) ? ' on' : ''), inTeam(p, m) ? "⚔️ Dans l'équipe" : '＋ Équipe'); tb.addEventListener('click', ev => { ev.stopPropagation(); toast(toggleTeam(p, m)); renderBag(); updateHUD(true); saveGame(); }); d.appendChild(tb);
       d.appendChild(priceBar(monValue(m))); grid.appendChild(d);
@@ -715,9 +722,12 @@ function renderShop() {
     }
   } else if (v.role === 'mons') {
     prepPlayer(p);
-    const list = p.mons.filter(m => !inTeam(p, m)).sort((a, b) => monValue(b) - monValue(a));
+    const forSale = p.mons.filter(m => !inTeam(p, m));
+    if (forSale.length > 1) body.appendChild(sellFinder.bar);
+    const list = sellFinder.apply(forSale);
+    if (forSale.length && !list.length) body.appendChild(sellFinder.emptyNote());
     if (p.team.length) body.appendChild(el('p', 'muted shop-note', `⚔️ Les ${p.team.length} Pokémon de ton équipe ne sont pas proposés à la vente (touche P pour gérer ton équipe).`));
-    if (!list.length) body.appendChild(el('p', 'empty', "Tu n'as aucun Pokémon à vendre (ton équipe ne compte pas). Capture-en dans les hautes herbes !"));
+    if (!forSale.length) body.appendChild(el('p', 'empty', "Tu n'as aucun Pokémon à vendre (ton équipe ne compte pas). Capture-en dans les hautes herbes !"));
     if (list.some(m => m.fav)) body.appendChild(el('p', 'muted shop-note', '❤️ Tes Pokémon favoris sont protégés : ils ne peuvent pas être vendus (clique sur le cœur pour les retirer des favoris).'));
     for (const m of list) {
       if (m.fav) monSel.delete(m.uid);
@@ -733,7 +743,7 @@ function renderShop() {
       body.appendChild(d);
     }
     const total = p.mons.filter(m => monSel.has(m.uid) && !m.fav).reduce((s, m) => s + monValue(m), 0);
-    const a1 = el('button', 'btn', 'Tout sélectionner'); a1.title = 'Sauf les favoris'; a1.addEventListener('click', () => { list.forEach(m => { if (!m.fav) monSel.add(m.uid); }); renderShop(); });
+    const a1 = el('button', 'btn', sellFinder.filtering ? `Sélectionner les ${list.length} affichés` : 'Tout sélectionner'); a1.title = sellFinder.filtering ? 'Seulement les Pokémon qui correspondent à ta recherche (sauf les favoris)' : 'Sauf les favoris'; a1.addEventListener('click', () => { list.forEach(m => { if (!m.fav) monSel.add(m.uid); }); renderShop(); });
     const a2 = el('button', 'btn', 'Sélection : communs seulement'); a2.title = 'Sélectionne tout sauf les favoris, shiny, alpha, rares et légendaires'; a2.addEventListener('click', () => { monSel = new Set(list.filter(m => !m.fav && !m.shiny && !m.alpha && !m.legend && m.rarity !== 'r').map(m => m.uid)); renderShop(); });
     const a3 = el('button', 'btn', 'Vider la sélection'); a3.addEventListener('click', () => { monSel.clear(); renderShop(); });
     const sell = el('button', 'btn btn-primary', `💰 Vendre ${monSel.size} Pokémon · ${fmt(total)}`); sell.disabled = !monSel.size; sell.addEventListener('click', sellMons);

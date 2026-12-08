@@ -468,3 +468,37 @@ body.tm-dragging,body.tm-dragging *{cursor:grabbing!important}
 .td-moves .lm-move.dragging{opacity:.75;transition:none;z-index:3;box-shadow:0 10px 24px rgba(0,0,0,.5)}
 .td-moves.sortable .lm-move{touch-action:none;user-select:none}
 .td-moves .lm-move.drop-over{box-shadow:0 0 0 3px #ffd84a,0 0 18px rgba(255,216,74,.5);transform:scale(1.02)}
+
+/* ---------- trouver un Pokémon : recherche, filtres, tri, épinglés (js/tri-pokemon.js) ---------- */
+.fdr{position:sticky;top:-24px;z-index:5;grid-column:1/-1;margin:0 -8px 12px;padding:10px 8px 8px;border-radius:14px;background:rgba(18,22,44,.94);backdrop-filter:blur(6px);box-shadow:0 6px 16px rgba(0,0,0,.35)}
+.fdr.hidden{display:none}
+.fdr-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.fdr-search{flex:1 1 260px;display:flex;align-items:center;gap:6px;padding:0 6px 0 12px;border-radius:999px;background:rgba(255,255,255,.1);border:2px solid rgba(255,255,255,.18);transition:.15s}
+.fdr-search:focus-within{border-color:#ffd84a;background:rgba(255,255,255,.16);box-shadow:0 0 0 3px rgba(255,216,74,.18)}
+.fdr-ico{font-size:16px;opacity:.8}
+.fdr-search input{flex:1;min-width:0;border:none;outline:none;background:none;color:#fff;font-family:inherit;font-size:15px;padding:9px 0}
+.fdr-search input::placeholder{color:rgba(255,255,255,.5)}
+.fdr-search input::-webkit-search-cancel-button{display:none}
+.fdr-clear{border:none;background:rgba(255,255,255,.14);color:#fff;width:26px;height:26px;border-radius:50%;cursor:pointer;font-size:13px;flex:none}
+.fdr-clear:hover{background:#ff6b6b}
+.fdr-clear.hidden{display:none}
+.fdr-quick{display:flex;flex-wrap:wrap;gap:6px}
+.fdr-q{padding:6px 11px;font-size:13px;cursor:pointer;color:#fff}
+.fdr-q i,.fdr-type i{font-style:normal;background:rgba(255,255,255,.18);border-radius:999px;padding:0 7px;margin-left:2px;font-size:12px}
+.fdr-count{font-size:13px;font-weight:700;color:#cfd8f0;white-space:nowrap;padding:0 4px}
+.fdr-count.on{color:#ffd84a}
+.fdr-sort{margin-left:0}
+.fdr-types{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+.fdr-types.hidden{display:none}
+.fdr-type{--tc:#888;padding:3px 9px;border-radius:999px;border:2px solid var(--tc);background:color-mix(in srgb,var(--tc) 18%,transparent);color:#fff;font-family:inherit;font-weight:600;font-size:12.5px;cursor:pointer;opacity:.85;transition:.12s}
+.fdr-type:hover{opacity:1;transform:translateY(-1px)}
+.fdr-type.on{background:var(--tc);opacity:1;box-shadow:0 0 10px color-mix(in srgb,var(--tc) 70%,transparent);text-shadow:0 1px 2px rgba(0,0,0,.6)}
+.fdr-empty{grid-column:1/-1;padding:18px;text-align:center;color:#cfd8f0;display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap}
+/* l'épingle sur les cartes : discrète, sauf quand le Pokémon est épinglé */
+.tc-pin,.pin-btn{position:absolute;top:6px;left:6px;width:28px;height:28px;border-radius:50%;border:none;background:rgba(255,255,255,.1);font-size:14px;cursor:pointer;opacity:.25;filter:grayscale(1);transition:.15s;line-height:1;padding:0}
+.tc:hover .tc-pin,.slot:hover .pin-btn{opacity:.75}
+.tc-pin:hover,.pin-btn:hover{opacity:1;filter:none;transform:scale(1.12)}
+.tc-pin.on,.pin-btn.on{opacity:1;filter:none;background:#ff5a7a;box-shadow:0 0 10px rgba(255,90,122,.6)}
+.pin-btn{top:10px;left:10px}
+.tc.pinned,.slot.pinned{border-color:#ff7a95;box-shadow:inset 0 0 0 1px rgba(255,122,149,.4),0 0 12px rgba(255,90,122,.25)}
+.td-pin.on{background:#ff5a7a;color:#fff}

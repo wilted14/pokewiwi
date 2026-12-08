@@ -18,6 +18,7 @@ import { shake, hitStop } from './feel.js';
 import { wilds, animateThrow, captureDone, scheduleRespawn, sparkle, catchChance, fleeWild } from './wild.js';
 import { loadFrames, withFx, slug, typePills } from './hud-types.js';
 import { HELD } from './combat.js';
+import { createFinder, pinButton, togglePin } from './tri-pokemon.js';
 import { monSize, monHeight, Battle, DEX, MOVES, TYPE_INFO, STATUS_NAME, calcStats, maxHp, ensureBattleData, expProgress, addExp, expYield, evolutionFor, evolve, evoText, typeEff, talentsOf, talentName, talentDesc, isHiddenTalent, setTalent, fixTalent } from './combat.js';
 
 let X = null;            // fonctions fournies par main.js
@@ -1174,6 +1175,8 @@ export function renderHudTeam(p) {
    ÉCRAN ÉQUIPE
    ===================================================================== */
 let tmSel = null;
+const tmFinder = createFinder({ id: 'equipe', sorts: ['level', 'recent', 'old', 'dex', 'name', 'power'], def: 'level', onChange: () => renderTeam(),
+  onEnter: m => { tmSel = m; renderTeam(); const d = $('tmDetail'); if (d) d.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } });
 export function openTeam() {
   const p = X.cur(); prepPlayer(p);
   if (!$('teamModal').classList.contains('hidden')) { X.closeModal('teamModal'); return; }
@@ -1267,17 +1270,21 @@ function renderTeam() {
     tb.appendChild(d);
   }
   renderTeamDetail();
-  // collection
+  // collection : la barre de recherche (au-dessus de la grille, jamais redessinée pendant qu'on tape), puis les cartes
   const coll = $('tmColl'); coll.innerHTML = '';
-  const rest = p.mons.filter(m => !inTeam(p, m)).sort((a, b) => b.level - a.level);
-  $('tmCollTitle').textContent = `📦 Collection (${rest.length}) — clique pour voir, glisse un Pokémon sur une place de l'équipe (ou « + »)`;
-  if (!rest.length) coll.appendChild(el('p', 'empty', 'Tous tes Pokémon sont dans ton équipe. Capture-en d\'autres sur les îles !'));
+  if (!tmFinder.bar.isConnected) coll.before(tmFinder.bar);
+  const all = p.mons.filter(m => !inTeam(p, m)), rest = tmFinder.apply(all);
+  $('tmCollTitle').textContent = `📦 Collection (${all.length}) — clique pour voir, glisse un Pokémon sur une place de l'équipe (ou « + »), 📌 pour l'épingler en tête`;
+  if (!all.length) coll.appendChild(el('p', 'empty', 'Tous tes Pokémon sont dans ton équipe. Capture-en d\'autres sur les îles !'));
+  else if (!rest.length) coll.appendChild(tmFinder.emptyNote());
   for (const m of rest) {
     const d = el('div', 'tc' + (m === tmSel ? ' sel' : '') + (m.shiny ? ' shiny' : ''));
     const im = el('img'); im.src = monImg(m.dex, m.shiny); im.loading = 'lazy'; im.onerror = () => { im.onerror = null; im.src = monArt(m.dex, m.shiny); };
     const add = el('button', 'tc-add', '+'); add.title = "Ajouter à l'équipe"; add.disabled = p.team.length >= 6;
     add.addEventListener('click', ev => { ev.stopPropagation(); X.toast(toggleTeam(p, m)); tmSel = m; renderTeam(); X.updateHUD(true); X.saveGame(); });
-    d.append(im, el('b', '', (m.fav ? '❤️ ' : '') + m.name), el('span', '', `Niv. ${m.level}`), add);
+    const pin = pinButton(m, 'tc-pin', on => { X.Sound.blip && X.Sound.blip(); X.toast(on ? `📌 ${m.name} est épinglé en tête de ta collection.` : `${m.name} n’est plus épinglé.`); X.saveGame(); renderTeam(); });
+    if (m.pin) d.classList.add('pinned');
+    d.append(im, el('b', '', (m.fav ? '❤️ ' : '') + m.name), el('span', '', `Niv. ${m.level}`), add, pin);
     d.addEventListener('click', () => { if (tmJustDragged) return; tmSel = m; renderTeam(); });
     tmDraggable(d, { kind: 'coll', m });
     coll.appendChild(d);
@@ -1318,6 +1325,10 @@ function renderTeamDetail() {
   const fav = el('button', 'td-rename td-fav' + (m.fav ? ' on' : ''), m.fav ? '❤️ Favori' : '🤍 Favori'); fav.title = m.fav ? 'En favori : il ne peut pas être vendu (clique pour l\'enlever)' : 'Mettre en favori : il ne pourra pas être vendu par erreur';
   fav.addEventListener('click', () => { m.fav = !m.fav; if (!m.fav) delete m.fav; X.Sound.blip(); X.toast(m.fav ? `❤️ ${m.name} est en favori : il ne peut plus être vendu.` : `${m.name} n'est plus en favori.`); X.saveGame(); renderTeam(); });
   nm.appendChild(fav);
+  // épingler : le Pokémon passe en tête de la collection (et du sac), quel que soit le tri
+  const pn = el('button', 'td-rename td-pin' + (m.pin ? ' on' : ''), m.pin ? '📌 Épinglé' : '📌 Épingler'); pn.title = m.pin ? 'Épinglé en tête de liste (clique pour le désépingler)' : 'Épingler en tête de la collection et du sac';
+  pn.addEventListener('click', () => { const on = togglePin(m); X.Sound.blip(); X.toast(on ? `📌 ${m.name} est épinglé en tête de ta collection.` : `${m.name} n’est plus épinglé.`); X.saveGame(); renderTeam(); });
+  nm.appendChild(pn);
   ren.addEventListener('click', () => {
     const f = el('div', 'td-renbox'), inp = el('input'); inp.maxLength = 12; inp.value = m.nick || ''; inp.placeholder = sp ? sp.name : m.name;
     const ok = el('button', 'btn small btn-primary', 'OK'), no = el('button', 'btn small', 'Annuler');

@@ -1862,8 +1862,9 @@ function spaceBeacon(group, t) {
   const core = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.6, 120, 12, 1, true), beam.material.clone()); core.material.opacity = 0.45; core.position.copy(beam.position); core.userData.noToon = true; group.add(core);
   ADV.portals.push({ beam, core });
   // le panneau, au pied de la passerelle de la fusée, tourné vers celui qui en descend
-  const [sx, sz] = [PL.x - 26, PL.z - 9], sg = fancySign(['🌀 Téléporteur', '← par ici, à côté de la fusée'], 'marche', 5.2);
-  sg.position.set(RX + sx, heightLocal(sx, sz) + 3.2, RZ + sz); sg.rotation.y = Math.PI / 2; group.add(sg);
+  // au bord de l'esplanade, juste devant la tour, tournée vers celui qui descend de la passerelle (PL.x − 22) : la tour est sur sa droite
+  const [sx, sz] = [PL.x - 18.5, PL.z - 16], sg = fancySign(['🌀 Téléporteur', 'Tour d’Alakazam, juste ici →'], 'marche', 5.2);
+  sg.position.set(RX + sx, heightLocal(sx, sz) + 3.2, RZ + sz); sg.rotation.y = Math.atan2(PL.x - 22 - sx, PL.z - sz); group.add(sg);
   const post = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 3.4, 8), mat('#e8e2f4')); post.position.set(RX + sx, heightLocal(sx, sz) + 1.4, RZ + sz); group.add(post);
   REGION.colliders.push({ x: RX + sx, z: RZ + sz, r: 0.4 });
 }
