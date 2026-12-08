@@ -122,21 +122,60 @@ function emoteTexture(k) {
   });
 }
 
+/* ---------- Regard : la tête (et un peu le cou) suit un point ----------
+   c.lookAtPt = un Vector3 du monde (le joueur qui passe, la personne qui parle…) ou null. Le regard se tourne en douceur,
+   jamais plus de ~65° sur le côté ; si le point passe derrière le personnage, la tête revient droite. */
+const _hq = new THREE.Quaternion(), _hg = new THREE.Quaternion(), _hv = new THREE.Vector3(), _hd = new THREE.Vector3(), _hax = new THREE.Vector3(), _hr = new THREE.Quaternion();
+function headLook(c, bones, group, dt, ownAdd) {
+  const st = c._hl || (c._hl = { y: 0, p: 0, init: false });
+  if (!st.init) { st.init = true; ownAdd(bones.head); if (bones.neck) ownAdd(bones.neck); }
+  let ty = 0, tp = 0;
+  group.getWorldQuaternion(_hg);
+  if (c.lookAtPt) {
+    bones.head.getWorldPosition(_hv); _hd.copy(c.lookAtPt).sub(_hv).applyQuaternion(_hq.copy(_hg).invert());
+    const yaw = Math.atan2(_hd.x, _hd.z), hz = Math.hypot(_hd.x, _hd.z);
+    if (Math.abs(yaw) < 2.0 && hz > 0.3) { ty = Math.max(-1.15, Math.min(1.15, yaw)); tp = Math.max(-0.4, Math.min(0.35, Math.atan2(_hd.y, hz))); }
+  }
+  const e = 1 - Math.exp(-4.5 * dt); st.y += (ty - st.y) * e; st.p += (tp - st.p) * e;
+  if (!c.lookAtPt && Math.abs(st.y) < 0.002 && Math.abs(st.p) < 0.002) { st.y = st.p = 0; return; }
+  for (const [b, k] of [[bones.neck, 0.4], [bones.head, bones.neck ? 0.6 : 1]]) {
+    if (!b) continue;
+    b.getWorldQuaternion(_hq); _hq.premultiply(_hr.copy(_hg).invert()).invert();   // repère du personnage → repère de l'os
+    b.quaternion.multiply(_hr.setFromAxisAngle(_hax.set(0, 1, 0).applyQuaternion(_hq).normalize(), st.y * k));
+    b.quaternion.multiply(_hr.setFromAxisAngle(_hax.set(1, 0, 0).applyQuaternion(_hq).normalize(), -st.p * k));
+  }
+}
+
 /* ---------- Création d'un personnage ---------- */
 const live = new Set();
-/* pose « assis » fabriquée pour les modèles qui n'ont pas d'animation assise : on plie les hanches et les genoux
-   (et les bras posés sur les cuisses) par-dessus l'animation de repos. Rotations autour de l'axe gauche-droite du personnage. */
+/* pose « assis » fabriquée pour les modèles qui n'ont pas d'animation assise : on plie les hanches et les genoux par-dessus
+   l'animation de repos. Les angles des jambes sont calculés avec la longueur des os pour que les pieds touchent le sol
+   quelle que soit la hauteur de l'assise. Deux styles :
+   - « droit » : dos droit, cuisses à l'horizontale, mains posées sur les cuisses ;
+   - « detendu » : nonchalant, buste penché en arrière, jambes allongées devant, appuyé sur les mains posées sur le banc. */
 const _fq = new THREE.Quaternion(), _fq2 = new THREE.Quaternion();
-function fakeSitPose(model, group) {
+const AX = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) };
+function fakeSitPose(model, group, style = 'droit', m = null, sc = 1) {
   const B = {}; model.traverse(o => { if (o.isBone) B[o.name.replace(/[^a-z]/gi, '').toLowerCase()] = o; });
   const out = []; group.updateMatrixWorld(true); group.getWorldQuaternion(_fq2); const gInv = _fq2.clone().invert();
-  const add = (keys, ang) => { const b = keys.map(k => B[k]).find(Boolean); if (!b) return; b.getWorldQuaternion(_fq); _fq.premultiply(gInv).invert();
-    out.push([b, new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0).applyQuaternion(_fq).normalize(), ang), b.quaternion.clone(), new THREE.Quaternion(2, 0, 0, 0)]); };
+  // rotation d'un os autour d'un axe du personnage (x : gauche-droite, y : vertical, z : avant-arrière)
+  const add = (keys, ang, ax = AX.x) => { const b = keys.map(k => B[k]).find(Boolean); if (!b || !ang) return; b.getWorldQuaternion(_fq); _fq.premultiply(gInv).invert();
+    const prev = out.find(o => o[0] === b), q = new THREE.Quaternion().setFromAxisAngle(ax.clone().applyQuaternion(_fq).normalize(), ang);
+    if (prev) prev[1].premultiply(q); else out.push([b, q, b.quaternion.clone(), new THREE.Quaternion(2, 0, 0, 0)]); };
+  const lazy = style === 'detendu';
+  // jambes : a = cuisse inclinée vers le bas (depuis l'horizontale), b = tibia penché vers l'avant (depuis la verticale)
+  let a = 0, bk = lazy ? 0.55 : 0.08;
+  if (m && m.thigh > 0.1) { const H = m.seatHip - m.hipOff; a = Math.asin(Math.max(-0.12, Math.min(0.75, (H - m.foot - m.shin * Math.cos(bk)) / m.thigh))); }
   for (const s of ['l', 'r']) {
-    const side = s === 'l' ? 'left' : 'right';
-    add([`upperleg${s}`, `${side}upleg`, `jbip${s}upperleg`], -Math.PI / 2); add([`lowerleg${s}`, `${side}leg`, `jbip${s}lowerleg`], Math.PI / 2 - 0.05);
-    add([`upperarm${s}`, `${side}arm`, `jbip${s}upperarm`], -0.22); add([`lowerarm${s}`, `${side}forearm`, `jbip${s}lowerarm`], -0.85);
+    const side = s === 'l' ? 'left' : 'right', sg = s === 'l' ? 1 : -1;
+    add([`upperleg${s}`, `${side}upleg`, `jbip${s}upperleg`], -(Math.PI / 2 - a)); add([`lowerleg${s}`, `${side}leg`, `jbip${s}lowerleg`], Math.PI / 2 - a - bk);
+    if (lazy) {
+      add([`upperleg${s}`, `${side}upleg`, `jbip${s}upperleg`], sg * 0.1, AX.y);   // genoux un peu écartés
+      add([`upperarm${s}`, `${side}arm`, `jbip${s}upperarm`], 0.55); add([`upperarm${s}`, `${side}arm`, `jbip${s}upperarm`], sg * 0.32, AX.z);   // bras en arrière, mains sur le banc
+      add([`lowerarm${s}`, `${side}forearm`, `jbip${s}lowerarm`], -0.12);
+    } else { add([`upperarm${s}`, `${side}arm`, `jbip${s}upperarm`], -0.22); add([`lowerarm${s}`, `${side}forearm`, `jbip${s}lowerarm`], -0.85); }
   }
+  if (lazy) { add(['jbipcspine', 'spine', 'abdomen'], -0.2); add(['jbipcneck', 'neck'], 0.12); }   // buste en arrière, la tête reste droite
   return out.length >= 4 ? out : null;
 }
 /** applique (on) ou retire la pose assise fabriquée ; un os que l'animation ne touche pas garde sa rotation d'origine (pas d'accumulation) */
@@ -151,6 +190,9 @@ function applyFakeSit(list) {
  */
 export async function makeChar(def) {
   if (!def.player && !RIGS[def.model] && !/^vr_/.test(def.model || '')) def = vroidLook(def, CHAR_MODELS);   // tous les PNJ deviennent des personnages VRoid (sauf le joueur et le professeur)
+  // aucun PNJ plus petit que le joueur (enfants, mamies, public des Arènes… avaient 0,78 à 0,92) : un PNJ VRoid à l'échelle 1 a déjà la tête
+  // un peu plus haute que celle du joueur ; les grands (champions, chefs) gardent leur taille. (Après vroidLook : la tenue ne change pas.)
+  if (!def.player) def = { ...def, scale: Math.max(1, def.scale || 1) };
   const data = await loadChar(def.model || 'casual');
   const model = SkeletonUtils.clone(data.gltf.scene);
   const k = CHAR_H / data.h * (def.scale || 1);
@@ -178,7 +220,7 @@ export async function makeChar(def) {
   const chibi = [], bones = {}, noChibi = data.rig && data.rig.noChibi;
   model.traverse(o => { if (!o.isBone) return; const n = o.name.toLowerCase();
     if (!bones.head && /head/.test(n) && !/end|top/.test(n)) { bones.head = o; if (!noChibi) chibi.push([o, 1.2]); }
-    else if (noChibi) { if (!bones.chest && /chest/.test(n)) bones.chest = o; }
+    else if (noChibi) { if (!bones.neck && /neck/.test(n) && !/sec|twist/.test(n)) bones.neck = o; else if (!bones.chest && /chest/.test(n)) bones.chest = o; }
     else if (/(hand|fist)/.test(n) && !/finger|thumb|end/.test(n)) chibi.push([o, 1.15]);
     else if (/foot/.test(n) && !/end/.test(n)) chibi.push([o, 1.12]);
     else if (!bones.chest && /(chest|spine2|spine\.?00?2|upperchest|spine)/.test(n)) bones.chest = o; });
@@ -238,7 +280,7 @@ export async function makeChar(def) {
     /** animation de fond : idle / walk / run */
     setBase(name) {
       if (this.base === name) return; if (this.base === 'sit') this._sitDrop(false); this.base = name;
-      if (name === 'sit' && !getAction('sit')) { if (this.fakeSit === undefined) { this._sitMeasure(); this.fakeSit = fakeSitPose(model, group); if (this.fakeSit) for (const f of this.fakeSit) ownAdd(f[0]); } this._sitDrop(true); if (this.onceT <= 0) this._fade('idle'); return; }
+      if (name === 'sit' && !getAction('sit')) { if (this.fakeSit === undefined) { this._sitMeasure(); this.fakeSit = fakeSitPose(model, group, this.sitStyle, this._sitM, def.scale || 1); if (this.fakeSit) for (const f of this.fakeSit) ownAdd(f[0]); } this._sitDrop(true); if (this.onceT <= 0) this._fade('idle'); return; }
       if (this.onceT <= 0) this._fade(name);
     },
     /* pose assise fabriquée : les jambes se plient aux hanches, mais le corps resterait à hauteur d'homme debout (assis dans le vide).
@@ -246,17 +288,18 @@ export async function makeChar(def) {
        et on les recule de 0,73 m, comme avec l'animation « assis » d'origine : les bancs et les chaises du jeu sont réglés là-dessus. */
     _sitMeasure() {
       this._sitM = null; group.updateMatrixWorld(true);
-      let hip = null, knee = null, foot = null; model.traverse(o => { if (!o.isBone) return; const n = o.name.toLowerCase();
-        if (!hip && /hips|pelvis/.test(n)) hip = o; else if (!knee && /(lower.?leg|leftleg$|calf|shin)/.test(n) && !/upper|sec/.test(n)) knee = o; else if (!foot && /foot/.test(n) && !/toe|end|sec/.test(n)) foot = o; });
+      let hip = null, knee = null, foot = null, uleg = null; model.traverse(o => { if (!o.isBone) return; const n = o.name.toLowerCase();
+        if (!hip && /hips|pelvis/.test(n)) hip = o; else if (!uleg && /(upper.?leg|upleg|thigh)/.test(n) && !/sec|twist/.test(n)) uleg = o; else if (!knee && /(lower.?leg|leftleg$|calf|shin)/.test(n) && !/upper|sec/.test(n)) knee = o; else if (!foot && /foot/.test(n) && !/toe|end|sec/.test(n)) foot = o; });
       if (!hip || !knee || !foot) return;
-      const L = o => group.worldToLocal(o.getWorldPosition(new THREE.Vector3())), h = L(hip), kn = L(knee), ft = L(foot);
+      const L = o => group.worldToLocal(o.getWorldPosition(new THREE.Vector3())), h = L(hip), kn = L(knee), ft = L(foot), ul = uleg ? L(uleg) : h;
       if (kn.y - ft.y < 0.2 || h.y < kn.y) return;
-      this._sitM = { y0: model.position.y, z0: model.position.z, hy: h.y, hz: h.z, shin: kn.y - ft.y, foot: Math.max(0, ft.y) };
+      const s = def.scale || 1, shin = kn.y - ft.y, footY = Math.max(0, ft.y);
+      this._sitM = { y0: model.position.y, z0: model.position.z, hy: h.y, hz: h.z, shin, foot: footY, thigh: Math.max(0, ul.y - kn.y), hipOff: Math.max(0, h.y - ul.y), seatHip: Math.max(0.84 * s, shin + footY) };
     },
     _sitDrop(on) {
       const m = this._sitM; if (!m || !this.fakeSit) return;
       if (!on) { model.position.y = m.y0; model.position.z = m.z0; return; }
-      const s = def.scale || 1, target = Math.max(0.84 * s, m.shin + m.foot);
+      const s = def.scale || 1, target = m.seatHip;
       model.position.y = m.y0 - (m.hy - target); model.position.z = m.z0 - (m.hz + 0.73 * s);
     },
     _fade(name, dur = 0.25) {
@@ -280,6 +323,7 @@ export async function makeChar(def) {
       if (amp) ample(this, dt);
       if (this.trackSteps && (this.base === 'walk' || this.base === 'run')) this._feet();
       if (this.base === 'sit' && this.fakeSit) applyFakeSit(this.fakeSit);
+      if (bones.head && (this.lookAtPt || this._hl)) headLook(this, bones, group, dt, ownAdd);
       for (const a of own) a[2].copy(a[0].quaternion);
       for (const [b, k] of chibi) b.scale.setScalar(k);
       for (const it of accItems) { const b = it.on === 'head' ? bones.head : bones.chest || bones.head; if (!b) continue; b.getWorldPosition(_v); group.worldToLocal(_v); it.obj.position.copy(_v).add(it.off); if (it.obj.userData.anim) it.obj.userData.anim(performance.now() / 1000); }

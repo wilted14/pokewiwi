@@ -21,6 +21,7 @@ import { loadMedieval, buildHouse, buildCastle, bake, piece } from './medieval.j
 import { buildPuzzles, syncPuzzles, updatePuzzles } from './enigmes.js';
 import { buildChampions, updateChampions, owenJump } from './champions.js';
 import { floorAt as solFloor } from './sol.js';
+import { initVie, buildConvos, updateVie } from './pnj-vie.js';
 import { loadVie, Props, staticMon, monStatue, updateMons, protoClone, cullZones, benchModel } from './vie.js';
 import { buildCave, caveProp } from './grotte.js';
 import { signTexture, signMesh, loadSignFont, fancySign, fancyTexture, shineMaterial } from './enseignes.js';
@@ -2263,10 +2264,16 @@ const VILLAGERS = [
   // Bourg-Pépère
   { id: 'jules', name: 'Papy Jules', title: 'Jardinier', look: { model: 'man', colors: { Shirt: '#5a8a3a', Pants: '#6b4a2e', Hair: '#e8e8e8' } }, at: [-30.6, 177.6, -Math.PI / 2],
     talk: T(['Mes citrouilles ont gagné le concours du village trois ans de suite.', 'Le secret ? Bulbizarre leur chante des berceuses. Faux, mais avec beaucoup de cœur.']) },
-  { id: 'clemence', name: 'Clémence', look: { model: 'woman2', colors: {} }, at: [-44.8, 222.9, 2.7], pose: 'sit', seat: 'coussin',
+  { id: 'clemence', name: 'Clémence', look: { model: 'woman2', colors: {} }, at: [-44.8, 222.9, 2.7], pose: 'sit', seat: 'coussin', sitStyle: 'detendu',
     talk: T(['Pique-nique ! Tu veux une part de gâteau ?', '… Ah, Pikachu l\'a déjà mangée. Enfin, il dit que non. Mais il a de la crème sur les joues.']) },
-  { id: 'lucie', name: 'Mamie Lucie', look: { model: 'dress', colors: { Dress: '#7a9ad6', Hair: '#f0f0f0' } }, scale: 0.92, at: [8.5, 283, -Math.PI / 2], pose: 'sit',
+  { id: 'lucie', name: 'Mamie Lucie', look: { model: 'dress', vr: 'basef', colors: { Dress: '#7a9ad6', Hair: '#b4b0c2' } }, at: [8.5, 282.45, -Math.PI / 2], pose: 'sit',
     talk: T(['Cette statue de Mew était déjà là quand j\'étais petite. Et elle souriait déjà comme ça.', 'Mon Miaouss pense qu\'elle cache un trésor. Il gratte le socle toutes les nuits.']) },
+  { id: 'roger', name: 'Papy Roger', look: { model: 'man', colors: { Shirt: '#8a6a4a', Pants: '#4a4036', Hair: '#d8d8d8' } }, at: [8.5, 283.6, -Math.PI / 2], pose: 'sit',
+    talk: T(['Lucie et moi, on vient sur ce banc tous les jours depuis cinquante ans.', 'Le banc a été changé trois fois. Nous, jamais.']) },
+  { id: 'ginette', name: 'Ginette', look: { model: 'dress', colors: { Dress: '#5a9a6a', Hair: '#a8744a' } }, at: [-22, 222, Math.PI / 2],
+    talk: T(['Je sais tout ce qui se passe à Bourg-Pépère. Tout !', 'Par exemple, toi, tu viens de me parler. Tu vois ? Je le savais.']) },
+  { id: 'huguette', name: 'Huguette', look: { model: 'woman2', colors: { Hair: '#6b3f26' } }, at: [-19.6, 222.6, -Math.PI / 2],
+    talk: T(['Ginette et moi, on ne fait pas de commérages. On… échange des informations.', 'D\'ailleurs, il paraît que ta maman a préparé un gâteau.']) },
   // Galetville
   { id: 'fernand', name: 'Fernand', title: 'Cafetier', look: { model: 'worker', colors: { Worker_Vest: '#ffffff', Worker_Yellow: '#3a2a1a' } }, at: [-55.4, -194, Math.PI / 2],
     talk: T(['Bienvenue au Café du Roc ! Spécialité : le croissant « Racaillou ».', 'Il est croustillant dehors, tendre dedans. Comme un Racaillou. Enfin… non. Pas du tout comme un Racaillou.']) },
@@ -2291,7 +2298,7 @@ const VILLAGERS = [
     talk: T(['Ma barque a un petit trou. Je dis « petit »… on voit les Magicarpe à travers.', 'Ramoloss pêche à côté de moi. Il a autant de résultats que moi, mais il est plus détendu.']) },
   { id: 'gino', name: 'Gino', title: 'Glacier', look: { model: 'casual', colors: { LightBrown: '#ff8fc8', LightBlue: '#ffffff', Hair: '#2b1d14' } }, at: [14, 0, 0], bx: 14, beach: 0.0, beachDz: 0.6,
     talk: T(['Glaces ! Fraise, vanille, Fraise-Bulbizarre !', 'Non, il n\'y a pas de Bulbizarre dedans. Juste beaucoup d\'amour. Et un peu de menthe.']) },
-  { id: 'sandra', name: 'Sandra', look: { model: 'woman2', colors: {} }, at: [9.7, 0, Math.PI], bx: 8, beach: 0.5, beachDz: 0.4, pose: 'sit', seat: 'pouf',
+  { id: 'sandra', name: 'Sandra', look: { model: 'woman2', colors: {} }, at: [9.7, 0, Math.PI], bx: 8, beach: 0.5, beachDz: 0.4, pose: 'sit', seat: 'pouf', sitStyle: 'detendu',
     talk: T(['Ahhh… le soleil, les vagues, le bruit des Goélise qui volent des sandwichs…', 'Psykokwak a oublié sa crème solaire. Il est un peu rouge. Enfin, plus jaune que d\'habitude.']) },
   { id: 'marco', name: 'Marco', title: 'Maître-nageur', look: { model: 'casual', colors: { LightBrown: '#e3350d', LightBlue: '#ffd84a', Hair: '#f0c878' } }, at: [32.6, 0, Math.PI], beach: 0.22,
     talk: T(['Baignade surveillée ! Enfin, surveillée par moi ET par Lokhlass, au large.', 'Lui, il nage mieux que moi. Mais il n\'a pas de sifflet. Ça compte.']) },
@@ -2299,7 +2306,15 @@ const VILLAGERS = [
     talk: T(['Tu as vu ce Pikachu qui surfe là-bas ? Il est meilleur que moi.', 'Il ne tombe jamais. Il dit que c\'est grâce à ses oreilles. C\'est un aileron naturel.']) },
   { id: 'psyk2', name: 'Paulo', look: { model: 'hoodie', colors: { Purple: '#3ecf8e', LightBlue: '#2e3a52', Hair: '#f0c878' } }, at: [-12.4, 0, Math.PI + 0.3], beach: 0.5,
     talk: T(['J\'ai voulu attraper un Krabby sur le rocher.', 'C\'est lui qui m\'a attrapé. Par le nez.']) },
+  { id: 'loic', name: 'Loïc', title: 'Pêcheur', look: { model: 'worker', colors: { Worker_Vest: '#d8a020', Worker_Yellow: '#2a4a7a' } }, at: [40, -705, Math.PI / 2],
+    talk: T(['Hier, j\'ai vu un Lokhlass grand comme le phare.', 'Rozenn dit que je raconte des histoires. Elle a raison, mais celle-là est presque vraie.']) },
+  { id: 'rozenn', name: 'Rozenn', title: 'Marin', look: { model: 'woman1', colors: { White: '#2a4a7a', Orange: '#f2efe8', Hair_Blond: '#a8482a' } }, at: [42.5, -705.6, -Math.PI / 2],
+    talk: T(['Je sens le vent tourner. Demain, grosse houle.', 'Ou alors c\'est Ramoloss qui baille. Avec lui, on ne sait jamais.']) },
   // Mont-Éclair
+  { id: 'gaston', name: 'Gaston', title: 'Technicien', look: { model: 'worker', colors: { Worker_Vest: '#ff9a1a', Worker_Yellow: '#1a1a22' } }, at: [-278, -382, Math.PI / 2],
+    talk: T(['Je répare le téléphérique. Enfin, je lui parle gentiment. Ça marche une fois sur deux.']) },
+  { id: 'lina', name: 'Lina', title: 'Technicienne', look: { model: 'woman3', colors: { Shirt: '#ffd000', Pants: '#2a2a38', Hair: '#1a1a22' } }, at: [-275.6, -381.4, -Math.PI / 2],
+    talk: T(['Pikachu m\'aide à tester les câbles. Il les mord. S\'il ne se passe rien, c\'est que le câble est coupé.']) },
   { id: 'volta', name: 'Ingénieure Volta', look: { model: 'worker', colors: { Worker_Vest: '#ffd000', Worker_Yellow: '#1a1a22' } }, at: [-353.2, -405.4, -Math.PI / 2],
     talk: T(['Ce poste électrique alimente toute la ville. Et les Voltorbe adorent faire la sieste à côté.', 'Petit conseil : ne confonds jamais un Voltorbe et une Poké Ball. On a perdu un stagiaire comme ça. Il va bien. Il a juste les cheveux en pétard.']) },
   { id: 'lea', name: 'Léa', title: 'Écolière', look: { model: 'woman1', colors: { White: '#ffd000', Orange: '#2a2a38', Hair_Blond: '#1a1a22' } }, scale: 0.8, at: [-278.4, -358.2, Math.PI],
@@ -2312,6 +2327,69 @@ const VILLAGERS = [
 for (const v of VILLAGERS) v.villager = true;
 NPC_DEFS.push(...VILLAGERS);
 
+
+/* ---------- conversations entre habitants (petites bulles qu'on entend en passant, voir pnj-vie.js) ----------
+   ids : les habitants (le 1er parle quand la ligne commence par 0) ; far : ils se parlent de loin (deux étals du marché) */
+const CONVOS = [
+  { ids: ['odette', 'fernand'], lines: [
+    [[0, 'Fernand, ton croissant est encore plus dur qu’hier.'], [1, 'C’est la spécialité, Odette. Il tient au corps.']],
+    [[1, 'Je vous remets un petit café, Odette ?'], [0, 'Comme d’habitude, mon petit Fernand.'], [1, '… Et toujours sans payer, j’imagine ?'], [0, 'Pardon ? Je n’entends plus très bien.']],
+    [[0, 'Tu as vu passer Max ce matin ?'], [1, 'Il a commandé douze croissants. Il dit que c’est de l’entraînement.']],
+  ] },
+  { ids: ['prune', 'petrin'], far: true, face: false, lines: [
+    [[0, 'Pétrin ! Ta baguette contre trois pommes ?'], [1, 'Marché conclu, Prune ! Mais pas celles que Goupix a goûtées !']],
+    [[1, 'Prune ! Ton Goupix rôde encore autour de mes croissants !'], [0, 'Il a juste faim ! … Il a toujours faim.']],
+    [[0, 'Belle journée pour le marché, hein, Pétrin ?'], [1, 'Belle journée pour tout, Prune !']],
+  ] },
+  { ids: ['kelly', 'marco'], lines: [
+    [[0, 'Marco, tu viens surfer ?'], [1, 'Je surveille la baignade.'], [0, 'Tu ne sais pas surfer, avoue.'], [1, '… Je surveille la baignade.']],
+    [[1, 'Kelly ! Pas trop loin, les vagues sont grosses aujourd’hui !'], [0, 'C’est tout l’intérêt, Marco !']],
+  ] },
+  { ids: ['sandra', 'gino'], lines: [
+    [[0, 'Gino, une glace à la fraise, s’il te plaît !'], [1, 'Tout de suite ! Avec ou sans Psykokwak dessus ?'], [0, '… Sans, merci.']],
+    [[1, 'Sandra, tu prends des coups de soleil !'], [0, 'Non non. C’est mon teint naturel. Rouge homard.']],
+  ] },
+  { ids: ['lucie', 'roger'], lines: [
+    [[1, 'Lucie, tu crois qu’elle bouge, cette statue de Mew ?'], [0, 'Seulement quand on ne la regarde pas, Roger.'], [1, '… Je ne vais plus dormir.']],
+    [[0, 'Tu te souviens de notre premier Pokémon ?'], [1, 'Un Chétiflor. Il nous a suivis jusqu’à la mairie.'], [0, 'Et il est resté pour le gâteau.']],
+    [[1, 'Il fait bon sur ce banc.'], [0, 'Ça fait cinquante ans que tu dis ça.'], [1, 'Et ça fait cinquante ans que c’est vrai.']],
+  ] },
+  { ids: ['ginette', 'huguette'], lines: [
+    [[0, 'Tu as vu ? {nom} part à l’aventure !'], [1, 'Avec un Pokémon tout neuf ! Ça me rappelle ma jeunesse.'], [0, 'Ta jeunesse ? Tu avais un Racaillou apprivoisé.'], [1, 'Il était très affectueux. Pour un caillou.']],
+    [[1, 'Le Roucool de Jules a encore chanté toute la nuit.'], [0, 'Ce n’est pas Roucool. C’est Jules.'], [1, '… Ah. Ça explique les fausses notes.']],
+    [[0, 'Il paraît que le Professeur a reçu un colis tout gluant.'], [1, 'Encore un Tadmorv ? Il les collectionne, ma parole !']],
+  ] },
+  { ids: ['loic', 'rozenn'], lines: [
+    [[0, 'Tu as vu la taille du Lokhlass, ce matin ?'], [1, 'Grand comme le phare ! … Bon, comme la moitié du phare.'], [0, 'Chaque fois que tu la racontes, il grandit.']],
+    [[1, 'Le vent tourne, Loïc. Ça sent la tempête.'], [0, 'Ça sent surtout le poisson de Marius.']],
+    [[0, 'Ramoloss a encore pêché plus que moi.'], [1, 'Il ne fait rien, pourtant.'], [0, 'C’est peut-être ça, le secret.']],
+  ] },
+  { ids: ['gaston', 'lina'], lines: [
+    [[0, 'Lina, tu as rebranché le générateur ?'], [1, 'Oui ! … Enfin, c’est Pikachu. Il a juste mordu le câble.']],
+    [[1, 'Les Voltorbe dorment encore contre le poste électrique.'], [0, 'Ne les réveille surtout pas. La dernière fois, on a perdu un toit.']],
+    [[0, 'Le téléphérique grince un peu, non ?'], [1, 'C’est pour l’ambiance, Gaston.'], [0, 'Je préférais l’ambiance sans grincement.']],
+  ] },
+  { ids: ['noe8', 'capucine8'], lines: [
+    [[0, 'Capucine, regarde ! J’ai fait un vœu !'], [1, 'Encore ? C’est le combientième aujourd’hui ?'], [0, 'Le quarante-deuxième. Mais celui-là, c’est le bon.']],
+    [[1, 'Tu as fait tes devoirs, Noé ?'], [0, 'J’ai fait le vœu de les avoir faits.'], [1, '… Ça ne marche pas comme ça.']],
+  ] },
+  { ids: ['basile8', 'margaux8'], lines: [
+    [[0, 'Tu te souviens du spatioport ?'], [1, 'Le jour où tu as crié en ouvrant ta valise ?'], [0, 'J’ai… poussé un cri de joie.']],
+    [[1, 'Mélofée a encore dormi dans ta valise.'], [0, 'C’est sa maison, maintenant. Je range mes chaussettes ailleurs.']],
+  ] },
+  { ids: ['ingrid', 'flic6'], lines: [
+    [[1, 'Brrr… Ingrid, il fait toujours aussi froid, ici ?'], [0, 'Seulement l’hiver, Hans-Peter.'], [1, 'Et c’est quand, l’hiver ?'], [0, 'Toute l’année.']],
+    [[0, 'Tu veux un chocolat chaud ?'], [1, 'Ja ! Danke ! … Euh, oui, merci !']],
+  ] },
+  { ids: ['sylve8', 'glacier8'], lines: [
+    [[1, 'Une glace à la poussière d’étoile, Sylve ?'], [0, 'Seulement si elle ne fait pas pousser de fleurs dans ma bouche.'], [1, 'Ça n’arrive presque jamais.']],
+  ] },
+  { ids: ['mij1', 'mij2'], far: true, face: false, lines: [
+    [[1, 'Josette ! Tu me gardes deux saucisses pour ce soir ?'], [0, 'Comme tous les soirs, Papy Cassou !']],
+    [[0, 'Papy ! Merguez est passé, il cherchait sa toque !'], [1, 'Encore ? Ce garçon perdrait sa tête si elle n’était pas vissée.']],
+  ] },
+];
+initVie({ ADV, P: () => X.cur(), pname: () => (X.cur() && X.cur().cfg.pseudo) || 'toi', CONVOS });
 
 /* ---------- duos de sbires de la Team Pflicht (scènes à deux voix) ---------- */
 const DUO_A = { model: 'worker', colors: { Worker_Vest: '#4a1f6e', Worker_Yellow: '#b6ff3a', Worker_Orange: '#8b2fd0' } };   // uniforme Pflicht, variante foncée
@@ -2360,7 +2438,7 @@ const PFLICHT_DUOS = [
       after: ['Je ne suis pas un sbire. Je suis un citoyen ordinaire avec une moustache ordinaire. Circulez.'] } },
   { id: 'lotte', name: 'Lotte', title: 'Sbire Pflicht', look: C.pflichtF, at: [-105.5, -683, Math.PI / 2 - 0.4], partnerOf: 'hans', talk: talkPartner, afterLines: ['(Elle chuchote très fort.) Fliiiishtin faaaazen fuuuuchte… Le chef dit que je dois m\'entraîner à être discrète.'] },
   // répliques isolées
-  { id: 'touriste', name: 'Touriste louche', look: { model: 'man', colors: { Shirt: '#6b2fa0', Pants: '#2b1240', Hair: '#b6ff3a' } }, at: [-34.8, -193.25, -Math.PI / 2 + 0.2], pose: 'sit', villager: true,
+  { id: 'touriste', name: 'Touriste louche', look: { model: 'man', colors: { Shirt: '#6b2fa0', Pants: '#2b1240', Hair: '#b6ff3a' } }, at: [-34.8, -193.25, -Math.PI / 2 + 0.2], pose: 'sit', sitStyle: 'detendu', villager: true, anon: true,
     talk: n => talk(n, ['J\'ai commandé un café en disant « Flishtin fazen fuchte ». Le serveur m\'a donné un verre d\'eau tiède.', 'On manque encore d\'influence dans cette région.']) },
 ];
 NPC_DEFS.push(...PFLICHT_DUOS);
@@ -2897,7 +2975,7 @@ export async function spawnNPCs() {
     const rov = d.room && ROOMS[d.room] && ROOMS[d.room].npcAt && ROOMS[d.room].npcAt[d.id.replace(/\d+$/, '')];   // une pièce modélisée place elle-même ses PNJ (derrière le comptoir)
     let [lx, lz, ry] = rov || d.at; if (d.beach !== undefined) lz = sandZ(d.bx ?? lx, d.beach) + (d.beachDz || 0);
     char.group.position.copy(d.room ? ROOMS[d.room].toWorld(lx, lz) : L(lx, lz)); char.group.rotation.y = ry;
-    if (d.dy) char.group.position.y += d.dy; if (d.pose) char.setBase(d.pose);
+    if (d.dy) char.group.position.y += d.dy; if (d.sitStyle) char.sitStyle = d.sitStyle; if (d.pose) char.setBase(d.pose);
     if (d.seat) addSeat(d, char);
     else if (d.pose === 'sit') { const k = d.sitShift ?? 0.68; char.group.position.x += Math.sin(ry) * k; char.group.position.z += Math.cos(ry) * k; }   // assis sur un banc : les hanches (0,73 m derrière les pieds) tombent sur l'assise
     else if (!d.pose && !rov) nudgeFree(char.group.position, d.room ? ROOMS[d.room] : REGION);
@@ -2921,6 +2999,7 @@ export async function spawnNPCs() {
     char.group.position.copy(ar.toWorld(sx, -13 + i * 4.2 + R() * 1.2)); char.group.position.y += h; char.group.rotation.y = sx < 0 ? Math.PI / 2 : -Math.PI / 2;
     char.room = ar; ADV.crowd.push(char);
   }
+  buildConvos(ADV.npcs);   // habitants qui discutent entre eux (pnj-vie.js)
   syncWorld();
 }
 export function zoneAt(x, z) {
@@ -3011,10 +3090,11 @@ export function updateAdventure(dt, p) {
     } else if (!ADV.lock && !n.trainer && !n.pose) {
       // regarde le joueur quand il passe à côté
       const g = n.char.group, d = Math.hypot(p.tpos.x - g.position.x, p.tpos.z - g.position.z);
-      const target = d < 7 ? Math.atan2(p.tpos.x - g.position.x, p.tpos.z - g.position.z) : n.ry;
+      const target = d < 4.5 ? Math.atan2(p.tpos.x - g.position.x, p.tpos.z - g.position.z) : n.ry;   // plus loin, seule la tête suit le joueur (pnj-vie.js)
       let a = target - g.rotation.y; a = Math.atan2(Math.sin(a), Math.cos(a)); g.rotation.y += a * Math.min(1, dt * 4);
     }
   }
+  updateVie(dt, p);   // regards, bulles, salutations, conversations entre habitants (pnj-vie.js)
   // le joueur ne traverse pas les personnages
   if (!ADV.lock && !document.body.classList.contains('in-battle')) for (const n of ADV.npcs) {
     const g = n.char.group; if (!g.visible || !n.char.active) continue; const dx = p.tpos.x - g.position.x, dz = p.tpos.z - g.position.z, d2 = dx * dx + dz * dz, m = n.pose ? 0.95 : 0.8;
