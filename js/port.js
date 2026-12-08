@@ -15,6 +15,7 @@ import { makeChar } from './persos.js';
 import { cozyHouse } from './village.js';
 import { fancySign } from './enseignes.js';
 import { makeBall } from './balls3d.js';
+import { antiTile } from './anti-repetition.js';
 
 export const VENDORS = [];   // { id, name, role, title, line, pos, model }
 const walkers = [], critters = [];
@@ -55,7 +56,7 @@ function awningTex(c1, c2) {
 const M = (o) => new THREE.MeshStandardMaterial(o);
 const MATS = {};
 function mats() {
-  MATS.cobble = M({ map: cobble(), roughness: 0.92 }); MATS.cobble.map.repeat.set(24, 12);
+  MATS.cobble = antiTile(M({ map: cobble(), roughness: 0.92 })); MATS.cobble.map.repeat.set(24, 12);
   MATS.planks = M({ map: planks(), roughness: 0.85 }); MATS.planks.map.repeat.set(10, 2);
   MATS.plankV = M({ map: planks(), roughness: 0.85 }); MATS.plankV.map.repeat.set(1, 4); MATS.plankV.map.rotation = Math.PI / 2;
   MATS.seawall = M({ color: '#8d8a84', roughness: 0.95, map: tex(256, 128, (g, W, H) => { g.fillStyle = '#8d8a84'; g.fillRect(0, 0, W, H); for (let y = 0; y < H; y += 32) for (let x = (y / 32 % 2) * 32; x < W; x += 64) { g.strokeStyle = 'rgba(0,0,0,0.3)'; g.lineWidth = 3; g.strokeRect(x, y, 64, 32); } }, 30, 1) });

@@ -21,6 +21,7 @@ import { loadMedieval, buildHouse, buildCastle, bake, piece } from './medieval.j
 import { buildPuzzles, syncPuzzles, updatePuzzles } from './enigmes.js';
 import { buildChampions, updateChampions, owenJump } from './champions.js';
 import { floorAt as solFloor } from './sol.js';
+import { antiTile } from './anti-repetition.js';
 import { initVie, buildConvos, updateVie } from './pnj-vie.js';
 import { loadVie, Props, staticMon, monStatue, updateMons, protoClone, cullZones, benchModel } from './vie.js';
 import { buildCave, caveProp } from './grotte.js';
@@ -1340,7 +1341,7 @@ function dallesSheet(wrap, tex, rect, kFn, lanes = []) {
   // on retire les triangles entièrement transparents (eau, plage) : moins de surface dessinée
   const idx = geo.index.array, keep = []; for (let t = 0; t < idx.length; t += 3) if (col[idx[t] * 4 + 3] > 0.01 || col[idx[t + 1] * 4 + 3] > 0.01 || col[idx[t + 2] * 4 + 3] > 0.01) keep.push(idx[t], idx[t + 1], idx[t + 2]);
   geo.setIndex(keep); geo.setAttribute('color', new THREE.BufferAttribute(col, 4)); geo.computeVertexNormals(); geo.computeBoundingSphere();
-  const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: tex, vertexColors: true, transparent: true, roughness: 0.92, polygonOffset: false }));
+  const m = new THREE.Mesh(geo, antiTile(new THREE.MeshStandardMaterial({ map: tex, vertexColors: true, transparent: true, roughness: 0.92, polygonOffset: false })));   // anti-répétition : la texture est mélangée à elle-même, tournée, selon un bruit
   m.receiveShadow = true; m.userData.noFloor = true; m.renderOrder = -1; wrap.add(m); return m;
 }
 async function townSols(group) {

@@ -24,6 +24,7 @@ import { BADGES } from './badges.js';
 import { VETERANS } from './ligue-equipes.js';
 import { PL, inPlanet } from './planete.js';
 import { buildSalles, sallesNpcs, sallesUpdate, sallesObjective, sallesSync, CAVE_IN, CAVE_OUT, HALL_IN } from './ligue-salles.js';
+import { antiTile } from './anti-repetition.js';
 
 let A = null;
 const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -232,7 +233,7 @@ function terrain(g) {
   }
   geo.setAttribute('color', new THREE.BufferAttribute(cols, 3)); geo.computeVertexNormals(); geo.computeBoundingSphere();
   const dt = detailTex.clone(); dt.wrapS = dt.wrapT = THREE.RepeatWrapping; dt.repeat.set(SW / 9, SD / 9); dt.needsUpdate = true;
-  const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, map: dt, roughness: 0.95 })); m.receiveShadow = true; g.add(m);
+  const m = new THREE.Mesh(geo, antiTile(new THREE.MeshStandardMaterial({ vertexColors: true, map: dt, roughness: 0.95 }))); m.receiveShadow = true; g.add(m);
 }
 
 /* ---------- l'eau : la rivière, le lac, les cascades ---------- */

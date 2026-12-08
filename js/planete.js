@@ -16,6 +16,7 @@ import { freezeStyle, inkSprite } from './style.js';
 import { monSize } from './combat.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { Sound } from './audio.js';
+import { antiTile } from './anti-repetition.js';
 
 let A = null;
 export function initPlanete(api) { A = api; }
@@ -110,7 +111,7 @@ function terrain(g) {
   }
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); geo.computeVertexNormals();
   const dt = detailTex.clone(); dt.wrapS = dt.wrapT = THREE.RepeatWrapping; dt.repeat.set(S / 9, S / 9); dt.needsUpdate = true;   // grain peint à la main
-  const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, map: dt, roughness: 0.92 })); m.receiveShadow = true; g.add(m);
+  const m = new THREE.Mesh(geo, antiTile(new THREE.MeshStandardMaterial({ vertexColors: true, map: dt, roughness: 0.92 }))); m.receiveShadow = true; g.add(m);
 }
 function pad(g) {
   const conc = new THREE.MeshStandardMaterial({ color: '#d8d2ea', roughness: 0.85 }), rim = new THREE.MeshStandardMaterial({ color: '#7affd8', emissive: '#3affc0', emissiveIntensity: 1.6 });
@@ -477,7 +478,7 @@ function hoverCars(V) {
 function fieldGarden(V) {
   const [x0, z0] = cityL(-39, -25), [x1, z1] = cityL(-16.5, 6), w = x1 - x0, d = z1 - z0;
   const dt = detailTex.clone(); dt.wrapS = dt.wrapT = THREE.RepeatWrapping; dt.repeat.set(w / 9, d / 9); dt.needsUpdate = true;
-  add(V, new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), mm('#5ad0b0', { map: dt, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), (x0 + x1) / 2, BASE + 0.05, (z0 + z1) / 2, false);
+  add(V, new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), antiTile(mm('#5ad0b0', { map: dt, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })), (x0 + x1) / 2, BASE + 0.05, (z0 + z1) / 2, false);
   const R = rng(44), cols = ['#7affd8', '#b07aff', '#ff8ad8'];
   for (let i = 0; i < 9; i++) { const x = x0 + 4 + R() * (w - 8), z = z0 + 4 + R() * (d - 8), col = cols[i % 3], cg = new THREE.Group(); cg.position.set(x, BASE, z); V.add(cg);
     const mat = mm(col, { emissive: col, emissiveIntensity: 0.6, roughness: 0.15, transparent: true, opacity: 0.88 });
