@@ -1746,8 +1746,8 @@ const TOWNS = [
   { id: 'Lacsérène', land: [196, 50], portal: [186, 54], blurb: 'Jardins, eau claire et dojo · Arène Combat' },
   { id: 'Cimegivre', land: [24, 1832], portal: [24, 1840], blurb: 'La cité des glaces et des dragons · Arène Dragon / Glace' },
   { id: "Sables-d'Or", land: [548, 1792], portal: [548, 1798], blurb: "L'oasis du désert et sa base spatiale · Arène Spectre" },
-  // la zone espace : la tour est entre le pas de tir de la LUMI-1 et l'esplanade, façade tournée vers la ville
-  { id: 'Lumibrise', land: [PL.x - 15.5, PL.z - 34], portal: [PL.x - 9, PL.z - 38], blurb: 'La planète lointaine · Arène Plante / Acier', space: true },
+  // la zone espace : la tour est juste à côté de la passerelle de la LUMI-1 (on descend de la fusée en (-22, 0)), façade tournée vers l'esplanade
+  { id: 'Lumibrise', land: [PL.x - 17, PL.z - 21], portal: [PL.x - 11, PL.z - 27], blurb: 'La planète lointaine · Arène Plante / Acier', space: true },
 ];
 export function villesVisitees() {
   const f = F() || {}, s = new Set(f.villes || []); s.add('Bourg-Pépère');
@@ -1837,10 +1837,24 @@ function buildTeleport(group) {
     const [x, z] = t.portal, big = t.id === 'Galetville';
     portalPad(group, x, z, big ? 1.2 : 1); BUILD_SPOTS.push([x, z, 6]);
     teleTowerTown(group, t);
+    if (t.space) spaceBeacon(group, t);
   }
   const tz = TOWNS[1].portal;
   staticMon(group, RX + tz[0] - 2.4, heightLocal(tz[0] - 2.4, tz[1] - 3.6), RZ + tz[1] - 3.6, 64, 2.3);   // Kadabra, l'assistant de Téo
   staticMon(group, RX + tz[0] + 3.6, heightLocal(tz[0] + 3.6, tz[1] - 1), RZ + tz[1] - 1, 63, 1.4);
+}
+/** Lumibrise : une colonne de lumière violette qui monte au ciel (on la voit de toute la planète) et un panneau au pied de la fusée */
+function spaceBeacon(group, t) {
+  const [x, z] = t.portal, y = heightLocal(x, z);
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 2.2, 120, 24, 1, true), new THREE.MeshBasicMaterial({ color: '#c08aff', transparent: true, opacity: 0.22, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+  beam.position.set(RX + x, y + 60, RZ + z); beam.userData.noToon = true; group.add(beam);
+  const core = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.6, 120, 12, 1, true), beam.material.clone()); core.material.opacity = 0.45; core.position.copy(beam.position); core.userData.noToon = true; group.add(core);
+  ADV.portals.push({ beam, core });
+  // le panneau, au pied de la passerelle de la fusée, tourné vers celui qui en descend
+  const [sx, sz] = [PL.x - 26, PL.z - 9], sg = fancySign(['🌀 Téléporteur', '← par ici, à côté de la fusée'], 'marche', 5.2);
+  sg.position.set(RX + sx, heightLocal(sx, sz) + 3.2, RZ + sz); sg.rotation.y = Math.PI / 2; group.add(sg);
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 3.4, 8), mat('#e8e2f4')); post.position.set(RX + sx, heightLocal(sx, sz) + 1.4, RZ + sz); group.add(post);
+  REGION.colliders.push({ x: RX + sx, z: RZ + sz, r: 0.4 });
 }
 /** menu de destination, puis téléportation */
 async function teleportMenu(who, intro) {
@@ -2934,7 +2948,7 @@ export function updateAdventure(dt, p) {
   for (const f of ADV.flames) f.scale.set(1 + Math.sin(G.time * 9 + f.position.z) * 0.12, 1 + Math.sin(G.time * 13 + f.position.x) * 0.18, 1);
   animateRooms(G.time); updateLife(dt, p); updateObjective(dt, p); updatePuzzles(dt, p); updateChampions(dt, p); updateMint(dt, p); updateIntroStage(dt); updateMons(dt, camera.position, p.island === REGION); gareUpdate(dt, p); neigeUpdate(dt, p); sableUpdate(dt, p); fossilesUpdate(dt, p); qgUpdate(dt, p);
   for (const r of ADV.rotors || []) r.rotation.z += dt * 1.3;
-  for (const o of ADV.portals || []) { if (o.top) { o.top.rotation.y += dt * 1.2; o.top.position.y = 17.6 + Math.sin(G.time * 1.6 + o.k) * 0.4; o.halo.position.y = o.top.position.y; o.halo.material.opacity = 0.7 + Math.sin(G.time * 3 + o.k) * 0.2; continue; } o.rune.rotation.y += dt * 0.6; o.col.material.opacity = 0.1 + Math.sin(G.time * 2 + o.ph) * 0.05; o.crystals.forEach((c, i) => { const a = G.time * 0.9 + i * TAU / 3; c.position.set(Math.cos(a) * 2.2, 1.6 + Math.sin(G.time * 2 + i) * 0.35, Math.sin(a) * 2.2); c.rotation.y += dt * 2; }); }
+  for (const o of ADV.portals || []) { if (o.beam) { const k = 0.75 + Math.sin(G.time * 2.2) * 0.25; o.beam.material.opacity = 0.2 * k; o.core.material.opacity = 0.45 * k; o.beam.rotation.y += dt * 0.4; continue; } if (o.top) { o.top.rotation.y += dt * 1.2; o.top.position.y = 17.6 + Math.sin(G.time * 1.6 + o.k) * 0.4; o.halo.position.y = o.top.position.y; o.halo.material.opacity = 0.7 + Math.sin(G.time * 3 + o.k) * 0.2; continue; } o.rune.rotation.y += dt * 0.6; o.col.material.opacity = 0.1 + Math.sin(G.time * 2 + o.ph) * 0.05; o.crystals.forEach((c, i) => { const a = G.time * 0.9 + i * TAU / 3; c.position.set(Math.cos(a) * 2.2, 1.6 + Math.sin(G.time * 2 + i) * 0.35, Math.sin(a) * 2.2); c.rotation.y += dt * 2; }); }
   if (ADV.teleOrb) ADV.teleOrb.scale.setScalar(1 + Math.sin(G.time * 4) * 0.15);
   for (const b of ADV.blades || []) b.rotation.z += dt * 0.6;
   for (const f of ADV.gymFx || []) f(G.time);
@@ -3021,6 +3035,7 @@ export function updateAdventure(dt, p) {
   // zone (bannière + musique)
   const z = ADV.rideZone ? ADV.rideZone : CABLE.ride ? 'Téléphérique du Mont-Éclair' : p.mode === 'boat' ? 'En mer' : p.island && (p.island.interior || p.island !== REGION) ? p.island.name : zoneAt(p.tpos.x, p.tpos.z);   // en mer / sur une île de l'archipel
   if (z !== ADV.zone) {
+    if (/^Lumibrise/.test(z || '') && !/^Lumibrise/.test(ADV.zone || '') && !ADV.teleHint) { ADV.teleHint = true; setTimeout(() => X.toast('🌀 Une Tour de Téléportation est juste à côté de la fusée (la colonne de lumière violette) : Alakazam te ramène sur Terre en un clin d’œil !', 5200), 2500); }
     ADV.zone = z; showBanner(z);
     const f = F(); if (f && TOWNS.some(t => t.id === z)) { f.villes = f.villes || []; if (!f.villes.includes(z)) { f.villes.push(z); if (z !== 'Bourg-Pépère') X.toast(`✨ ${z} est maintenant une destination du Téléporteur !`, 3200); } }
   }
