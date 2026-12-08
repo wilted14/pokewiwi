@@ -1617,6 +1617,7 @@ function snapCam() {
 function clampRoomCam(p, v) {
   const r = p.island; if (!r || !r.interior) return;
   v.x = clamp(v.x, r.x - r.w / 2 + 1.2, r.x + r.w / 2 - 1.2); v.z = clamp(v.z, r.z - r.d / 2 + 1.2, r.z + r.d / 2 + 9); v.y = Math.max(v.y, r.y + 3.5);
+  if (r.camR) { const dx = v.x - r.x, dz = v.z - r.z, h = Math.hypot(dx, dz); if (h > r.camR) { v.x = r.x + dx / h * r.camR; v.z = r.z + dz / h * r.camR; } }   // salle ronde (Panthéon, salle du Maître) : la caméra reste dans le mur circulaire
 }
 /* ---------- bras de caméra : il se raccourcit devant un bâtiment au lieu de passer à travers ----------
    Une fois pour toutes, la surface des bâtiments (maillages hauts d'au moins 3 m, ni arbres ni sol) est rangée dans une grille

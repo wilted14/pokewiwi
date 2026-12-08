@@ -7,7 +7,7 @@
      Maître WiWi sous sa verrière, et le Panthéon.
    Chaque combat est un combat Duo, précédé et suivi d'une cinématique.
    ===================================================================== */
-import { THREE, scene, camera, G, TAU, canvasTex, glowTex, monTexture } from './core.js';
+import { THREE, scene, camera, G, TAU, canvasTex, glowTex, monTexture, composer, renderer } from './core.js';
 import { EXTRA_LANDS } from './world.js';
 import { ROOMS } from './interieurs.js';
 import { Sound } from './audio.js';
@@ -355,7 +355,7 @@ function tpPad(room, x, z) {
   const lt = canvasTex(320, 72, (c, W, H) => { c.fillStyle = 'rgba(10,22,44,0.82)'; c.fillRect(0, 0, W, H); c.strokeStyle = '#7ad8ff'; c.lineWidth = 5; c.strokeRect(3, 3, W - 6, H - 6); c.fillStyle = '#ffffff'; c.font = 'bold 34px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('🏠 Bourg-Pépère', W / 2, H / 2 + 2); });
   const lab = new THREE.Sprite(new THREE.SpriteMaterial({ map: lt, transparent: true, depthWrite: false })); lab.scale.set(3.6, 0.81, 1); lab.position.set(x, 4.9, z); lab.userData.noToon = true; pg.add(lab);
   pg.traverse(o => { o.userData.anim = true; });
-  room.fx.push(t => { const on = !!F().ligue; pg.visible = on; if (!on) return; disc.material.opacity = 0.5 + 0.25 * Math.sin(t * 3); beam.material.opacity = 0.12 + 0.08 * Math.sin(t * 2.3); beam.rotation.y = t; lab.position.y = 4.9 + Math.sin(t * 1.6) * 0.12; });
+  room.fx.push(t => { const on = !!F().ligue && !S.photo; pg.visible = on; if (!on) return; disc.material.opacity = 0.5 + 0.25 * Math.sin(t * 3); beam.material.opacity = 0.12 + 0.08 * Math.sin(t * 2.3); beam.rotation.y = t; lab.position.y = 4.9 + Math.sin(t * 1.6) * 0.12; });
 }
 async function tpHome(D) {
   const ADV = A.ADV; if (S.busy) return; S.busy = true; ADV.lock = true;
@@ -478,8 +478,8 @@ function buildMaitre() {
   const th = TH.maitre, room = mkRoom('ligue5', 'Palais de la Ligue · Salle du Maître', { areas: [{ c: [0, 0, 27], h: 0 }], spawn: [0, 23], music: 'sanctuaire', cam: [0.5, 15], lim: [60, 60] });
   const g = room.group, gold = M('#e6bd52', { metalness: 0.4, roughness: 0.3, emissive: '#7a5200', emissiveIntensity: 0.4 }), f0 = F() || {};
   room.fxK = 0.4;
-  const fl = new THREE.Mesh(new THREE.CircleGeometry(27.4, 64).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: texR(tileTex(th.floor[0], th.floor[1], 5), 7, 7), roughness: 0.35, metalness: 0.2 })); fl.receiveShadow = true; g.add(fl);
-  cyl(g, 27.8, 27.8, 1.4, M('#14101f'), 0, -0.72, 0, 64);
+  const fl = new THREE.Mesh(new THREE.CircleGeometry(31.6, 64).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: texR(tileTex(th.floor[0], th.floor[1], 5), 8, 8), roughness: 0.35, metalness: 0.2 })); fl.receiveShadow = true; g.add(fl);
+  cyl(g, 31.8, 31.8, 1.4, M('#14101f'), 0, -0.72, 0, 64);   // le sol va jusqu'au mur (avant : un anneau noir, des colonnes dans le vide)
   const em = new THREE.Mesh(new THREE.CircleGeometry(8.5, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: X.emblemTex(), transparent: true, opacity: 0.9, depthWrite: false })); em.position.set(0, 0.04, -2); em.userData.noToon = true; g.add(em);
   // la verrière : une coupole de verre et d'or, sous un ciel d'étoiles
   const sky = new THREE.Mesh(new THREE.SphereGeometry(300, 24, 12), new THREE.MeshBasicMaterial({ color: '#070a1c', side: THREE.BackSide, fog: false })); sky.userData.noToon = true; g.add(sky);
@@ -521,14 +521,14 @@ function buildMaitre() {
   const veil = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 8), new THREE.MeshBasicMaterial({ color: '#ffe36a', transparent: true, opacity: 0.6, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })); veil.position.set(0, 4, -29.8); veil.userData.noToon = true; g.add(veil);
   const dg = glow(g, 0, 4, -29.4, '#ffe36a', 12, 0.4); for (const s of [-1, 1]) bx(g, 0.8, 9, 0.8, gold, s * 2.7, 4.5, -29.9); bx(g, 6.2, 0.8, 0.8, gold, 0, 8.6, -29.9);
   S.doors.ligue5 = { k: 0, set(k) { this.k = k; veil.material.opacity = 0.15 + 0.5 * k; dg.material.opacity = 0.15 + 0.35 * k; } }; S.doors.ligue5.set(f0.ligue ? 1 : 0);
-  S.maitre = room;
+  S.maitre = room; room.camR = 30.2;
 }
 
 /* ---------- le Panthéon ---------- */
 function buildPantheon() {
   const room = mkRoom('pantheon', 'Panthéon de la Ligue', { areas: [{ c: [0, 0, 18], h: 0 }], spawn: [0, 14], music: 'sanctuaire', cam: [0.5, 14], lim: [40, 40] });
   const g = room.group, gold = M('#e6bd52', { metalness: 0.5, roughness: 0.25, emissive: '#7a5200', emissiveIntensity: 0.5 });
-  const fl = new THREE.Mesh(new THREE.CircleGeometry(18.4, 64).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: texR(tileTex('#a89f8c', '#b08a3a', 9), 5, 5), roughness: 0.7, metalness: 0.05 })); fl.receiveShadow = true; g.add(fl);
+  const fl = new THREE.Mesh(new THREE.CircleGeometry(21.2, 64).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: texR(tileTex('#a89f8c', '#b08a3a', 9), 5.8, 5.8), roughness: 0.7, metalness: 0.05 })); fl.receiveShadow = true; g.add(fl);
   const wallM = new THREE.MeshStandardMaterial({ map: texR(X.stoneTex(), 14, 4), color: '#cfc4ac', roughness: 0.85, side: THREE.BackSide }); const drum = new THREE.Mesh(new THREE.CylinderGeometry(21, 21, 30, 48, 1, true), wallM); drum.position.y = 14; g.add(drum);
   const dome = new THREE.Mesh(new THREE.SphereGeometry(21, 48, 14, 0, TAU, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#21376b', roughness: 0.6, side: THREE.BackSide })); dome.position.y = 29; dome.scale.y = 0.6; g.add(dome);
   const eye = glow(g, 0, 40, 0, '#fff6d0', 30, 0.9); const beam = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 5.4, 42, 20, 1, true), new THREE.MeshBasicMaterial({ color: '#fff0b8', transparent: true, opacity: 0.12, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })); beam.position.y = 21; beam.userData.noToon = true; g.add(beam);
@@ -546,9 +546,9 @@ function buildPantheon() {
   for (const s of [-1, 1]) { const b = poly('lg_ange', { h: 6 }); b.position.set(s * 15, 0, 3); b.rotation.y = -s * 1.2; g.add(b); room.col(s * 15, 3, 1.8); }
   g.add(new THREE.HemisphereLight('#fff4d8', '#4a4030', 0.7));
   for (const [x, z] of [[0, 0], [-10, -8], [10, -8], [0, 10]]) { const l = new THREE.PointLight('#ffe9b0', 16, 60, 1.3); l.position.set(x, 10, z); g.add(l); }
-  tpPad(room, 8.5, 7);
+  tpPad(room, 8.5, 7); photoTripod(room, -8.5, 7);
   room.fxK = 1; particles(room, 160, '#ffe9a0', 0.36, 'up', [-17, 17, 0, 26, -17, 17], 1.6);
-  S.pantheon = room;
+  S.pantheon = room; room.camR = 19.6;   // la caméra ne sort pas du mur rond (sinon : le vide noir derrière)
 }
 
 /* =====================================================================
@@ -663,6 +663,121 @@ const maitreFight = () => fight({ T: { ...MAITRE, title: 'Maître' }, room: 'lig
     await X.blackout(() => putIn('ligue0', 7.5, 9.5, Math.PI / 2), [['Soigneuse de la Ligue', 'Le Maître en personne t\'a raccompagné jusqu\'ici. Ton équipe est soignée. Tu as battu le Conseil des 4 : l\'élévateur sacré te ramène directement devant lui.']]); },
 });
 
+/* ---------- la photo du Panthéon : le dresseur et ses six Pokémon, puis encadrée dans sa chambre ----------
+   L'image (un JPEG) est rangée à part dans le navigateur (clé pokewiwi_photo_<id>) pour ne pas alourdir la sauvegarde ;
+   la sauvegarde garde l'id, la date et l'équipe (p.adv.hofPhoto). */
+const PHOTO_KEY = 'pokewiwi_photo_';
+const PH = { id: null, url: null, shown: undefined, mesh: null, frame: null, sign: null };
+function photoUrl() {
+  const p = A.P(), h = p && p.adv && p.adv.hofPhoto; if (!h) return null;
+  if (PH.id !== h.id) { PH.id = h.id; PH.url = null; try { PH.url = localStorage.getItem(PHOTO_KEY + h.id); } catch (e) { } }
+  return PH.url;
+}
+/** l'image affichée à l'écran, mise en page façon photo souvenir (bord blanc, légende) */
+function snapPhoto() {
+  const W = 880, H = 600, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d');
+  composer.render(); const src = renderer.domElement;   // le rendu du jeu, avec son bloom et son étalonnage
+  c.fillStyle = '#fbf7ee'; c.fillRect(0, 0, W, H);
+  const iw = W - 50, ih = H - 130, dr = iw / ih; let sw = src.width, sh = src.height, sx = 0, sy = 0;
+  if (sw / sh > dr) { sw = sh * dr; sx = (src.width - sw) / 2; } else { sh = sw / dr; sy = (src.height - sh) / 2; }
+  c.drawImage(src, sx, sy, sw, sh, 25, 25, iw, ih);
+  c.strokeStyle = 'rgba(60,40,10,0.25)'; c.lineWidth = 2; c.strokeRect(25, 25, iw, ih);
+  c.textAlign = 'center'; c.fillStyle = '#3a2a10'; c.font = 'bold 34px Georgia, serif'; c.fillText('🏆 Panthéon de la Ligue Pokémon', W / 2, H - 62);
+  c.fillStyle = '#7a6235'; c.font = 'italic 24px Georgia, serif';
+  c.fillText(`${pseudo()}, Maître de la Ligue, et son équipe · ${new Date().toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}`, W / 2, H - 26);
+  return cv.toDataURL('image/jpeg', 0.84);
+}
+function keepPhoto(url, team) {
+  const p = A.P(), old = p.adv.hofPhoto && p.adv.hofPhoto.id, id = Date.now().toString(36);
+  p.adv.hofPhoto = { id, date: Date.now(), team: team.map(m => ({ dex: m.dex, shiny: !!m.shiny, name: m.name, level: m.level })) };
+  PH.id = id; PH.url = url;
+  try { localStorage.setItem(PHOTO_KEY + id, url); if (old) localStorage.removeItem(PHOTO_KEY + old); } catch (e) { console.warn('Photo du Panthéon : place insuffisante dans le navigateur', e); }
+}
+function flash() {
+  const d = document.createElement('div'); d.style.cssText = 'position:fixed;inset:0;z-index:9998;background:#fff;opacity:1;pointer-events:none;transition:opacity .8s ease-out';
+  document.body.appendChild(d); requestAnimationFrame(() => requestAnimationFrame(() => { d.style.opacity = '0'; })); setTimeout(() => d.remove(), 900);
+}
+/** la photo en grand ; une touche ou un clic la referme */
+function showPhoto(url, sub) {
+  return new Promise(res => {
+    const t0 = Date.now(), d = document.createElement('div');
+    d.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(10,8,24,.8);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;opacity:0;transition:opacity .35s;cursor:pointer';
+    const im = new Image(); im.src = url; im.alt = 'Photo du Panthéon';
+    im.style.cssText = 'max-width:min(88vw,860px);max-height:76vh;border-radius:4px;box-shadow:0 20px 60px rgba(0,0,0,.65);transform:rotate(-2deg) scale(.9);transition:transform .55s cubic-bezier(.2,1.4,.4,1)';
+    const t = document.createElement('div'); t.textContent = sub; t.style.cssText = 'color:#fff;font:600 17px system-ui,sans-serif;text-align:center;text-shadow:0 2px 6px #000;padding:0 20px';
+    d.append(im, t); document.body.appendChild(d);
+    requestAnimationFrame(() => requestAnimationFrame(() => { d.style.opacity = '1'; im.style.transform = 'rotate(-1.2deg) scale(1)'; }));
+    const close = () => { removeEventListener('keydown', key, true); d.style.opacity = '0'; setTimeout(() => d.remove(), 360); res(); };
+    const key = e => { e.stopImmediatePropagation(); e.preventDefault(); if (Date.now() - t0 > 600) close(); };
+    addEventListener('keydown', key, true); d.addEventListener('click', () => { if (Date.now() - t0 > 600) close(); });
+  });
+}
+/** la séance photo : le dresseur face à l'objectif, ses six Pokémon autour de lui, au pied de l'autel */
+async function photoShoot(ceremony) {
+  const p = A.P(), room = S.pantheon, Wp = (x, y, z) => V3(room.x + x, OY + y, room.z + z), team = teamOf(p).slice(0, 6);
+  const w = npc('wiwiP'), wPos = w && w.char.group.position.clone(), sprs = [];
+  await A.fade(true);
+  putIn('pantheon', 0, 5.3, 0);   // tyaw 0 : il regarde vers +z, donc vers l'appareil
+  S.photo = true;   // WiWi, le téléporteur et l'appareil sortent du cadre
+  for (const pd of S.peds) pd.spr.visible = false;
+  // un arc autour du dresseur : les plus éloignés un peu plus grands, pour que tous paraissent de la même taille
+  const at = [[-2.8, 3.8, 3], [2.8, 3.8, 3], [-6, 2.6, 3.4], [6, 2.6, 3.4], [-10.2, 0.8, 3.8], [10.2, 0.8, 3.8]];
+  team.forEach((m, i) => { const [x, z, sc] = at[i], sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: monTexture(m.dex, !!m.shiny), transparent: true, alphaTest: 0.08 }));
+    sp.scale.setScalar(sc); sp.position.set(x, sc * 0.5, z); sp.userData.noToon = true; room.group.add(sp); sprs.push(sp); });
+  cine(Wp(0, 2.6, 14), Wp(0, 2.4, 2.5), true);
+  await wait(500); await A.fade(false);
+  await say(ceremony ? 'Maître WiWi' : null, ceremony ? 'Tout le monde regarde l\'objectif… Souriez ! Trois… deux… un…' : '📸 Le retardateur se déclenche… Tout le monde regarde l\'objectif ! Trois… deux… un…');
+  A.closeDialog(); await wait(450);
+  const url = snapPhoto(); flash(); Sound.sfx && Sound.sfx('swish', 0.7); Sound.sfx && Sound.sfx('bell', 0.5);
+  keepPhoto(url, team);
+  await wait(700);
+  await showPhoto(url, '📸 Clic ! La photo sera encadrée dans ta chambre, à Bourg-Pépère. (Appuie sur une touche)');
+  await A.fade(true);
+  for (const sp of sprs) { room.group.remove(sp); sp.material.dispose(); }
+  for (const pd of S.peds) pd.spr.visible = true;
+  S.photo = false; showPeds(true);
+  if (w && wPos) { w.char.group.position.copy(wPos); w.char.group.visible = true; w.char.lookAt(room.x, room.z - 3); }
+  if (ceremony) putIn('pantheon', 0, 9, Math.PI); else { putIn('pantheon', -8.5, 9.6, Math.PI); endCine(); }
+  await wait(300); await A.fade(false);
+  A.X().saveGame();
+}
+/** l'appareil photo sur son trépied, dans le Panthéon (on peut reprendre la photo avec son équipe du moment) */
+function photoTripod(room, x, z) {
+  const g = new THREE.Group(); room.group.add(g); g.userData.anim = true; const wood = M('#6b4a2e'), dark = M('#22252b', { roughness: 0.35, metalness: 0.3 }), brass = M('#e6bd52', { metalness: 0.45, roughness: 0.3, emissive: '#7a5200', emissiveIntensity: 0.4 });
+  for (let k = 0; k < 3; k++) { const a = k / 3 * TAU + 0.5, leg = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 2.7, 6), wood); leg.position.set(x + Math.sin(a) * 0.45, 1.25, z + Math.cos(a) * 0.45); leg.rotation.set(Math.cos(a) * 0.2, 0, -Math.sin(a) * 0.2); leg.castShadow = true; g.add(leg); }
+  bx(g, 1.1, 0.75, 0.8, dark, x, 2.85, z); bx(g, 1.16, 0.1, 0.86, brass, x, 3.26, z);
+  const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.3, 0.5, 16).rotateX(Math.PI / 2), dark); lens.position.set(x, 2.85, z - 0.6); g.add(lens);
+  const glass = new THREE.Mesh(new THREE.CircleGeometry(0.2, 16), new THREE.MeshBasicMaterial({ color: '#7ac8ff' })); glass.position.set(x, 2.85, z - 0.86); glass.rotation.y = Math.PI; glass.userData.noToon = true; g.add(glass);
+  const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8), new THREE.MeshBasicMaterial({ color: '#fff6c8' })); bulb.position.set(x + 0.4, 3.5, z); bulb.userData.noToon = true; bulb.userData.anim = true; g.add(bulb);
+  const gl = glow(g, x + 0.4, 3.5, z, '#fff0b0', 1.6, 0.5); room.fx.push(t => { g.visible = !S.photo; gl.material.opacity = 0.35 + 0.25 * Math.max(0, Math.sin(t * 2.2)); });
+  room.col(x, z, 0.9);
+  spot(room, x, z, '📸 Prendre une photo de groupe avec ton équipe', () => photoShoot(false), 2.6);
+}
+/** le cadre de la chambre (mur du fond, au-dessus du lit, devant le cadre vide) ; il n'apparaît qu'une fois la photo prise */
+function buildPhotoFrame() {
+  const room = ROOMS.maison_joueur; if (!room || !room.group || PH.frame) return;
+  const g = new THREE.Group(); g.position.set(-11, 2.55, -10.16); g.visible = false; room.group.add(g);
+  const wood = M('#7a4a22', { roughness: 0.6 }), gold = M('#e6bd52', { metalness: 0.45, roughness: 0.3, emissive: '#7a5200', emissiveIntensity: 0.35 });
+  bx(g, 2.84, 2.08, 0.14, wood, 0, 0, 0); bx(g, 2.62, 1.86, 0.16, gold, 0, 0, 0.02);
+  const ph = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.64), new THREE.MeshBasicMaterial({ color: '#ffffff' })); ph.position.z = 0.115; ph.userData.noToon = true; g.add(ph);
+  const plate = canvasTex(256, 48, (c, W, H) => { c.fillStyle = '#e6bd52'; c.fillRect(0, 0, W, H); c.fillStyle = '#4a3410'; c.font = 'bold 24px Georgia, serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('Panthéon de la Ligue', W / 2, H / 2 + 1); });
+  const pl = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.22), new THREE.MeshBasicMaterial({ map: plate })); pl.position.set(0, -1.2, 0.04); pl.userData.noToon = true; g.add(pl);
+  g.traverse(o => { o.userData.anim = true; });
+  PH.frame = g; PH.mesh = ph;
+  // le cadre vide accroché là d'origine : on le décroche quand la photo arrive
+  { const b = new THREE.Box3(), c = new THREE.Vector3(); room.group.updateMatrixWorld(true); PH.old = room.group.children.find(o => o !== g && !b.setFromObject(o).isEmpty() && (b.getCenter(c), Math.abs(c.x - room.x + 11) < 0.4 && Math.abs(c.z - room.z + 10.23) < 0.3 && Math.abs(c.y - (room.y ?? 0) - 3.2) < 0.4)) || null; }
+  const w = room.toWorld(-11, -5.5);
+  PH.sign = { x: w.x, z: w.z, r: 0.001, prompt: '🖼️ Regarder la photo du Panthéon', lines: [], act: async () => { const u = photoUrl(); if (u) await showPhoto(u, '🏆 Toi et ton équipe, au Panthéon de la Ligue. (Appuie sur une touche)'); } };
+  A.ADV.signs.push(PH.sign);
+}
+function photoFrameSync() {
+  if (!PH.frame) { buildPhotoFrame(); if (!PH.frame) return; }
+  const u = photoUrl(); if (u === PH.shown) return;
+  PH.shown = u; PH.frame.visible = !!u; PH.sign.r = u ? 3.6 : 0.001; if (PH.old) PH.old.visible = !u;
+  if (!u) return;
+  const im = new Image(); im.onload = () => { if (PH.shown !== u) return; const t = new THREE.Texture(im); t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; const old = PH.mesh.material.map; PH.mesh.material.map = t; PH.mesh.material.needsUpdate = true; if (old) old.dispose(); }; im.src = u;
+}
+
 /* ---------- le Panthéon : l'équipe monte sur les socles ---------- */
 function showPeds(instant) {
   const team = teamOf(A.P()).slice(0, 6);
@@ -683,13 +798,17 @@ async function hallOfFame() {
     await say('Maître WiWi', 'Voici le Panthéon. Ici sont gravés, pour toujours, les noms de ceux qui ont vaincu la Ligue… et ceux de leurs Pokémon.');
     A.closeDialog();
     for (let i = 0; i < team.length; i++) { const m = team[i], pd = S.peds[i];
-      cine(Wp(pd.x * 0.5, 5.8, pd.z * 0.5), Wp(pd.x, 3.4, pd.z), false);   // à mi-chemin, au-dessus du trophée : il ne masque plus le socle Sound.sfx && Sound.sfx('confirm', 0.6); sparkle(Wp(pd.x, 3.4, pd.z), 1.8, '#ffe36a', 22, 3);
+      cine(Wp(pd.x * 0.5, 5.8, pd.z * 0.5), Wp(pd.x, 3.4, pd.z), false); Sound.sfx && Sound.sfx('confirm', 0.6); sparkle(Wp(pd.x, 3.4, pd.z), 1.8, '#ffe36a', 22, 3);   // caméra à mi-chemin, au-dessus du trophée : il ne masque plus le socle
       await X.anim(950, k => { const e = 1 - (1 - k) * (1 - k); pd.spr.material.opacity = e; pd.spr.scale.setScalar(4.4 * (0.3 + 0.7 * e)); pd.gl.material.opacity = 0.45 * e; pd.ray.material.opacity = 0.14 * e; });
       A.X().toast(`✨ ${m.name || 'Pokémon'} · N. ${m.level}`, 1700); await wait(750); }
     await dolly(2600, Wp(0, 5, 12), Wp(0, 4, -8), Wp(0, 9.5, 19), Wp(0, 3, -6));   // plan large : les six socles en haut, le joueur en bas
     Sound.jingle && Sound.jingle('victory'); shake(0.3);
     f.ligue = true; f.pantheonVu = true;
     await say(null, `🏆 ${pseudo()} entre au Panthéon ! Te voilà MAÎTRE DE LA LIGUE POKÉMON WIWI !`);
+    if (w) w.char.play('talk');
+    await say('Maître WiWi', 'Attends, {nom} ! Avant tout le reste : une photo pour l\'histoire. Toi et ton équipe, au pied de l\'autel.');
+    A.closeDialog(); await photoShoot(true);
+    cine(Wp(0, 9.5, 19), Wp(0, 3, -6), true);
     if (w) w.char.play('talk');
     await say('Maître WiWi', 'J\'ai imaginé chaque épreuve de ce monde. Je n\'avais pas imaginé que quelqu\'un les surmonterait aussi bien. Bravo, {nom}.');
     await say('Maître WiWi', 'Mais une histoire ne s\'arrête pas au générique. Complète le WiWiDex : le Charme WiWi et les Îles Célestes n\'attendent que le Maître.');
@@ -710,7 +829,7 @@ export function sallesNpcs() {
     defs.push({ id: E.id, name: E.name, title: E.title, look: LOOKS[E.look], room: 'victoire', at: [P.C[0], P.C[1] - 10.5, 0], talk: n => (F()[E.flag] ? A.talk(n, [E.lose[E.lose.length - 1]]) : eliteFight(E)) }); }
   CONSEIL.forEach((T, i) => defs.push({ id: T.id, name: T.name, title: T.title, look: LOOKS[T.id], room: 'ligue' + (i + 1), at: [0, -18, 0], talk: n => (F()[T.flag] ? A.talk(n, [T.after]) : conseilFight(i)) }));
   defs.push({ id: 'wiwi', name: 'WiWi', title: 'Maître', look: LOOKS.wiwi, room: 'ligue5', at: [0, -12.5, 0], talk: n => (F().ligue ? A.talk(n, ['Le Panthéon est derrière le trône, {nom}. Il porte ton nom, maintenant.'.replace('{nom}', pseudo()), 'Moi ? Je retourne écrire la suite. Un monde, ça ne se termine jamais vraiment.']) : maitreFight()) });
-  defs.push({ id: 'wiwiP', name: 'WiWi', title: 'Maître', look: LOOKS.wiwi, room: 'pantheon', at: [-3.6, 6.5, 2.6], when: () => !!S.hof, talk: n => A.talk(n, ['Regarde-les. Ils l\'ont bien mérité.']) });
+  defs.push({ id: 'wiwiP', name: 'WiWi', title: 'Maître', look: LOOKS.wiwi, room: 'pantheon', at: [-3.6, 6.5, 2.6], when: () => !!S.hof && !S.photo, talk: n => A.talk(n, ['Regarde-les. Ils l\'ont bien mérité.']) });
   defs.push({ id: 'ligueSoin0', name: 'Soigneuse de la Ligue', look: LOOKS.soin, room: 'ligue0', at: [12, 8.3, -0.6], talk: async () => { await say('Soigneuse de la Ligue', 'Bienvenue au Palais. Entre deux étages, redescends me voir : je soigne les équipes de tous les challengers.'); healAll(A.P()); Sound.heal && Sound.heal(); A.X().toast('💚 Toute ton équipe est soignée !', 2800); A.X().updateHUD && A.X().updateHUD(true); A.X().saveGame(); } });
   defs.push({ id: 'ligueHeraut', name: 'Héraut de la Ligue', look: LOOKS.heraut, room: 'ligue0', at: [-9, 12, 0.9], talk: n => A.talk(n, ['Challenger aux huit badges, le Palais te salue ! Quatre étages, quatre membres du Conseil : Andoni, Lisa, « Suicune » et Axel. Au cinquième, le Maître.', 'Chaque combat est un combat Duo : deux Pokémon de chaque côté. Niveau 82 à 85 pour le Conseil, 88 pour le Maître.', 'Tes Pokémon ne dépasseront pas le niveau 88 tant que le Maître tient debout. Ici, on gagne par la stratégie.', 'La dalle dorée, au fond à gauche, est l\'élévateur sacré : il te ramène à l\'étage le plus haut que tu as atteint.']) });
   for (const d of defs) if (d.when) S.whenDefs.push(d);
@@ -734,6 +853,7 @@ export function buildSalles(api, ctx) {
   S.puz = []; S.doors = {}; S.auras = {}; S.peds = []; S.chests = [];
   buildCave(); buildHall(); for (let i = 0; i < 4; i++) buildChamber(i); buildMaitre(); buildPantheon();
   S.doorList = DOORS();
+  buildPhotoFrame();   // le cadre de la chambre, à Bourg-Pépère
   // l'élévateur sacré du hall
   { const room = ROOMS.ligue0, g = room.group, m = cyl(g, 2.2, 2.2, 0.12, M('#e6bd52', { metalness: 0.5, roughness: 0.25, emissive: '#ffcf5a', emissiveIntensity: 0.5 }), -12, 0.06, -20, 32); m.userData.anim = true; const gl = glow(g, -12, 2.4, -20, '#ffe36a', 9, 0.35); room.fx.push(t => { gl.material.opacity = 0.25 + 0.15 * Math.sin(t * 2.4); });
     spot(room, -12, -20, 'Élévateur sacré (monter à l\'étage atteint)', async () => { const f = F(), n = topFloor(f); if (n <= 1) return say(null, 'La dalle dorée reste froide. Elle ne s\'éveillera que lorsque tu auras battu un membre du Conseil.'); await say(null, n === 5 ? 'La dalle s\'illumine… Elle t\'emporte jusqu\'à la salle du Maître.' : `La dalle s'illumine… Elle t'emporte au ${['', '', 'deuxième', 'troisième', 'quatrième'][n]} étage.`); A.closeDialog(); await X.goRoomD(n === 5 ? { room: 'ligue5', lx: 0, lz: 22, yaw: Math.PI } : { room: 'ligue' + n, lx: 0, lz: 31, yaw: Math.PI }, 'drop'); }, 2.6); }
@@ -751,6 +871,7 @@ export function sallesUpdate(dt, p) {
   if (!A || !p) return;
   const ADV = A.ADV, f = F() || {}, room = p.island && p.island.interior ? p.island : null, id = room && room.id;
   if (ADV.byId) for (const d of S.whenDefs) { const n = ADV.byId[d.id]; if (n) n.char.group.visible = !!d.when(f); }
+  photoFrameSync();
   if (!room || RX0[id] === undefined) return;
   const lx = p.tpos.x - room.x, lz = p.tpos.z - room.z;
   if (room.fxT !== undefined) room.fxK += (room.fxT - room.fxK) * (1 - Math.exp(-dt * 1.3));
