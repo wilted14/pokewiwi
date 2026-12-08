@@ -135,7 +135,11 @@ export async function loadVroid(name, base, loader) {
   const root = new THREE.Group(); root.name = 'vroid_' + name; const piv = new THREE.Group(); piv.quaternion.copy(F); piv.add(vrm); root.add(piv);
   root.updateMatrixWorld(true);
   const box = new THREE.Box3(); root.traverse(o => { if (o.isSkinnedMesh) { o.computeBoundingBox(); box.union(o.boundingBox.clone().applyMatrix4(o.matrixWorld)); } });
-  return { gltf: { scene: root, animations: Object.values(clips) }, h: 1.62, minY: box.min.y, clips, rig: { noChibi: true, vrm: true }, vrm: { expr: meta.expr, name } };
+  // taille : les modèles VRoid n'ont pas tous la même stature (cheveux, oreilles…) ; on les met tous à la même hauteur d'yeux
+  // (tête à 2,54 unités une fois le personnage mis à l'échelle du jeu, un peu plus haut que la tête du joueur)
+  let head = null; root.traverse(o => { if (!head && o.isBone && /head/i.test(o.name) && !/end|top|sec/i.test(o.name)) head = o; });
+  const hy = head ? head.getWorldPosition(new THREE.Vector3()).y - box.min.y : 0, h = hy > 0.5 ? hy * 2.9 / 2.54 : 1.62;
+  return { gltf: { scene: root, animations: Object.values(clips) }, h, minY: box.min.y, clips, rig: { noChibi: true, vrm: true }, vrm: { expr: meta.expr, name } };
 }
 
 /* ---------- tenue VRoid d'un PNJ décrit pour les anciens personnages Quaternius ---------- */

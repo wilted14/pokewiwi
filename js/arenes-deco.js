@@ -21,13 +21,12 @@ const DECO = {
     // la place de Galetville : voitures garées
     ['v3', -14, 50, { w: 4.4, ry: Math.PI / 2, r: 2 }], ['v6', 14, 50, { w: 4.6, ry: -Math.PI / 2, r: 2 }],
   ],
-  // 2. Torrent (Eau) : un phare, deux fontaines, un bateau sur la plage, quelques immeubles et voitures (la cascade collée à un bâtiment a été enlevée)
+  // 2. Torrent (Eau) : un phare, deux fontaines, un bateau sur la plage et quelques voitures (la cascade collée à un bâtiment a été enlevée)
   arene2: [
     ['e7', 60, -56, { h: 24, r: 4 }],
     ['e22', -11, 20, { w: 6.4, r: 3.4 }], ['e22', 11, 20, { w: 6.4, r: 3.4 }],
     ['e34', -30, -64, { w: 12, ry: 0.5, r: 4 }],
-    ['b14', -42, -25, { h: 11, r: 5 }], ['b24', -15, -46, { h: 13, r: 5, ry: Math.PI / 2 }],
-    ['b10', 15, 70, { w: 14, r: 6 }], ['b16', -46, 10, { w: 6, ry: Math.PI / 2, r: 2.5 }],
+    // (plus d'immeubles modernes : ils n'avaient rien à faire dans un petit port de pêcheurs)
     ['v24', -30, 45, { w: 11, ry: Math.PI / 2, r: 3 }], ['v17', 30, 48, { w: 4.4, ry: -Math.PI / 2, r: 2 }], ['v43', -12, 82, { w: 5, ry: Math.PI / 2, r: 2.2 }],
   ],
   // 3. Voltage (Électrik) : centrale électrique, pylônes, éoliennes, générateur, camions

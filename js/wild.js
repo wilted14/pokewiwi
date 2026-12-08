@@ -3,6 +3,7 @@
    ===================================================================== */
 import { THREE, scene, camera, G, TAU, clamp, lerp, mulberry32, glowTex, sparkTex, shadowTex, monTexture, urlTexture } from './core.js';
 import { islandHeight, spotLocal } from './world.js';
+import { floorAt } from './sol.js';
 import { CFG, ISLANDS, BALLS } from './config.js';
 import { Sound } from './audio.js';
 import { rollSize, SIZE as SIZES } from './economy.js';
@@ -276,6 +277,8 @@ export function updateWilds(dt, trainerPos, ctx = null) {
     else {   // gros Pokémon sur une pente : on prend le sol le plus haut sous ses pieds, sinon un côté s'enfonce
       const half = (w.wide ?? 0.6) * w.size * 0.35;
       if (half > 0.35) for (const k of [-1, -0.5, 0.5, 1]) ground = Math.max(ground, islandHeight(w.isl, w.pos.x + _right.x * half * k, w.pos.z + _right.z * half * k));
+      // les places, dalles, ponts, marches posés sur le relief : il marche dessus, comme le joueur (sinon il passait dessous)
+      if (!far) ground = floorAt(w.pos.x, w.pos.z, ground, w.pos.y);
     }
     if (!busy && (w.stuckT = (w.stuckT ?? rand()) - dt) <= 0) { w.stuckT = 1.5; unstick(w); }
     w.pos.y = ground;

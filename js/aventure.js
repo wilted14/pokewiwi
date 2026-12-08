@@ -20,7 +20,8 @@ import { ROOMS, buildInteriors, roomLight, animateRooms, showRooms } from './int
 import { loadMedieval, buildHouse, buildCastle, bake, piece } from './medieval.js';
 import { buildPuzzles, syncPuzzles, updatePuzzles } from './enigmes.js';
 import { buildChampions, updateChampions, owenJump } from './champions.js';
-import { loadVie, Props, staticMon, monStatue, updateMons, protoClone, cullZones } from './vie.js';
+import { floorAt as solFloor } from './sol.js';
+import { loadVie, Props, staticMon, monStatue, updateMons, protoClone, cullZones, benchModel } from './vie.js';
 import { buildCave, caveProp } from './grotte.js';
 import { signTexture, signMesh, loadSignFont, fancySign, fancyTexture, shineMaterial } from './enseignes.js';
 import { flag, banner, bunting, poster, eggPedestal, ballEmblem, gateway, PIN, CARTE, ART_SPOTS } from './deco.js';
@@ -2010,7 +2011,7 @@ function updateLife(dt, p) {
         if ((g.x - o.pos.x) ** 2 + (g.z - o.pos.z) ** 2 > 1600) o.pos.copy(g);   // elle s'est « téléportée » : il la rejoint
         const dx = g.x - o.pos.x, dz = g.z - o.pos.z, d = Math.hypot(dx, dz);
         if (d > 2.4) { const st = Math.min(d - 2.4, (d > 6 ? 12 : 6) * dt); o.pos.x += dx / d * st; o.pos.z += dz / d * st; moving = true; }
-        o.pos.y = REGION.heightFn(o.pos.x, o.pos.z);
+        o.pos.y = solFloor(o.pos.x, o.pos.z, REGION.heightFn(o.pos.x, o.pos.z), o.pos.y);   // sur les places et les marches, pas dessous
       } else if (o.pos) { o.hop -= dt; if (o.hop < 0) o.hop = 2 + Math.random() * 4; }
       if (!o.pos) continue;
       const jump = moving ? Math.abs(Math.sin(t * 9)) * 0.3 : o.hop < 0.5 ? Math.sin(o.hop / 0.5 * Math.PI) * 0.6 : 0;
@@ -2359,7 +2360,7 @@ const PFLICHT_DUOS = [
       after: ['Je ne suis pas un sbire. Je suis un citoyen ordinaire avec une moustache ordinaire. Circulez.'] } },
   { id: 'lotte', name: 'Lotte', title: 'Sbire Pflicht', look: C.pflichtF, at: [-105.5, -683, Math.PI / 2 - 0.4], partnerOf: 'hans', talk: talkPartner, afterLines: ['(Elle chuchote très fort.) Fliiiishtin faaaazen fuuuuchte… Le chef dit que je dois m\'entraîner à être discrète.'] },
   // répliques isolées
-  { id: 'touriste', name: 'Touriste louche', look: { model: 'man', colors: { Shirt: '#6b2fa0', Pants: '#2b1240', Hair: '#b6ff3a' } }, at: [-34.8, -193.25, -Math.PI / 2 + 0.2], pose: 'sit', sitShift: 0.28, villager: true,
+  { id: 'touriste', name: 'Touriste louche', look: { model: 'man', colors: { Shirt: '#6b2fa0', Pants: '#2b1240', Hair: '#b6ff3a' } }, at: [-34.8, -193.25, -Math.PI / 2 + 0.2], pose: 'sit', villager: true,
     talk: n => talk(n, ['J\'ai commandé un café en disant « Flishtin fazen fuchte ». Le serveur m\'a donné un verre d\'eau tiède.', 'On manque encore d\'influence dans cette région.']) },
 ];
 NPC_DEFS.push(...PFLICHT_DUOS);
@@ -2862,7 +2863,7 @@ function addSeat(d, char, hl = null) {
   const top = Math.max(0.4, hl.y - 0.17), pos = cg.localToWorld(new THREE.Vector3(hl.x, 0, hl.z));
   const room = d.room ? ROOMS[d.room] : null, parent = room ? room.group : REGION.group, g = new THREE.Group();
   if (d.seat === 'rocher') { const r = new THREE.Mesh(new THREE.DodecahedronGeometry(0.62, 0), mat('#9a8f80', { roughness: 0.9 })); r.scale.set(1.15, top / 0.62 * 0.5, 1.05); r.position.y = top * 0.5; r.castShadow = true; g.add(r); }
-  else { const col = d.seat === 'pouf' ? '#ffd84a' : '#e3350d', c = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.46, top, 24), mat(col, { roughness: 0.75 })); c.position.y = top / 2; c.castShadow = true; g.add(c); const t = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.06, 8, 28).rotateX(Math.PI / 2), mat('#ffffff')); t.position.y = top - 0.02; g.add(t); }
+  else g.add(benchModel(top));   // un vrai banc (le modèle 3D du jeu), à la hauteur des hanches
   const local = parent.worldToLocal(pos.clone()); g.position.copy(local); g.position.y -= 0.02; g.rotation.y = cg.rotation.y; parent.add(g); SEATS.set(d.id, g);
 }
 /** un objet (pilier, palmier, rocher…) occupe la place : on décale le personnage vers l'endroit libre le plus proche */

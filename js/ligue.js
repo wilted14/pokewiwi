@@ -60,32 +60,50 @@ const PLATEAU = [0, -548, 62];
 const GRASS_B = [[-31, -341, 10], [28, -367, 9]];
 const BRIDGE_B = [[0, -388], [0, -488]];         // le pont suspendu au-dessus des nuages
 const COL_Y = 150, CLOUD_Y = 112;
-const PALAIS = { u: 0, v: -580, w: 66, d: 40, y: COL_Y + 4 };   // l'emprise du Palais, sur son socle (4 m au-dessus du plateau)
+const PALAIS = { u: 0, v: -580, w: 66, d: 40, y: COL_Y + 8 };   // l'emprise du Palais, sur son socle (8 m au-dessus du plateau)
+/* le grand escalier d'honneur : deux volées de 16 marches (0,25 × 0,75 m) séparées par un palier, 22 m de large */
+const STAIR = { w: 11, v0: -522, v1: -534, v2: -540, v3: -552, rise: 4 };
 const GATE_IN = { u: 0, v: 308.5 };                 // la porte, vue de l'intérieur de la Route Victoire
 const CAVE_A = { u: 0, v: -106 }, CAVE_B = { u: 0, v: -288 };   // les deux bouches de la caverne
 
 const riverD = (u, v) => Math.min(lineD(u, v, RIVER) - 5, Math.hypot(u - LAKE[0], v - LAKE[1]) - LAKE[2]);
+/* chaque pré rejoint le chemin par un large passage en pente douce : toutes les hautes herbes sont accessibles et se voient depuis le chemin */
+const CONN = MEADOWS.map(([x, z, r]) => {
+  let best = null; for (let i = 0; i < PATH_A.length - 1; i++) { const [ax, az] = PATH_A[i], [bx2, bz] = PATH_A[i + 1], dx = bx2 - ax, dz = bz - az, L = dx * dx + dz * dz || 1, t = clamp(((x - ax) * dx + (z - az) * dz) / L, 0, 1), px = ax + dx * t, pz = az + dz * t, d = Math.hypot(px - x, pz - z); if (!best || d < best.d) best = { d, px, pz }; }
+  return best && best.d - 12 - r > -10 ? [x, z, best.px, best.pz] : null;
+}).filter(Boolean);
+const connD = (u, v) => { let d = 1e9; for (const [x, z, px, pz] of CONN) d = Math.min(d, segD(u, v, x, z, px, pz)); return d; };
 const onBridgeA = (u, v) => segD(u, v, BRIDGE_A[0][0], BRIDGE_A[0][1], BRIDGE_A[1][0], BRIDGE_A[1][1]) < 2.7;
 const onBridgeB = (u, v) => Math.abs(u) < 3.3 && v < BRIDGE_B[0][1] + 2 && v > BRIDGE_B[1][1] - 2;
-const wdPlain = (u, v) => Math.min(lineD(u, v, PATH_A) - 12, discD(u, v, MEADOWS));
+const wdPlain = (u, v) => Math.min(lineD(u, v, PATH_A) - 12, discD(u, v, MEADOWS), connD(u, v) - 9);
 const ridgeD = (u, v) => Math.min(lineD(u, v, PATH_B) - 8, discD(u, v, COL_DISCS), Math.hypot(u - PLATEAU[0], v - PLATEAU[1]) - PLATEAU[2]);
 const wdCol = (u, v) => Math.min(ridgeD(u, v), onBridgeB(u, v) ? -1 : 1e9);
-const strata = (up, k) => lerp(up, Math.round(up / 7) * 7, k);
+/* le pied des cascades (u, v, direction) : là seulement, la colline devient une vraie falaise d'où l'eau tombe */
+const FALLS = [[-131, 98, -1, 0, 10], [LAKE[0] + LAKE[2] + 6.5, LAKE[1], 1, 0, 12], [LAKE[0] + 6, LAKE[1] + LAKE[2] + 6.5, 0.25, 1, 8], [LAKE[0] + 8, LAKE[1] - LAKE[2] - 6.5, 0.3, -1, 8]];
+const fallK = (u, v) => { let k = 0; for (const [x, z] of FALLS) k = Math.max(k, smooth(34, 14, Math.hypot(u - x, v - z))); return k; };
 function hPlain(u, v) {
   const wd = wdPlain(u, v), rd = riverD(u, v), d = Math.min(wd, rd - 9);
   let h = 12 + fbm(u * 0.02 + 11, v * 0.02, 3) * 0.9;
-  if (d > 0) h += strata(smooth(0, 11, d) * 17 + smooth(8, 46, d) * (41 + 20 * fbm(u * 0.011 + 5, v * 0.011, 3)) + Math.max(0, d - 46) * 0.3, 0.45 * smooth(3, 12, d));
+  // des collines herbeuses aux formes douces (plus de gradins rocheux qui ressortent) ; une falaise nette derrière chaque cascade
+  if (d > 0) h += lerp(smooth(0, 17, d) * 15, smooth(0, 7, d) * 30, fallK(u, v)) + smooth(10, 52, d) * (41 + 18 * fbm(u * 0.011 + 5, v * 0.011, 3)) + Math.max(0, d - 52) * 0.3;
   if (rd < 7) h -= smooth(7, 2, rd) * 3.2;        // le lit de la rivière et du lac
   return h + smooth(-108, -262, v) * 138;          // au nord, le massif de la Victoire
 }
-/* le socle du Palais : un perron en pente (habillé de marches) puis la terrasse, 4 m au-dessus du plateau */
+/* le socle du Palais : le grand escalier (deux volées et un palier) puis la terrasse, 8 m au-dessus du plateau */
 let MESH = false;                                 // vrai pendant qu'on bâtit le maillage du terrain : le socle est un décor posé dessus
-const podium = (u, v) => MESH ? 0 : v < -552 ? (Math.abs(u) < 32 ? 4 : 0) : (Math.abs(u) < 10 ? clamp(4 * (-537.3 - v) / 14, 0, 4) : 0);
+const podium = (u, v) => {
+  if (MESH) return 0;
+  if (v < STAIR.v3) return Math.abs(u) < 32 ? 2 * STAIR.rise : 0;
+  if (Math.abs(u) >= STAIR.w) return 0;
+  // la hauteur passe par le milieu de chaque marche (0,25 m tous les 0,75 m)
+  const ramp = a => v >= a ? 0 : clamp((a - v) / 3 + 0.125, 0, STAIR.rise);
+  return v > STAIR.v1 ? ramp(STAIR.v0) : v > STAIR.v2 ? STAIR.rise : STAIR.rise + ramp(STAIR.v2);
+};
 function hCol(u, v) {
   const d = ridgeD(u, v);
   if (d <= 0) return COL_Y + (Math.hypot(u - PLATEAU[0], v - PLATEAU[1]) < PLATEAU[2] ? podium(u, v) : fbm(u * 0.04 + 3, v * 0.04, 2) * 0.6 * smooth(0, -5, d));
   const peaks = Math.pow(clamp(0.5 + 0.5 * fbm(u * 0.013 + 9, v * 0.013 + 2, 4), 0, 1), 2.2) * 190 * smooth(30, 80, d);
-  return strata(COL_Y - smooth(0, 26, d) * 46 - smooth(20, 90, d) * 50 + peaks, 0.4 * smooth(4, 14, d));
+  return COL_Y - smooth(0, 26, d) * 46 - smooth(20, 90, d) * 50 + peaks;
 }
 /** hauteur du sol (coordonnées locales de la région) */
 export function ligueH(lx, lz) { const u = lx - LG.x, v = lz - LG.z, k = smooth(-262, -284, v); return k <= 0 ? hPlain(u, v) : k >= 1 ? hCol(u, v) : lerp(hPlain(u, v), hCol(u, v), k); }
@@ -202,10 +220,11 @@ function terrain(g) {
     else if (Math.hypot(u - PLATEAU[0], v - PLATEAU[1]) < PLATEAU[2] + 1) c.lerp(pave, 0.88 - 0.15 * nn);
     const gd = discD(u, v, south ? GRASS_A : GRASS_B); if (gd < 1.5) c.lerp(tall, smooth(1.5, -2, gd) * 0.7);
     if (wd > 0.5) {
-      const band = rk.copy(rockA).lerp(rockB, 0.5 + 0.5 * Math.sin((h + nn * 3) * 0.9));
-      c.lerp(band, smooth(0.5, 5, wd) * smooth(0.22, 0.6, slope));
-      if (slope < 0.3) c.lerp(moss, smooth(0.5, 6, wd) * 0.2 * (1 - smooth(120, 170, h)));
-      c.lerp(rockC, smooth(0.9, 1.6, slope) * 0.3);
+      // collines : de l'herbe un peu plus sombre ; la roche (sans bandes) n'apparaît que sur les pentes raides
+      c.lerp(moss, smooth(0.5, 8, wd) * 0.45 * (1 - smooth(120, 170, h)));
+      const band = rk.copy(rockA).lerp(rockB, nn), cliff = south ? fallK(u, v) : 0;
+      c.lerp(band, smooth(0.5, 5, wd) * Math.max(smooth(1.05, 1.7, slope) * 0.75 * smooth(0.25, 0.6, nn), smooth(1.2, 2.2, slope) * cliff * 0.9));
+      c.lerp(rockC, smooth(1.6, 2.6, slope) * 0.2);
     }
     if (h > 176) c.lerp(snow, smooth(176, 200, h) * (1 - smooth(0.9, 1.8, slope) * 0.6));
     if (south) { const rd = riverD(u, v); if (rd < 7.5) c.lerp(sand, smooth(7.5, 4.5, rd)); if (rd < 1) c.lerp(deep, 0.5); }
@@ -253,10 +272,7 @@ function water(g) {
     const mist = glow(g, base.x + du * 2, base.y + 4, base.z + dv * 2, '#d8f0ff', w * 2.6, 0.22);
     LS.fx.push((dt, t) => { foam.forEach((f, i) => { f.position.y = base.y + Math.abs(Math.sin(t * 3.1 + i * 1.7)) * 1.2; f.material.opacity = 0.35 + 0.25 * Math.sin(t * 4 + i); }); mist.material.opacity = 0.18 + 0.06 * Math.sin(t * 0.8); });
   };
-  fall(-131, 98, -1, 0, 10);                       // la source de la rivière
-  fall(LAKE[0] + LAKE[2] + 6.5, LAKE[1], 1, 0, 12); // le cirque du lac : trois cascades
-  fall(LAKE[0] + 6, LAKE[1] + LAKE[2] + 6.5, 0.25, 1, 8);
-  fall(LAKE[0] + 8, LAKE[1] - LAKE[2] - 6.5, 0.3, -1, 8);
+  for (const [u0, v0, du, dv, w] of FALLS) fall(u0, v0, du, dv, w, 30);   // la source de la rivière et le cirque du lac
 }
 
 /* ---------- le pont de rondins des plaines ---------- */
@@ -280,26 +296,39 @@ function flora(g) {
     const u = -170 + R() * 350, v = -108 + R() * 420, wd = wdPlain(u, v), rd = riverD(u, v);
     if (rd < 4 || !flat(u, v)) continue;
     if (wd > 1.5 && wd < 40) { if (put(R() < 0.6 ? 'broad' : 'pine', u, v, 0.9 + R() * 0.7)) i++; }
-    else if (wd < -4 && lineD(u, v, PATH_A) > 7 && discD(u, v, GRASS_A) > 2 && Math.hypot(u, v - 286) > 16 && Math.hypot(u, v + 88) > 14 && R() < 0.1) { if (put('broad', u, v, 0.9 + R() * 0.5)) { col(u, v, 0.8); i++; } }
+    else if (wd < -4 && lineD(u, v, PATH_A) > 7 && connD(u, v) > 7 && discD(u, v, GRASS_A) > 2 && Math.hypot(u, v - 286) > 16 && Math.hypot(u, v + 88) > 14 && R() < 0.1) { if (put('broad', u, v, 0.9 + R() * 0.5)) { col(u, v, 0.8); i++; } }
+  }
+  // des bosquets sur les pentes douces des collines, et des buissons et fougères qui les habillent
+  const slopeOk = (u, v, m) => Math.abs(Hh(u + 1.6, v) - Hh(u - 1.6, v)) + Math.abs(Hh(u, v + 1.6) - Hh(u, v - 1.6)) < m;
+  for (let i = 0, t = 0; i < 220 && t < 9000; t++) {
+    const u = -175 + R() * 360, v = -108 + R() * 420, wd = wdPlain(u, v);
+    if (wd < 3 || wd > 70 || riverD(u, v) < 6 || fallK(u, v) > 0.2 || !slopeOk(u, v, 2.6)) continue;
+    const c = R(); if (put(c < 0.5 ? 'broad' : c < 0.85 ? 'pine' : 'mystic', u, v, 0.85 + R() * 0.6)) i++;
+  }
+  for (let i = 0, t = 0; i < 520 && t < 9000; t++) {
+    const u = -175 + R() * 360, v = -108 + R() * 420, wd = wdPlain(u, v);
+    if (wd < 0.8 || wd > 45 || riverD(u, v) < 6 || !slopeOk(u, v, 3.2)) continue;
+    const k = R(); if (put(k < 0.45 ? 'bush' : k < 0.8 ? 'fern' : 'bloom', u, v, 0.9 + R() * 0.7)) i++;
   }
   // sapins accrochés au massif
   for (let i = 0, t = 0; i < 90 && t < 4000; t++) { const u = -200 + R() * 400, v = -250 + R() * 150; if (!flat(u, v) || Hh(u, v) > 172) continue; if (put('pine', u, v, 1 + R() * 0.8)) i++; }
   // fleurs, fougères, buissons, cailloux dans les prés
   for (let i = 0, t = 0; i < 950 && t < 12000; t++) {
     const u = -110 + R() * 230, v = -106 + R() * 414, wd = wdPlain(u, v); if (wd > -0.8 || riverD(u, v) < 2 || lineD(u, v, PATH_A) < 3 || discD(u, v, GRASS_A) < 0) continue;
-    const k = R(); if (put(k < 0.5 ? 'bloom' : k < 0.75 ? 'fern' : k < 0.9 ? 'wisp' : k < 0.96 ? 'bush' : 'rock', u, v, 0.8 + R() * 0.6)) i++;
+    const k = R(); if (put(k < 0.55 ? 'bloom' : k < 0.78 ? 'fern' : k < 0.92 ? 'wisp' : 'bush', u, v, 0.8 + R() * 0.6)) i++;
   }
+  // une couronne de fleurs autour de chaque carré de hautes herbes : on les repère de loin
+  for (const [gu, gv, gr] of GRASS_A) for (let j = 0; j < 46; j++) { const a = j / 46 * TAU + R() * 0.1, r = gr + 1.2 + R() * 2.2, u = gu + Math.cos(a) * r, v = gv + Math.sin(a) * r; if (wdPlain(u, v) > -0.8 || riverD(u, v) < 2 || lineD(u, v, PATH_A) < 3) continue; put(R() < 0.8 ? 'bloom' : 'fern', u, v, 0.9 + R() * 0.5); }
   // le Col de l'Émerveillement : une crête couverte de fleurs
   for (let i = 0, t = 0; i < 700 && t < 9000; t++) {
     const u = -50 + R() * 100, v = -402 + R() * 116, d = ridgeD(u, v); if (d > -0.6 || lineD(u, v, PATH_B) < 2.2 || discD(u, v, GRASS_B) < 0 || Math.hypot(u, v + 298) < 6) continue;
-    const k = R(); if (put(k < 0.72 ? 'bloom' : k < 0.88 ? 'fern' : k < 0.95 ? 'bush' : 'rock', u, v, 0.8 + R() * 0.7)) i++;
+    const k = R(); if (put(k < 0.74 ? 'bloom' : k < 0.9 ? 'fern' : 'bush', u, v, 0.8 + R() * 0.7)) i++;
   }
   // parterres du plateau, de part et d'autre de l'allée
-  for (let i = 0, t = 0; i < 260 && t < 4000; t++) { const a = R() * TAU, r = 30 + R() * 30, u = PLATEAU[0] + Math.cos(a) * r, v = PLATEAU[1] + Math.sin(a) * r; if (Math.abs(u) < 16 || v < -552 || Math.hypot(u - PLATEAU[0], v - PLATEAU[1]) > PLATEAU[2] - 2) continue; if (put(R() < 0.8 ? 'bloom' : 'bush', u, v, 0.9 + R() * 0.6)) i++; }
+  for (let i = 0, t = 0; i < 260 && t < 4000; t++) { const a = R() * TAU, r = 30 + R() * 30, u = PLATEAU[0] + Math.cos(a) * r, v = PLATEAU[1] + Math.sin(a) * r; if (Math.abs(u) < 16 || v < -552 || (Math.abs(u) < 25 && v < -519) || Math.hypot(u - PLATEAU[0], v - PLATEAU[1]) > PLATEAU[2] - 2) continue; if (put(R() < 0.8 ? 'bloom' : 'bush', u, v, 0.9 + R() * 0.6)) i++; }
   if (trees.length) lodTrees(g, trees);
   for (const [name, list] of small) { const src = NATURE[name]; if (!src) continue; for (const p of src.parts) { const im = new THREE.InstancedMesh(p.geo, p.mat, list.length); list.forEach((m, i) => im.setMatrixAt(i, m)); im.castShadow = false; im.receiveShadow = true; im.computeBoundingSphere(); g.add(im); } }
-  // de gros rochers au bord de l'eau et au pied des falaises
-  for (let i = 0, t = 0; i < 26 && t < 900; t++) { const u = -120 + R() * 260, v = -100 + R() * 400, wd = wdPlain(u, v), rd = riverD(u, v); if (!((wd > 0.5 && wd < 5) || (rd > 1.5 && rd < 4 && wd > -2))) continue; prop(g, R() < 0.5 ? 'o1' : 'o2', u, v, { h: 2 + R() * 3.5, ry: R() * TAU, y: -0.4 }); i++; }
+  // (plus de gros rochers au pied des collines : ils barraient l'accès aux prés)
 }
 
 /* ---------- la porte blindée aux huit badges ---------- */
@@ -431,12 +460,38 @@ function palace(g) {
   const gold = M('#e6bd52', { metalness: 0.35, roughness: 0.32, emissive: '#7a5200', emissiveIntensity: 0.4 }), roofM = M('#21376b', { roughness: 0.55 }), dark = M('#4d473d', { roughness: 0.9 });
   // le socle et le perron
   bx(B, 82, 34, 54, marble(12, 5, '#e9e3d6'), 0, Y - 17, -579); bx(B, 82.8, 0.6, 54.8, gold, 0, Y - 0.5, -579);
-  for (let i = 0; i < 10; i++) { const d = 14 - 1.4 * i; bx(B, 20.4, 0.4, d, marble(4, 1.2), 0, Y0 + 0.4 * i + 0.2, -552 - d / 2 + 0.02); bx(B, 20.5, 0.06, 0.16, gold, 0, Y0 + 0.4 * i + 0.4, -552 - d + 0.1); }
+  for (const s of [-1, 1]) for (let k = 0; k < 5; k++) bx(B, 1.2, 7.4, 1.2, marble(0.3, 1.6, '#f3eee2'), s * (25 + k * 4), Y0 + 3.7, STAIR.v3 + 0.35);   // pilastres de la façade du socle
+  // le grand escalier : deux volées de seize marches, un palier, nez de marche dorés
+  const SW = STAIR.w * 2, stepM = marble(5, 0.3, '#fbf7ee'), riserM = marble(5, 0.12, '#e7e0d0');
+  const flight = (vStart, vEnd, y0) => { for (let i = 0; i < 16; i++) { const f = vStart - 0.75 * i, d = f - vEnd, yt = y0 + 0.25 * (i + 1);
+    bx(B, SW, 0.25, d, i % 2 ? stepM : riserM, 0, yt - 0.125, f - d / 2); bx(B, SW + 0.04, 0.05, 0.12, gold, 0, yt + 0.005, f - 0.06); } };
+  bx(B, SW, STAIR.rise, STAIR.v1 - STAIR.v3, marble(5, 1.6, '#ece6d8'), 0, Y0 + STAIR.rise / 2, (STAIR.v1 + STAIR.v3) / 2);   // le massif du palier
+  flight(STAIR.v0, STAIR.v1, Y0); flight(STAIR.v2, STAIR.v3, Y0 + STAIR.rise);
+  bx(B, SW + 0.04, 0.05, 0.14, gold, 0, Y0 + STAIR.rise + 0.005, STAIR.v1 - 0.07);
+  { const rug = new THREE.MeshStandardMaterial({ color: '#9c1f2a', roughness: 0.9 });   // le tapis rouge, au milieu des marches
+    for (let i = 0; i < 16; i++) for (const [vs, y0] of [[STAIR.v0, Y0], [STAIR.v2, Y0 + STAIR.rise]]) bx(B, 5.2, 0.03, 0.75, rug, 0, y0 + 0.25 * (i + 1) + 0.016, vs - 0.75 * i - 0.375);
+    bx(B, 5.2, 0.03, STAIR.v1 - STAIR.v2, rug, 0, Y0 + STAIR.rise + 0.016, (STAIR.v1 + STAIR.v2) / 2); bx(B, 5.2, 0.03, 6, rug, 0, Y + 0.02, STAIR.v3 - 3); }
   for (const s of [-1, 1]) {
-    bx(B, 5.4, 4.6, 16.4, marble(1.4, 1.2, '#e9e3d6'), s * 13, Y0 + 1.76, -544); bx(B, 5.8, 0.4, 16.8, gold, s * 13, Y - 0.2, -544);
-    const d = poly('lg_pk_dracaufeu', { h: 9 }); d.position.set(s * 13, Y, -539.5); d.rotation.y = Math.PI + (s > 0 ? -0.35 : 0.35); B.add(d);   // Dracaufeu, gardien du perron (le modèle regarde vers −z)
-    cyl(B, 1.5, 1.1, 1.4, dark, s * 13, Y + 0.7, -549, 12); flame(B, s * 13, Y + 2.4, -549, 2.4);
-    box(s > 0 ? 10 : -16, s > 0 ? 16 : -10, -552.6, -535.6); box(s > 0 ? 10 : -90, s > 0 ? 90 : -10, -553, -551.4); box(s > 0 ? 31 : -90, s > 0 ? 90 : -31, -640, -551.4);
+    // la rampe : un mur bas qui suit les deux volées, couronné d'or
+    const sh = new THREE.Shape(), H1 = 1.15, L0 = 0, L1 = STAIR.v0 - STAIR.v1, L2 = STAIR.v0 - STAIR.v2, L3 = STAIR.v0 - STAIR.v3;
+    sh.moveTo(L0 - 0.6, 0); sh.lineTo(L0 - 0.6, H1 + 0.2); sh.lineTo(L1, STAIR.rise + H1); sh.lineTo(L2, STAIR.rise + H1); sh.lineTo(L3, 2 * STAIR.rise + H1); sh.lineTo(L3, 0); sh.closePath();
+    const wall = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 1.3, bevelEnabled: false }), marble(2, 1, '#efe9dc')); wall.rotation.y = Math.PI / 2; wall.position.set(s * (STAIR.w + 0.65) - 0.65, Y0, STAIR.v0); wall.castShadow = wall.receiveShadow = true; B.add(wall);
+    const cap = new THREE.Shape(); cap.moveTo(L0 - 0.75, H1 + 0.2); cap.lineTo(L1, STAIR.rise + H1); cap.lineTo(L2, STAIR.rise + H1); cap.lineTo(L3, 2 * STAIR.rise + H1); cap.lineTo(L3, 2 * STAIR.rise + H1 + 0.22); cap.lineTo(L2, STAIR.rise + H1 + 0.22); cap.lineTo(L1, STAIR.rise + H1 + 0.22); cap.lineTo(L0 - 0.75, H1 + 0.42); cap.closePath();
+    const cp = new THREE.Mesh(new THREE.ExtrudeGeometry(cap, { depth: 1.5, bevelEnabled: false }), gold); cp.rotation.y = Math.PI / 2; cp.position.set(s * (STAIR.w + 0.65) - 0.75, Y0, STAIR.v0); B.add(cp);
+    // les piliers aux flammes : au pied, au palier et en haut
+    for (const [pv2, py] of [[STAIR.v0 - 0.2, 0], [(STAIR.v1 + STAIR.v2) / 2, STAIR.rise], [STAIR.v3 + 0.6, 2 * STAIR.rise]]) {
+      bx(B, 1.9, 2.4, 1.9, marble(0.5, 0.6), s * (STAIR.w + 0.65), Y0 + py + 1.2, pv2); bx(B, 2.2, 0.25, 2.2, gold, s * (STAIR.w + 0.65), Y0 + py + 2.5, pv2);
+      cyl(B, 0.95, 0.6, 0.8, dark, s * (STAIR.w + 0.65), Y0 + py + 3, pv2, 12); flame(B, s * (STAIR.w + 0.65), Y0 + py + 4.1, pv2, 2.1);
+    }
+    // deux grands piédestaux de part et d'autre de la volée haute, avec Dracaufeu qui veille sur l'escalier
+    const pu = s * 17.5;
+    bx(B, 10.4, 2 * STAIR.rise, 12.4, marble(2.4, 2, '#e9e3d6'), pu, Y0 + STAIR.rise, STAIR.v3 + 6.2); bx(B, 11, 0.4, 13, gold, pu, Y0 + 2 * STAIR.rise - 0.2, STAIR.v3 + 6.2);
+    bx(B, 10.8, 0.5, 12.8, marble(2.4, 0.2, '#d9d2c1'), pu, Y0 + 0.25, STAIR.v3 + 6.2);
+    const d = poly('lg_pk_dracaufeu', { h: 9 }); d.position.set(pu, Y0 + 2 * STAIR.rise, STAIR.v3 + 7.5); d.rotation.y = Math.PI + (s > 0 ? -0.3 : 0.3); B.add(d);   // le modèle regarde vers −z
+    box(s > 0 ? STAIR.w : -STAIR.w - 1.4, s > 0 ? STAIR.w + 1.4 : -STAIR.w, STAIR.v3 - 0.6, STAIR.v0 + 1);   // la rampe
+    box(s > 0 ? STAIR.w + 1.3 : -23, s > 0 ? 23 : -STAIR.w - 1.3, STAIR.v3 - 0.6, STAIR.v3 + 12.6);       // le piédestal
+    box(s > 0 ? STAIR.w : -90, s > 0 ? 90 : -STAIR.w, STAIR.v3 - 1, STAIR.v3 + 0.6);                      // la face du socle
+    box(s > 0 ? 31 : -90, s > 0 ? 90 : -31, -640, STAIR.v3 + 0.6);
   }
   box(-34, 34, -604, front - 0.5);
   // les cinq étages
@@ -479,10 +534,10 @@ function palace(g) {
     for (const s of [-1, 1]) { bx(B, 2, 2.4, 2, marble(0.5, 0.6), s * 5.6, Y + 1.2, front + 1.5); cyl(B, 1.25, 0.8, 1, dark, s * 5.6, Y + 2.9, front + 1.5, 12); flame(B, s * 5.6, Y + 4.3, front + 1.5, 2.6); col(s * 5.6, front + 1.5, 1.4); } }
   // l'avenue des statues, entre le pont et le perron
   const stat = ['lg_garde', 'lg_chevalier', 'lg_sage', 'lg_ange', 'lg_cheval', 'lg_cerf'];
-  [-500, -512, -524].forEach((v, i) => { for (const s of [-1, 1]) { const u = s * 11.5; bx(B, 3, 1.8, 3, marble(0.6, 0.4, '#e2dccd'), u, Y0 + 0.9, v); bx(B, 3.3, 0.25, 3.3, gold, u, Y0 + 1.8, v);
+  [-500.5, -509.5, -518].forEach((v, i) => { for (const s of [-1, 1]) { const u = s * 11.5; bx(B, 3, 1.8, 3, marble(0.6, 0.4, '#e2dccd'), u, Y0 + 0.9, v); bx(B, 3.3, 0.25, 3.3, gold, u, Y0 + 1.8, v);
     const m = poly(stat[(i * 2 + (s > 0 ? 1 : 0)) % stat.length], { h: 6.2 }); m.position.set(u, Y0 + 1.9, v); m.rotation.y = -s * Math.PI / 2; B.add(m); col(u, v, 2.1); } });
-  [-494, -506, -518, -530].forEach(v => { for (const s of [-1, 1]) { const b2 = poly('lg_brasero', { h: 1.5 }); b2.position.set(s * 7.6, Y0, v); B.add(b2); flame(B, s * 7.6, Y0 + 1.9, v, 1.5); col(s * 7.6, v, 0.9); } });
-  [-503, -521].forEach(v => { for (const s of [-1, 1]) { const b2 = poly('lg_banniere', { h: 8 }); b2.position.set(s * 17, Y0, v); b2.rotation.y = s * Math.PI / 2; B.add(b2); col(s * 17, v, 0.6); } });
+  [-496, -505, -514].forEach(v => { for (const s of [-1, 1]) { const b2 = poly('lg_brasero', { h: 1.5 }); b2.position.set(s * 7.6, Y0, v); B.add(b2); flame(B, s * 7.6, Y0 + 1.9, v, 1.5); col(s * 7.6, v, 0.9); } });
+  [-503, -514].forEach(v => { for (const s of [-1, 1]) { const b2 = poly('lg_banniere', { h: 8 }); b2.position.set(s * 17, Y0, v); b2.rotation.y = s * Math.PI / 2; B.add(b2); col(s * 17, v, 0.6); } });
 }
 
 /* =====================================================================

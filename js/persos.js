@@ -237,9 +237,27 @@ export async function makeChar(def) {
     base: 'idle', cur: null, onceT: 0, emoteSprite: null, emoteT: 0,
     /** animation de fond : idle / walk / run */
     setBase(name) {
-      if (this.base === name) return; this.base = name;
-      if (name === 'sit' && !getAction('sit')) { if (this.fakeSit === undefined) { this.fakeSit = fakeSitPose(model, group); if (this.fakeSit) for (const f of this.fakeSit) ownAdd(f[0]); } if (this.onceT <= 0) this._fade('idle'); return; }
+      if (this.base === name) return; if (this.base === 'sit') this._sitDrop(false); this.base = name;
+      if (name === 'sit' && !getAction('sit')) { if (this.fakeSit === undefined) { this._sitMeasure(); this.fakeSit = fakeSitPose(model, group); if (this.fakeSit) for (const f of this.fakeSit) ownAdd(f[0]); } this._sitDrop(true); if (this.onceT <= 0) this._fade('idle'); return; }
       if (this.onceT <= 0) this._fade(name);
+    },
+    /* pose assise fabriquée : les jambes se plient aux hanches, mais le corps resterait à hauteur d'homme debout (assis dans le vide).
+       On abaisse donc le modèle pour que les hanches tombent à hauteur d'assise (0,84 m au moins, assez pour que les pieds touchent le sol)
+       et on les recule de 0,73 m, comme avec l'animation « assis » d'origine : les bancs et les chaises du jeu sont réglés là-dessus. */
+    _sitMeasure() {
+      this._sitM = null; group.updateMatrixWorld(true);
+      let hip = null, knee = null, foot = null; model.traverse(o => { if (!o.isBone) return; const n = o.name.toLowerCase();
+        if (!hip && /hips|pelvis/.test(n)) hip = o; else if (!knee && /(lower.?leg|leftleg$|calf|shin)/.test(n) && !/upper|sec/.test(n)) knee = o; else if (!foot && /foot/.test(n) && !/toe|end|sec/.test(n)) foot = o; });
+      if (!hip || !knee || !foot) return;
+      const L = o => group.worldToLocal(o.getWorldPosition(new THREE.Vector3())), h = L(hip), kn = L(knee), ft = L(foot);
+      if (kn.y - ft.y < 0.2 || h.y < kn.y) return;
+      this._sitM = { y0: model.position.y, z0: model.position.z, hy: h.y, hz: h.z, shin: kn.y - ft.y, foot: Math.max(0, ft.y) };
+    },
+    _sitDrop(on) {
+      const m = this._sitM; if (!m || !this.fakeSit) return;
+      if (!on) { model.position.y = m.y0; model.position.z = m.z0; return; }
+      const s = def.scale || 1, target = Math.max(0.84 * s, m.shin + m.foot);
+      model.position.y = m.y0 - (m.hy - target); model.position.z = m.z0 - (m.hz + 0.73 * s);
     },
     _fade(name, dur = 0.25) {
       const a = getAction(name); if (!a || a === this.cur) return;
