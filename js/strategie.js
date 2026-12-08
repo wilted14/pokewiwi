@@ -290,7 +290,7 @@ function pickItem(m, role, tier, moves, used) {
 /** Pokémon d'un dresseur, prêt au combat (t = entrée de tr.team) */
 export function buildTrainerMon(t, tr, idx, rand = Math.random) {
   const tier = trainerTier(tr), role = roleOf(t.dex);
-  const m = { dex: t.dex, level: t.level, rarity: 'c', ace: !!t.ace, nick: t.nick }; if (t.ability) m.ability = t.ability;
+  const m = { dex: t.dex, level: t.level, rarity: 'c', ace: !!t.ace, nick: t.nick }; if (t.ability) m.ability = t.ability; if (t.shiny) m.shiny = true;
   if (t.form) { m.form = t.form; m.baseOv = { ...t.form.stats }; m.typesOv = t.form.types.slice(); if (t.form.ability) m.abilityOv = t.form.ability; if (t.form.name) m.nick = t.form.name; }   // Primo-Groudon, Méga-Rayquaza…
   // capacités : celles imposées par le scénario sont respectées
   if (t.moves) m.moves = t.moves.map(id => ({ id, pp: (MOVES[id] || { pp: 10 }).pp }));

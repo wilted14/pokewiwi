@@ -4,8 +4,8 @@
    Pamo → Pamoss → Pohmarmotte (le partenaire du Maître Kinku, 5e Arène).
    Les attaques citées existent toutes dans MOVES.
    ===================================================================== */
-import { DEX } from './pokedex.js';
-import { DEX_TALENTS } from './talents.js';
+import { DEX, MOVES } from './pokedex.js';
+import { DEX_TALENTS, TALENTS } from './talents.js';
 
 const ADD = {
   648: { name: 'Meloetta', types: ['Normal', 'Psy'], stats: { pv: 100, atk: 77, def: 77, spa: 128, spd: 128, spe: 90 }, exp: 270, h: 0.6, kg: 6.5, growth: 'lent', catch: 3, gender: -1, legend: true,
@@ -78,7 +78,7 @@ Object.assign(ADD, {
   930: SP('Arboliva', ['Plante', 'Normal'], [78, 69, 90, 125, 109, 39], 255, 1.4, 48.2, 'parabolique', 45, 4, [[0, 'hyper-voice'], [1, 'tackle'], [1, 'sweet-scent'], [1, 'absorb'], [1, 'growth'], [10, 'razor-leaf'], [13, 'helping-hand'], [16, 'flail'], [20, 'mega-drain'], [23, 'grassy-terrain'], [29, 'seed-bomb'], [34, 'energy-ball'], [39, 'leech-seed'], [46, 'petal-blizzard'], [52, 'earth-power'], [58, 'solar-beam']], { from: 929 }),
 });
 Object.assign(TAL, {
-  661: { n: ['big-pecks'] }, 662: { n: ['flame-body'] }, 663: { n: ['flame-body'] },
+  661: { n: ['big-pecks'] }, 662: { n: ['flame-body'] }, 663: { n: ['flame-body'], h: 'gale-wings' },
   667: { n: ['rivalry', 'unnerve'], h: 'moxie' }, 668: { n: ['rivalry', 'unnerve'], h: 'moxie' },
   669: { n: ['flower-gift'] }, 670: { n: ['flower-gift'] }, 671: { n: ['flower-gift'] },
   704: { n: ['sap-sipper', 'hydration'] }, 705: { n: ['sap-sipper', 'hydration'] }, 706: { n: ['sap-sipper', 'hydration'] },
@@ -93,6 +93,64 @@ ADD[10253] = SP('Axoloto de Paldea', ['Poison', 'Sol'], [55, 45, 45, 25, 25, 15]
   [[1, 'tail-whip'], [1, 'mud-shot'], [4, 'poison-tail'], [8, 'toxic-spikes'], [12, 'slam'], [16, 'yawn'], [21, 'poison-jab'], [24, 'sludge-wave'], [28, 'amnesia'], [32, 'toxic'], [40, 'earthquake']],
   { evo: [{ to: 980, level: 20 }], num: 194, gen: 9 });
 TAL[10253] = { n: ['poison-point', 'water-absorb'], h: 'unaware' };
+
+/* =====================================================================
+   LA LIGUE POKÉMON (ligue.js) : les Pokémon du Conseil des 4 et du Maître WiWi,
+   les Pokémon rares de la Route Victoire, leurs talents et leurs capacités.
+   Clés > 10000 = numéro de la forme chez PokeAPI (images) ; num = numéro affiché.
+   ===================================================================== */
+Object.assign(ADD, {
+  530: SP('Minotaupe', ['Sol', 'Acier'], [110, 135, 60, 50, 65, 88], 178, 0.7, 40.4, 'moyen', 60, 4, [[1, 'scratch'], [1, 'mud-slap'], [1, 'rapid-spin'], [8, 'fury-swipes'], [12, 'metal-claw'], [16, 'hone-claws'], [20, 'dig'], [24, 'rock-slide'], [28, 'crush-claw'], [34, 'swords-dance'], [38, 'iron-head'], [42, 'sandstorm'], [49, 'earthquake'], [58, 'drill-run']]),
+  612: SP('Tranchodon', ['Dragon'], [76, 147, 90, 60, 70, 97], 243, 1.8, 105.5, 'lent', 45, 4, [[1, 'scratch'], [1, 'leer'], [1, 'bite'], [9, 'false-swipe'], [12, 'dragon-claw'], [15, 'slash'], [18, 'crunch'], [21, 'dragon-dance'], [27, 'dual-chop'], [33, 'scary-face'], [41, 'dragon-pulse'], [53, 'swords-dance'], [60, 'outrage'], [67, 'guillotine'], [74, 'giga-impact']]),
+  748: SP('Prédastérie', ['Poison', 'Eau'], [50, 63, 152, 53, 142, 35], 173, 0.7, 14.5, 'moyen', 75, 4, [[0, 'baneful-bunker'], [1, 'poison-sting'], [1, 'peck'], [1, 'wide-guard'], [5, 'toxic-spikes'], [10, 'bite'], [15, 'venoshock'], [20, 'recover'], [25, 'pin-missile'], [30, 'toxic'], [35, 'liquidation'], [44, 'acid-armor'], [51, 'poison-jab']]),
+  887: SP('Lanssorien', ['Dragon', 'Spectre'], [88, 120, 75, 100, 75, 142], 300, 3, 50, 'lent', 45, 4, [[0, 'dragon-darts'], [1, 'astonish'], [1, 'quick-attack'], [1, 'bite'], [6, 'lock-on'], [12, 'assurance'], [18, 'hex'], [24, 'agility'], [30, 'double-hit'], [36, 'u-turn'], [42, 'dragon-dance'], [48, 'phantom-force'], [54, 'take-down'], [63, 'dragon-rush'], [70, 'double-edge'], [78, 'last-resort']]),
+  902: SP('Paragruel', ['Eau', 'Spectre'], [120, 112, 65, 80, 75, 78], 265, 3, 110, 'moyen', 45, 4, [[0, 'shadow-ball'], [1, 'tackle'], [1, 'water-gun'], [1, 'tail-whip'], [5, 'bite'], [9, 'flail'], [14, 'aqua-jet'], [18, 'soak'], [24, 'crunch'], [30, 'take-down'], [36, 'scary-face'], [42, 'liquidation'], [48, 'double-edge'], [55, 'wave-crash'], [62, 'head-smash']]),
+  977: SP('Oyacata', ['Eau'], [150, 100, 115, 65, 65, 35], 265, 12, 220, 'lent', 25, 4, [[1, 'supersonic'], [1, 'water-gun'], [5, 'tackle'], [10, 'flail'], [15, 'dive'], [20, 'noble-roar'], [25, 'soak'], [30, 'rest'], [30, 'sleep-talk'], [35, 'body-press'], [40, 'aqua-tail'], [45, 'rain-dance'], [50, 'order-up'], [55, 'heavy-slam'], [60, 'double-edge'], [65, 'wave-crash'], [70, 'fissure']]),
+  987: SP('Flotte-Mèche', ['Spectre', 'Fée'], [55, 55, 55, 135, 135, 135], 285, 1.4, 4, 'lent', 3, -1, [[1, 'astonish'], [1, 'spite'], [7, 'confuse-ray'], [14, 'mean-look'], [21, 'psybeam'], [28, 'wish'], [35, 'psyshock'], [42, 'dazzling-gleam'], [49, 'mystical-fire'], [56, 'shadow-ball'], [63, 'power-gem'], [70, 'moonblast'], [77, 'pain-split'], [84, 'perish-song']], { legend: true }),
+  1000: SP('Gromago', ['Acier', 'Spectre'], [87, 60, 95, 133, 91, 84], 275, 1.2, 30, 'moyen', 45, -1, [[0, 'make-it-rain'], [1, 'astonish'], [1, 'tackle'], [7, 'night-shade'], [11, 'confuse-ray'], [17, 'substitute'], [23, 'metal-sound'], [29, 'shadow-ball'], [35, 'thunderbolt'], [41, 'nasty-plot'], [47, 'recover'], [56, 'power-gem'], [63, 'memento']]),
+  1003: SP('Dinglu', ['Ténèbres', 'Sol'], [155, 110, 125, 55, 80, 45], 285, 2.7, 699.7, 'lent', 6, -1, [[1, 'sand-tomb'], [1, 'spite'], [5, 'mean-look'], [10, 'stomp'], [15, 'bulldoze'], [20, 'payback'], [25, 'sandstorm'], [30, 'stomping-tantrum'], [35, 'rock-slide'], [40, 'taunt'], [45, 'ruination'], [50, 'throat-chop'], [55, 'earthquake'], [60, 'memento'], [65, 'whirlwind'], [70, 'heavy-slam'], [75, 'fissure']], { legend: true }),
+  1005: SP('Rugit-Lune', ['Dragon', 'Ténèbres'], [105, 139, 71, 55, 101, 119], 295, 2, 380, 'lent', 10, -1, [[1, 'bite'], [1, 'dragon-breath'], [1, 'leer'], [7, 'incinerate'], [14, 'scary-face'], [21, 'roost'], [28, 'dragon-claw'], [35, 'zen-headbutt'], [42, 'flamethrower'], [49, 'night-slash'], [56, 'dragon-dance'], [63, 'dragon-rush'], [70, 'fly'], [77, 'throat-chop'], [84, 'double-edge']], { legend: true }),
+  1007: SP('Koraidon', ['Combat', 'Dragon'], [100, 135, 115, 85, 100, 135], 335, 2.5, 303, 'lent', 3, -1, [[1, 'dragon-breath'], [1, 'sunny-day'], [7, 'rock-smash'], [14, 'ancient-power'], [21, 'drain-punch'], [28, 'brick-break'], [35, 'agility'], [42, 'dragon-claw'], [49, 'flamethrower'], [56, 'collision-course'], [63, 'screech'], [70, 'counter'], [77, 'outrage'], [84, 'close-combat'], [91, 'flare-blitz'], [98, 'giga-impact']], { legend: true }),
+  1008: SP('Miraidon', ['Électrik', 'Dragon'], [100, 85, 100, 135, 115, 135], 335, 3.5, 240, 'lent', 3, -1, [[1, 'thunder-shock'], [1, 'dragon-breath'], [1, 'electric-terrain'], [7, 'shock-wave'], [14, 'charge'], [21, 'thunderbolt'], [28, 'discharge'], [35, 'agility'], [42, 'dragon-pulse'], [56, 'electro-drift'], [63, 'metal-sound'], [70, 'mirror-coat'], [77, 'outrage'], [84, 'thunder'], [91, 'overheat'], [98, 'hyper-beam']], { legend: true }),
+  10019: SP('Boréas Totémique', ['Vol'], [79, 100, 80, 110, 90, 121], 290, 1.4, 63, 'lent', 3, 0, [[1, 'gust'], [1, 'astonish'], [5, 'leer'], [10, 'swagger'], [15, 'bite'], [20, 'air-cutter'], [25, 'agility'], [30, 'tailwind'], [35, 'air-slash'], [40, 'crunch'], [45, 'extrasensory'], [50, 'uproar'], [55, 'hammer-arm'], [60, 'rain-dance'], [65, 'hurricane'], [70, 'thrash'], [75, 'bleakwind-storm']], { legend: true, num: 641, gen: 5 }),
+  10193: SP('Sylveroy Cavalier du Froid', ['Psy', 'Glace'], [100, 165, 150, 85, 130, 50], 340, 2.4, 809.1, 'lent', 3, -1, [[0, 'glacial-lance'], [1, 'tackle'], [1, 'tail-whip'], [1, 'confusion'], [8, 'growth'], [16, 'life-dew'], [24, 'giga-drain'], [32, 'psyshock'], [40, 'helping-hand'], [48, 'energy-ball'], [56, 'psychic'], [64, 'leech-seed'], [72, 'swords-dance'], [80, 'iron-defense'], [88, 'double-edge']], { legend: true, num: 898, gen: 8 }),
+});
+Object.assign(TAL, {
+  530: { n: ['sand-rush', 'sand-force'], h: 'mold-breaker' }, 612: { n: ['rivalry', 'mold-breaker'], h: 'unnerve' }, 748: { n: ['limber'], h: 'regenerator' },
+  887: { n: ['clear-body', 'infiltrator'], h: 'cursed-body' }, 902: { n: ['swift-swim', 'adaptability'], h: 'mold-breaker' }, 977: { n: ['unaware', 'oblivious'], h: 'water-veil' },
+  987: { n: ['protosynthesis'] }, 1000: { n: ['good-as-gold'] }, 1003: { n: ['vessel-of-ruin'] }, 1005: { n: ['protosynthesis'] }, 1007: { n: ['orichalcum-pulse'] }, 1008: { n: ['hadron-engine'] },
+  10019: { n: ['regenerator'] }, 10193: { n: ['as-one-glastrier'] },
+});
+/* talents de la 9e génération (absents de la liste générée) : leurs effets sont dans combat.js */
+for (const [k, v] of Object.entries({
+  'protosynthesis': { name: 'Paléosynthèse', desc: 'Au soleil ou avec une Énergie Booster, la meilleure stat du Pokémon augmente.' },
+  'quark-drive': { name: 'Charge Quantique', desc: 'Sur un champ électrifié ou avec une Énergie Booster, la meilleure stat du Pokémon augmente.' },
+  'good-as-gold': { name: 'Corps en Or', desc: 'Un corps en or pur et inaltérable : les capacités de statut des autres Pokémon ne l’affectent pas.' },
+  'vessel-of-ruin': { name: 'Urne du Fléau', desc: 'Le pouvoir de l’urne maudite baisse l’Attaque Spéciale de tous les autres Pokémon.' },
+  'hadron-engine': { name: 'Moteur à Hadrons', desc: 'Crée un champ électrifié en arrivant ; sur ce champ, son Attaque Spéciale augmente.' },
+  'orichalcum-pulse': { name: 'Pouls Orichalque', desc: 'Fait briller le soleil en arrivant ; au soleil, son Attaque augmente.' },
+  'as-one-glastrier': { name: 'Osmose Équine', desc: 'Rend l’adversaire nerveux, et monte l’Attaque à chaque Pokémon mis K.O.' },
+  'gale-wings': { name: 'Ailes Bourrasque', desc: 'Les capacités de type Vol sont prioritaires quand les PV sont au maximum.' },
+})) if (!TALENTS[k]) TALENTS[k] = v;
+/* capacités absentes de la liste générée (leurs règles spéciales sont dans combat.js) */
+const MV = (name, type, cat, pow, acc, pp, extra = {}) => ({ name, type, cat, pow, acc, pp, prio: 0, desc: '', ...extra });
+for (const [k, v] of Object.entries({
+  'scald': MV('Ébullition', 'Eau', 'spe', 80, 100, 15, { ail: 'BRN', ailP: 30, desc: 'Un jet d’eau bouillante. Peut brûler la cible.' }),
+  'draco-meteor': MV('Draco-Météore', 'Dragon', 'spe', 130, 90, 5, { stats: [['spa', -2]], statP: 100, self: false, desc: 'Des comètes s’abattent sur la cible. Baisse fortement l’Attaque Spéciale du lanceur.' }),
+  'parting-shot': MV('Dernier Mot', 'Ténèbres', 'sta', 0, 100, 20, { stats: [['atk', -1], ['spa', -1]], statP: 100, self: false, desc: 'Baisse l’Attaque et l’Attaque Spéciale de la cible, puis le lanceur revient.' }),
+  'make-it-rain': MV('Ruée d’Or', 'Acier', 'spe', 120, 100, 5, { stats: [['spa', -1]], statP: 100, self: false, desc: 'Une pluie de pièces d’or sur tous les adversaires. Baisse l’Attaque Spéciale du lanceur.' }),
+  'order-up': MV('Plat du Jour', 'Dragon', 'phy', 80, 100, 10, { desc: 'Une attaque servie avec élégance.' }),
+  'baneful-bunker': MV('Blockhaus', 'Poison', 'sta', 0, 0, 10, { prio: 4, desc: 'Le lanceur se protège ; qui le touche est empoisonné.' }),
+  'ruination': MV('Cataclysme', 'Ténèbres', 'spe', 1, 90, 10, { fixed: 'half', desc: 'Un désastre qui retire la moitié des PV restants de la cible.' }),
+  'bleakwind-storm': MV('Typhon Hivernal', 'Vol', 'spe', 80, 80, 10, { stats: [['spe', -1]], statP: 30, self: false, desc: 'Un vent glacial frappe tous les adversaires. Peut baisser leur Vitesse.' }),
+  'scale-shot': MV('Rafale Écailles', 'Dragon', 'phy', 25, 90, 20, { hits: [2, 5], desc: 'Tire 2 à 5 écailles. Monte la Vitesse du lanceur mais baisse sa Défense.' }),
+  'electro-drift': MV('Turbo Volt', 'Électrik', 'spe', 100, 100, 5, { desc: 'Le lanceur fonce à une vitesse foudroyante.' }),
+  'collision-course': MV('Nitro-Collision', 'Combat', 'phy', 100, 100, 5, { desc: 'Le lanceur s’écrase sur la cible dans une explosion préhistorique.' }),
+  'glacial-lance': MV('Lance de Glace', 'Glace', 'phy', 120, 100, 5, { desc: 'Une lance de glace tourbillonnante frappe tous les adversaires.' }),
+  'torch-song': MV('Chant Flamboyant', 'Feu', 'spe', 80, 100, 10, { stats: [['spa', 1]], statP: 100, self: true, desc: 'Un chant de flammes. Monte l’Attaque Spéciale du lanceur.' }),
+  'wave-crash': MV('Aquatacle', 'Eau', 'phy', 120, 100, 10, { drain: -33, desc: 'Le lanceur se jette sur la cible dans une vague. Il se blesse aussi.' }),
+  'dragon-darts': MV('Draco-Flèches', 'Dragon', 'phy', 50, 100, 10, { hits: [2, 2], desc: 'Deux Fantyrm sont lancés sur l’adversaire.' }),
+})) if (!MOVES[k]) MOVES[k] = v;
 for (const [k, v] of Object.entries(ADD)) if (!DEX[k]) DEX[k] = v;
 // l'Axoloto « normal » (Eau / Sol) évolue seulement en Maraiste ; Terraiste vient de l'Axoloto de Paldea
 if (DEX[194] && DEX[194].evo) DEX[194].evo = DEX[194].evo.filter(e => e.to !== 980);

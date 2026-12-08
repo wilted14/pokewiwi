@@ -9,6 +9,7 @@ export const maxLevelCap = { arene: 14, arene2: 20, arene3: 25, arene4: 33, aren
 /* l'ordre des arènes (badge1 → arene, badge2 → arene2, …) */
 export const ARENA_ORDER = ['arene', 'arene2', 'arene3', 'arene4', 'arene5', 'arene6', 'arene7', 'arene8'];
 export const LEAGUE_CAP = 100;
+export const PRE_LEAGUE_CAP = 88;
 
 /** nombre de badges (flags badge1…badge8) */
 export function badgeCount(p) {
@@ -22,5 +23,6 @@ export function nextArena(p) { const n = badgeCount(p); return n < ARENA_ORDER.l
 export function levelCap(p) {
   if (!p || !p.adv || !p.adv.flags) return LEAGUE_CAP;
   const a = nextArena(p);
-  return a ? (maxLevelCap[a] || LEAGUE_CAP) : LEAGUE_CAP;
+  if (a) return maxLevelCap[a] || LEAGUE_CAP;
+  return p.adv.flags.ligue ? LEAGUE_CAP : PRE_LEAGUE_CAP;   // huit badges : plafond au niveau du Maître (88) tant que la Ligue n'est pas vaincue
 }

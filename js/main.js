@@ -21,7 +21,6 @@ import { ADV, REGION, groundKind, buildRegion, spawnNPCs, updateAdventure, advPr
 import { makeChar } from './persos.js';
 import { floorAt } from './sol.js';
 import { updateCompanion, toggleCompanion, companionStatus } from './compagnon.js';
-import { updateBrandish } from './brandish.js';
 import { maxHp as calcMaxHp, TYPE_INFO, STATUS_NAME, expProgress, MOVES } from './combat.js';
 import { DLG, dialogKey } from './dialogue.js';
 import { openWorldMap, preloadMap } from './carte.js';
@@ -1443,7 +1442,8 @@ const DUST_COL = { herbe: '#d9cfae', sable: '#f0dcae', neige: '#ffffff', pierre:
 function footPhysics(p, dt) {
   if (ADV.ride) { ADV.ride(dt); return; }   // téléphérique : la cabine porte le dresseur
   const isl = p.island, tr = p.trainer;
-  const f = (keys.KeyW || keys.ArrowUp) ? 1 : 0, b = (keys.KeyS || keys.ArrowDown) ? 1 : 0, l = (keys.KeyA || keys.ArrowLeft) ? 1 : 0, r = (keys.KeyD || keys.ArrowRight) ? 1 : 0;
+  const held = !(ADV.lock || DLG.open);   // pendant un dialogue ou une scène, on ne marche plus, même avec la touche restée enfoncée (sinon on traversait les cinématiques en courant)
+  const f = held && (keys.KeyW || keys.ArrowUp) ? 1 : 0, b = held && (keys.KeyS || keys.ArrowDown) ? 1 : 0, l = held && (keys.KeyA || keys.ArrowLeft) ? 1 : 0, r = held && (keys.KeyD || keys.ArrowRight) ? 1 : 0;
   const fwx = -Math.sin(p.camYaw), fwz = -Math.cos(p.camYaw), rtx = Math.cos(p.camYaw), rtz = -Math.sin(p.camYaw);
   let mx = fwx * (f - b) + rtx * (r - l), mz = fwz * (f - b) + rtz * (r - l);
   const len = Math.hypot(mx, mz), moving = len > 0.01 && !enc;
@@ -1844,7 +1844,6 @@ function loop(now) {
   updateAdventure(dt, state === 'play' ? cur() : null);
   refreshCompHud(dt, p);
   if (p) updateCompanion(dt, p, { scene, show: state === 'play' && p.mode === 'foot' && !enc && !ADV.ride && !!p.island, ground: (x, z, y) => floorAt(x, z, islandHeight(p.island, x, z), y) });   // Victini suit le dresseur s'il en possède un
-  if (p) updateBrandish(dt, p, { scene, show: state === 'play' && p.mode === 'foot' && !enc && !ADV.ride && !!p.island, quiet: uiBlocked() || DLG.open || !!ADV.lock, ground: (x, z, y) => floorAt(x, z, islandHeight(p.island, x, z), y) });   // Brandish suit le dresseur partout en criant son slogan
   if (!!enc !== lastEncMusic) { lastEncMusic = !!enc; musicTimer = 0; }   // début / fin de combat : on change de musique aussitôt
   musicTimer -= dt; if (musicTimer <= 0) { musicTimer = 1; Sound.setMusic(musicKey(p)); Sound.setAmbience && Sound.setAmbience(ambKey(p), G.night); }
   Sound.ambTick && Sound.ambTick(dt);

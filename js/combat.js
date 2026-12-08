@@ -224,7 +224,7 @@ const PIVOT = new Set(['u-turn', 'volt-switch', 'flip-turn', 'parting-shot', 'ba
 const SELF_KO = new Set(['explosion', 'self-destruct', 'misty-explosion', 'memento', 'healing-wish', 'lunar-dance', 'final-gambit']);
 /* Duo : attaques qui touchent les deux adversaires… et celles qui touchent tout le monde, partenaire compris */
 export const SPREAD_ALL = new Set(['earthquake', 'magnitude', 'bulldoze', 'surf', 'discharge', 'sludge-wave', 'lava-plume', 'boomburst', 'explosion', 'self-destruct', 'misty-explosion', 'petal-blizzard', 'parabolic-charge', 'searing-shot', 'teeter-dance']);
-export const SPREAD = new Set([...SPREAD_ALL, 'rock-slide', 'heat-wave', 'blizzard', 'dazzling-gleam', 'muddy-water', 'precipice-blades', 'origin-pulse', 'hyper-voice', 'icy-wind', 'electroweb', 'snarl', 'eruption', 'water-spout', 'air-cutter', 'bubble', 'razor-leaf', 'powder-snow', 'swift', 'struggle-bug', 'breaking-swipe', 'glaciate', 'diamond-storm', 'overdrive', 'make-it-rain', 'acid', 'bleakwind-storm', 'wildbolt-storm', 'sandsear-storm', 'springtide-storm', 'matcha-gotcha', 'clanging-scales', 'core-enforcer', 'fiery-wrath', 'mortal-spin', 'thousand-arrows', 'thousand-waves', 'land-s-wrath', 'twister', 'leaf-tornado', 'heat-wave', 'snipe-shot']);
+export const SPREAD = new Set([...SPREAD_ALL, 'rock-slide', 'heat-wave', 'blizzard', 'dazzling-gleam', 'muddy-water', 'precipice-blades', 'origin-pulse', 'hyper-voice', 'icy-wind', 'electroweb', 'snarl', 'eruption', 'water-spout', 'air-cutter', 'bubble', 'razor-leaf', 'powder-snow', 'swift', 'struggle-bug', 'breaking-swipe', 'glaciate', 'diamond-storm', 'overdrive', 'make-it-rain', 'glacial-lance', 'acid', 'bleakwind-storm', 'wildbolt-storm', 'sandsear-storm', 'springtide-storm', 'matcha-gotcha', 'clanging-scales', 'core-enforcer', 'fiery-wrath', 'mortal-spin', 'thousand-arrows', 'thousand-waves', 'land-s-wrath', 'twister', 'leaf-tornado', 'heat-wave', 'snipe-shot']);
 const CALLERS = new Set(['metronome', 'mirror-move', 'copycat', 'assist', 'sleep-talk', 'nature-power', 'me-first']);
 const NO_CALL = new Set([...CALLERS, 'struggle', 'transform', 'mimic', 'sketch', 'protect', 'detect', 'endure', 'counter', 'mirror-coat', 'metal-burst', 'bide', 'focus-punch', 'feint', 'fake-out', 'first-impression', 'destiny-bond', 'baton-pass', 'teleport', 'roar', 'whirlwind', 'spiky-shield', 'kings-shield', 'baneful-bunker', 'obstruct', 'helping-hand', 'follow-me', 'rage-powder', 'switcheroo', 'trick', 'ally-switch', 'after-you', 'quash', 'quick-guard', 'wide-guard']);
 const SLEEP_OK = new Set(['sleep-talk', 'snore']);
@@ -238,6 +238,7 @@ const TERRAIN = { 'electric-terrain': ['electric', 'Électrik', "De l'électrici
 const TERRAIN_NAME = { electric: 'Champ Électrifié', grassy: 'Champ Herbu', misty: 'Champ Brumeux', psychic: 'Champ Psychique' };
 /* Objets tenus (effets en combat) : nom + description courte */
 export const HELD = {
+  energie_booster: ['Énergie Booster', 'Active Paléosynthèse ou Charge Quantique sans soleil ni champ électrifié.'],
   restes: ['Restes', 'Rend 1/16 des PV max à chaque fin de tour.'],
   orbe_rouge: ['Orbe Rouge', 'Orbe qui brille d’une lueur rouge. Il réveille la forme primitive de Groudon.'],
   orbe_bleu: ['Orbe Bleu', 'Orbe qui brille d’une lueur bleue. Il réveille la forme primitive de Kyogre.'],
@@ -349,10 +350,20 @@ export class Battle {
   talMsg(i, ev, text) { ev.push({ t: 'msg', side: i, text: `✦ ${talentName(this.ab(i) || this.act(i).ability)} de ${this.name(i)} ${text || '!'}` }); }
   weather() { const w = this.field.weather; if (!w) return null; for (const i of this.all()) if (['cloud-nine', 'air-lock'].includes(this.ab(i))) return null; return w; }
   grounded(i) { const v = this.sides[i].vol; if (this.field.gravity || v.grounded) return true; if (this.item(i) === 'ballon') return false; return !this.types(i).includes('Vol') && this.ab(i) !== 'levitate' && !v.magnetRise; }
+  /** stat renforcée par Paléosynthèse / Charge Quantique (la plus haute, hors PV), ou null */
+  protoKey(i) {
+    const a = this.ab(i); if (a !== 'protosynthesis' && a !== 'quark-drive') return null;
+    if (!(this.item(i) === 'energie_booster' || (a === 'protosynthesis' ? this.weather() === 'sun' : this.field.terrain === 'electric'))) return null;
+    const st = calcStats(this.act(i)); let best = 'atk'; for (const q of ['def', 'spa', 'spd', 'spe']) if (st[q] > st[best]) best = q; return best;
+  }
   stat(i, k) {
     const m = this.act(i), a = this.ab(i), v = this.sides[i].vol, w = this.weather();
     let base = (v.ov && v.ov[k] != null) ? v.ov[k] : calcStats(m)[k];
     let x = base * STAGE(v.st[k]);
+    if (this.protoKey(i) === k) x *= k === 'spe' ? 1.5 : 1.3;   // Paléosynthèse (soleil) / Charge Quantique (champ électrifié) / Énergie Booster : la meilleure stat monte
+    if (k === 'atk' && a === 'orichalcum-pulse' && w === 'sun') x *= 4 / 3;
+    if (k === 'spa' && a === 'hadron-engine' && this.field.terrain === 'electric') x *= 4 / 3;
+    if (k === 'spa' && a !== 'vessel-of-ruin' && this.all().some(q => q !== i && this.act(q).hp > 0 && this.ab(q) === 'vessel-of-ruin')) x *= 0.75;   // Urne du Fléau : l'Attaque Spéciale des autres baisse
     if (k === 'spe') {
       if (a === 'quick-feet' && m.status && m.status !== 'KO') x *= 1.5; else if (m.status === 'PAR') x /= 2;
       if (this.sides[i].cond.tailwind) x *= 2;
@@ -461,7 +472,12 @@ export class Battle {
       else if (a === 'download' && this.act(j).hp > 0) { const f = calcStats(this.act(j)); this.talMsg(i, ev); this.boost(i, f.def < f.spd ? 'atk' : 'spa', 1, ev, false); }
       else if (a === 'unnerve') this.talMsg(i, ev, 'rend l\'adversaire nerveux !');
       else if (a === 'drizzle') this.setWeather('rain', ev, i);
-      else if (a === 'drought') this.setWeather('sun', ev, i);
+      else if (a === 'drought' || a === 'orichalcum-pulse') this.setWeather('sun', ev, i);
+      else if (a === 'hadron-engine') this.setTerrain('electric', ev);
+      else if (a === 'vessel-of-ruin') this.talMsg(i, ev, 'affaiblit l’Attaque Spéciale de tous les autres Pokémon !');
+      else if (a === 'as-one-glastrier') this.talMsg(i, ev, 'rend l’adversaire nerveux !');
+      else if (a === 'good-as-gold') this.talMsg(i, ev, ': les capacités de statut ne l’atteignent pas !');
+      else if ((a === 'protosynthesis' || a === 'quark-drive') && this.item(i) === 'energie_booster') this.talMsg(i, ev, 's’active grâce à l’Énergie Booster !');
       else if (a === 'sand-stream') this.setWeather('sand', ev, i);
       else if (a === 'snow-warning') this.setWeather('snow', ev, i);
       else if (a === 'electric-surge') this.setTerrain('electric', ev);
@@ -881,6 +897,8 @@ export class Battle {
     if (BREAK_PROTECT.has(id) && fv.protect) { fv.protect = null; ev.push({ t: 'msg', text: `${this.name(j)} n'est plus protégé !` }); }
     // Reflet Magik : renvoie les capacités de statut
     if (!isDmg && (fv.magicCoat || fa() === 'magic-bounce') && !called) { ev.push({ t: 'msg', text: `${this.name(j)} renvoie ${M.name} !` }); return this.exec(j, M, ev, false, -1, false, true); }
+    // Corps en Or : les capacités de statut des autres échouent
+    if (!isDmg && i !== j && foe.hp > 0 && fa() === 'good-as-gold' && (FOE_STA.has(id) || (M.ail && !M.self) || (M.stats && !M.self))) return fail(`✦ Corps en Or : ${this.name(j)} n'est pas affecté !`);
     // talents de l'adversaire qui bloquent la capacité
     if (foe.hp > 0 && (isDmg || M.ail) && this.absorb(i, j, { ...M, dmgMove: isDmg }, type, ev)) { if (CRASH.has(id)) this.crash(i, ev); vol.lock = null; return false; }
     // Coup Bas : échoue si la cible ne prépare pas une attaque
@@ -1020,7 +1038,7 @@ export class Battle {
     if (vol.lock && vol.lock.kind === 'uproar') { if (--vol.lock.n <= 0) { vol.lock = null; ev.push({ t: 'msg', text: `${this.name(i)} se calme.` }); } }
     if (RECHARGE.has(id) && me.hp > 0) vol.recharge = { idx };
     if (foe.hp <= 0) {
-      if (a === 'moxie' && me.hp > 0) { this.talMsg(i, ev); this.boost(i, 'atk', 1, ev, false); }
+      if ((a === 'moxie' || a === 'chilling-neigh' || a === 'as-one-glastrier') && me.hp > 0) { this.talMsg(i, ev); this.boost(i, 'atk', 1, ev, false); }
       if (id === 'fell-stinger' && me.hp > 0) this.boost(i, 'atk', 3, ev, false);
       if (fv.grudge && idx >= 0 && this.movesOf(i)[idx]) { this.movesOf(i)[idx].pp = 0; ev.push({ t: 'msg', text: `La Rancune de ${this.name(j)} épuise les PP de ${M.name} !` }); }
       if (vol.lock && vol.lock.kind !== 'rampage') vol.lock = null;

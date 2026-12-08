@@ -194,3 +194,30 @@ o57.glb — « Green Cactus » par Daniel Melchior — CC-BY 3.0 (https://creati
 scene.gltf — « Victini » par adriaFranqueasa — CC-BY 4.0 (http://creativecommons.org/licenses/by/4.0/) — https://sketchfab.com/3d-models/victini-33b4e544f3d348ab85d64baa4911200b
 This work is based on "Victini" (https://sketchfab.com/3d-models/victini-33b4e544f3d348ab85d64baa4911200b) by adriaFranqueasa (https://sketchfab.com/adriaFranqueasa) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
 Modifications : géométrie recentrée et mise à l'échelle, animation procédurale (vol, oreilles, bras) ajoutée par le jeu.
+
+=== Ligue Pokémon : Route Victoire et Palais (dossier assets/poly/, fichiers lg_*, ajoutés en décembre 2026) ===
+lg_garde.glb — « Statue » par Zsky — CC-BY 3.0 (https://creativecommons.org/licenses/by/3.0/) — https://poly.pizza/m/NZo0rzQExF
+lg_chevalier.glb — « Statue » par Zsky — CC-BY 3.0 (https://creativecommons.org/licenses/by/3.0/) — https://poly.pizza/m/0Mkdl3SJDT
+lg_sage.glb — « Statue » par Zsky — CC-BY 3.0 (https://creativecommons.org/licenses/by/3.0/) — https://poly.pizza/m/JXmywADgSk
+lg_ange.glb — « AngelStatue » par Zsky — CC-BY 3.0 (https://creativecommons.org/licenses/by/3.0/) — https://poly.pizza/m/6v4CL0nKfT
+lg_cheval.glb — « Horse Statue » par Quaternius — CC0 1.0 (domaine public) — https://poly.pizza/m/AK9CmjFnL6
+lg_cerf.glb — « Stag Statue » par Quaternius — CC0 1.0 (domaine public) — https://poly.pizza/m/cKloIsNcT8
+lg_couronne.glb — « Crown » par Quaternius — CC0 1.0 (domaine public) — https://poly.pizza/m/i0PZVuVlYv
+lg_trophee.glb — « Trophy » par CreativeTrio — CC0 1.0 (domaine public) — https://poly.pizza/m/fLy8KmmD1t
+lg_torche.glb — « Torch » par Quaternius — CC0 1.0 (domaine public) — https://poly.pizza/m/Gq38E7hFZw
+lg_colonne.glb — « Column » par Quaternius — CC0 1.0 (domaine public) — https://poly.pizza/m/wLubNpOTX4
+lg_dorique.glb — « Doric Greek Column » par Victor Viña — CC-BY 3.0 (https://creativecommons.org/licenses/by/3.0/) — https://poly.pizza/m/5VD5-v8NBZ4
+lg_banniere_mur.glb — « Banner Wall » par Quaternius — CC0 1.0 (domaine public) — https://poly.pizza/m/dQjx8fBjIl
+lg_banniere.glb — « Banner » par Quaternius — CC0 1.0 (domaine public) — https://poly.pizza/m/svYG8KZxjq
+lg_epee.glb — « Sword in the Stone » par Jarlan Perez — CC-BY 3.0 (https://creativecommons.org/licenses/by/3.0/) — https://poly.pizza/m/3XX56qjUA5-
+lg_brasero.glb — « Fire Pit 1 » par CircuitZ — CC0 1.0 (domaine public) — https://poly.pizza/m/DsQslCOoz0
+lg_pont.glb — « Small Bridge » par Quaternius — CC0 1.0 (domaine public) — https://poly.pizza/m/j4KsIuJYnq (pont de la rivière de la Route Victoire et pont de la Brume, Route 2)
+Statues de Pokémon (modèles de fans « low poly », poly.pizza) :
+lg_pk_salameche.glb — « Low Poly Charmander » par Tipatat Chennavasin — CC-BY 3.0 (https://creativecommons.org/licenses/by/3.0/) — https://poly.pizza/m/d6Ar6_NHbgS
+lg_pk_magicarpe.glb — « Magikarp » par Tipatat Chennavasin — CC-BY 3.0 (https://creativecommons.org/licenses/by/3.0/) — https://poly.pizza/m/5RqQmne01WF
+lg_pk_osselait.glb — « Cubone » par Tipatat Chennavasin — CC-BY 3.0 (https://creativecommons.org/licenses/by/3.0/) — https://poly.pizza/m/cc7gCdKaQYU
+lg_pk_mew.glb — « Mew » par Tipatat Chennavasin — CC-BY 3.0 (https://creativecommons.org/licenses/by/3.0/) — https://poly.pizza/m/3riRBivJah7
+lg_pk_ronflex.glb — « Low Poly Snorlax » par Tipatat Chennavasin — CC-BY 3.0 (https://creativecommons.org/licenses/by/3.0/) — https://poly.pizza/m/2Rocc4_ltUy
+lg_pk_dracaufeu.glb — « Glurak and Grill » par Jakob Hippe — CC-BY 3.0 (https://creativecommons.org/licenses/by/3.0/) — https://poly.pizza/m/4b43aCLSGku (modifié : le barbecue a été retiré)
+Le trône de la salle du Maître est modélisé directement dans le code du jeu.
+Modifications : modèles recentrés et mis à l'échelle par le jeu, matériaux rendus mats (style « toon »).

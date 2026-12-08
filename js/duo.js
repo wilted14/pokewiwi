@@ -48,15 +48,15 @@ export function updateDuo(dt) {
 /* ---------- sprites dans le monde ---------- */
 const frameK = tex => { const b = tex && tex.userData.box; return b ? 1 / Math.max(0.2, b.bottom - b.top) : 1.25; };
 const feetOf = tex => { const b = tex && tex.userData.box; return b ? b.bottom : 0.96; };
-function flipped(id) {
-  const base = monTexture(id), t = new THREE.Texture(); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.repeat.x = -1; t.offset.x = 1; t.userData = base.userData;
+function flipped(id, shiny) {
+  const base = monTexture(id, shiny), t = new THREE.Texture(); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.repeat.x = -1; t.offset.x = 1; t.userData = base.userData;
   const set = () => { t.image = base.image; t.needsUpdate = true; t.userData = base.userData; };
   if (base.userData.loaded) set(); else base.addEventListener('loaded', set);
   return t;
 }
 function heightOf(m) { let h = DEX[m.dex] && DEX[m.dex].h ? monHeight(m.dex) : 2.4; if (m.form) h *= 1.15; return Math.max(1.5, Math.min(m.form ? 6.2 : 4.8, h)); }
 function makeSprite(slot, m) {
-  const mine = !(slot & 1), base = monTexture(spriteId(m)), tex = mine ? flipped(spriteId(m)) : base;
+  const mine = !(slot & 1), base = monTexture(spriteId(m), !!m.shiny), tex = mine ? flipped(spriteId(m), !!m.shiny) : base;
   const sprite = new THREE.Sprite(liftSprite(inkSprite(new THREE.SpriteMaterial({ map: tex, transparent: true, alphaTest: 0.08 }))));
   sprite.center.set(0.5, 0); sprite.renderOrder = 4; scene.add(sprite);
   const shadow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false })); scene.add(shadow);
@@ -392,7 +392,8 @@ export async function startDuoBattle(o) {
   team.forEach(m => ensureBattleData(m));
   const fit = team.map((m, k) => k).filter(k => team[k].hp > 0);
   if (fit.length < 2) { X.say && await X.say('', 'Il te faut au moins deux Pokémon en forme pour un combat Duo ! Va d\'abord soigner ton équipe.'); return null; }
-  const foesRaw = o.foes.map(foeSide);
+  // un seul dresseur (Conseil des 4, Maître) : ses six Pokémon sont partagés entre ses deux emplacements
+  const foesRaw = o.foes.length === 1 ? (() => { const s = foeSide(o.foes[0]); return [s, { ...s, active: 1 }]; })() : o.foes.map(foeSide);
   const prevMusic = ADV.music; ADV.music = o.music || 'combat';
   ADV.lock = true; document.body.classList.add('in-battle', 'duo-battle');
   // comme dans les jeux : l'équipe telle quelle, les deux premiers Pokémon en forme ouvrent le combat

@@ -36,6 +36,8 @@ import { PL, PLANET_X, planetH, planetWD, planetBlocked, planetZone, planetGroun
 import { NORD_Z, initNeige, neigeWD, neigeH, aeroFlat, neigeBlocked, neigeSurface, neigeGround, neigeZone, neigeFenceSkip, neigePatches, buildNeige, neigeSync, neigeUpdate, neigeNpcs, neigeWalkers, neigeObjective } from './neige.js';
 import { initSable, sablePatches, buildSable, sableSync, sableUpdate, sableNpcs, sableWalkers, sableObjective } from './sable.js';
 import { initQG, buildQG, qgSync, qgUpdate, qgNpcs, qgWalkers, qgObjective, qgSceneChars } from './qg.js';
+import { woodBridge } from './ponts.js';
+import { LIGUE_X, initLigue, ligueH, ligueWD, ligueBlocked, ligueZone, ligueGround, ligueGateWD, ligueRidge, ligueFenceSkip, liguePatches, buildLigue, ligueSync, ligueUpdate, ligueNpcs, ligueObjective } from './ligue.js';
 import { initFossiles, fossileNpcs, buildFossiles, fossilesUpdate } from './fossiles.js';
 import { wiwidexLines, checkWiwidex } from './wiwidex.js';
 import { loadGazon, initGazon, updateGazon } from './gazon.js';
@@ -73,22 +75,25 @@ const plateauD = (lx, lz) => Math.min(rectD(lx, lz, RECTS.mijot), rectD(lx, lz, 
 export const MAPDATA = { PATH, EXIT, ROUTE2, ROUTE3, ROUTE4, RECTS, towns: () => TOWNS, visited: () => villesVisitees() };
 /** hauteur du dessus des planches du pont (planches de 0,35 posées à +0,05) */
 let _deck = null; const bridgeDeck = () => _deck ?? (_deck = heightLocal(85, RIVER_Z - 10) + 0.225);
-const onBridge = (lx, lz) => Math.abs(lz - RIVER_Z) < 9 && lineD(lx, lz, ROUTE2) < 4.2;
+const onBridge = (lx, lz) => Math.abs(lz - RIVER_Z) < 9 && lineD(lx, lz, ROUTE2) < 3.3;
 function segD(px, pz, ax, az, bx, bz) { const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz || 1, t = clamp(((px - ax) * dx + (pz - az) * dz) / L, 0, 1); return Math.hypot(ax + dx * t - px, az + dz * t - pz); }
 function lineD(px, pz, pts) { let d = 1e9; for (let i = 0; i < pts.length - 1; i++) d = Math.min(d, segD(px, pz, pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1])); return d; }
 function rectD(px, pz, [x0, x1, z0, z1]) { const dx = Math.max(x0 - px, 0, px - x1), dz = Math.max(z0 - pz, 0, pz - z1); return Math.hypot(dx, dz); }
 /** distance au domaine praticable (≤ 0 : on peut marcher) */
 function wdist(lx, lz) {
   if (lx > PLANET_X) return planetWD(lx, lz);   // Lumibrise, la planète (très loin à l'est)
+  if (lx < LIGUE_X) return ligueWD(lx, lz);     // la Route Victoire et le Palais de la Ligue (très loin à l'ouest)
   let d = Math.min(rectD(lx, lz, RECTS.bourg), rectD(lx, lz, RECTS.ville), rectD(lx, lz, RECTS.arene), rectD(lx, lz, RECTS.brume), rectD(lx, lz, RECTS.ponton), rectD(lx, lz, RECTS.eclair), rectD(lx, lz, RECTS.plage), rectD(lx, lz, RECTS.grotteE), lineD(lx, lz, ROUTE3) - 12, lineD(lx, lz, EXIT) - 9, lineD(lx, lz, ROUTE2) - 18);
   if (lz < 170 && lz > -110) d = Math.min(d, lineD(lx, lz, PATH) - 26);
   if (lx < -280) d = Math.min(d, rectD(lx, lz, RECTS.teleA), plateauD(lx, lz));   // gare du téléphérique, Route 4, Castelmijot
   d = Math.min(d, gareWD(lx, lz));   // la ligne Express : Friche de Rouillac, Lacsérène, sa prairie, son sanctuaire
   d = Math.min(d, neigeWD(lx, lz));   // l'aérodrome de Lacsérène et tout le Grand Nord (Route 6, Cimegivre)
+  if (lz > 280) d = Math.min(d, ligueGateWD(lx, lz));   // le parvis de la porte de la Ligue, derrière Bourg-Pépère
   return d;
 }
 function heightLocal(lx, lz) {
   if (lx > PLANET_X) return planetH(lx, lz);
+  if (lx < LIGUE_X) return ligueH(lx, lz);
   if (lz > NORD_Z) return neigeH(lx, lz);   // le Grand Nord a son propre relief
   const d = wdist(lx, lz);
   let h = 4 + fbm(lx * 0.03, lz * 0.03, 3) * (d > 0 ? 0.8 : 0.25);
@@ -96,6 +101,7 @@ function heightLocal(lx, lz) {
   if (lx < -280 && lz > -260) { const pd = plateauD(lx, lz); if (pd < 80) h += PLAT_H * (1 - smooth(14, 80, pd)); }   // plateau de Castelmijot, entouré de sommets
   // rivière de la Route 2 (on la traverse par le pont)
   const rv = Math.abs(lz - RIVER_Z); if (rv < 8 && lz < -380 && !onBridge(lx, lz)) h -= smooth(8, 3.5, rv) * 3.4;
+  if (lz > 296 && lz < NORD_Z) h += ligueRidge(lx, lz);   // la colline à laquelle s'adosse la porte de la Ligue
   h -= gareDip(lx, lz);   // ruisseau et bassins de Lacsérène
   h = aeroFlat(lx, lz, h);   // l'aérodrome est tout plat
   const e = Math.hypot(lx / (lx < 0 ? 560 : 360), (lz + 230) / 720);
@@ -107,16 +113,18 @@ function heightLocal(lx, lz) {
 const inSea = (lx, lz) => lz < -836 && rectD(lx, lz, RECTS.ponton) > 0 && heightLocal(lx, lz) < 0.7;
 /** dalles sur lesquelles on marche (quais des gares…) : les pieds se posent DESSUS, pas dans la pierre ; rectangle tourné de a, demi-tailles hw × hd, dessus à y */
 const FLOORS = [];
-function addFloor(cx, cz, a, hw, hd, y) { FLOORS.push({ cx, cz, c: Math.cos(a), s: Math.sin(a), hw, hd, y }); }
-function floorAt(x, z) { let y = -Infinity; for (const f of FLOORS) { const dx = x - f.cx, dz = z - f.cz; if (Math.abs(f.c * dx - f.s * dz) <= f.hw && Math.abs(f.s * dx + f.c * dz) <= f.hd && f.y > y) y = f.y; } return y; }
+function addFloor(cx, cz, a, hw, hd, y, rise = 0) { FLOORS.push({ cx, cz, c: Math.cos(a), s: Math.sin(a), hw, hd, y, rise }); }   // rise : tablier arqué (un pont en dos d'âne), plus haut au milieu
+function floorAt(x, z) { let y = -Infinity; for (const f of FLOORS) { const dx = x - f.cx, dz = z - f.cz, al = f.s * dx + f.c * dz; if (Math.abs(f.c * dx - f.s * dz) <= f.hw && Math.abs(al) <= f.hd) { const fy = f.rise ? f.y + f.rise * (1 - (al / f.hd) ** 2) : f.y; if (fy > y) y = fy; } } return y; }
 const REGION = {
   id: 'lumibrise', name: 'Région de Lumibrise', onName: 'à Lumibrise', biome: 'prairie', x: RX, z: RZ, R: 330, lim: 420, limX: 620, limZ: 940,
   colliders: [], boxes: [], islets: [], shape: {}, levels: [2, 6], spawns: [], patches: [], noItems: true,
   heightFn: (x, z) => { const lx = x - RX, lz = z - RZ, h = heightLocal(lx, lz); return Math.max(onBridge(lx, lz) ? Math.max(h, bridgeDeck()) : h + paveLift(lx, lz), floorAt(x, z)); },   // sur le pont, on marche SUR les planches
-  walkable: (x, z) => { const lx = x - RX, lz = z - RZ; return wdist(lx, lz) <= 1.5 && !(Math.abs(lz - RIVER_Z) < 4.6 && lz < -380 && !onBridge(lx, lz)) && !inSea(lx, lz); },
+  walkable: (x, z) => { const lx = x - RX, lz = z - RZ; if (lx < LIGUE_X) return wdist(lx, lz) <= 1.5;   // (la rivière de la région ne coule pas sur la Route Victoire : sans ça, le pont suspendu renvoyait le joueur en arrière)
+    return wdist(lx, lz) <= 1.5 && !(Math.abs(lz - RIVER_Z) < 4.6 && lz < -380 && !onBridge(lx, lz)) && !inSea(lx, lz); },
   blocked: (x, z) => {
     const lx = x - RX, lz = z - RZ;
     if (lx > PLANET_X) return planetBlocked(lx, lz);
+    if (lx < LIGUE_X) return ligueBlocked(lx, lz);
     if (wdist(lx, lz) > 1.5 || inSea(lx, lz)) return true;
     if (gareBlocked(lx, lz)) return true;   // voies, quais, ruisseau, sbire devant l'entrepôt
     if (neigeBlocked(lx, lz)) return true;   // pistes, ravin, blocs de glace
@@ -133,7 +141,7 @@ const REGION = {
     return false;
   },
 };
-REGION.surface = (x, z) => x - RX > PLANET_X ? null : neigeSurface(x - RX, z - RZ);   // glace, neige profonde, rafales
+REGION.surface = (x, z) => x - RX > PLANET_X || x - RX < LIGUE_X ? null : neigeSurface(x - RX, z - RZ);   // glace, neige profonde, rafales
 export { REGION };
 const L = (lx, lz) => new THREE.Vector3(RX + lx, REGION.heightFn(RX + lx, RZ + lz), RZ + lz);   // hauteur de marche (tient compte du pont)
 
@@ -581,6 +589,7 @@ export function groundKind(x, z, isl) {
   if (isl !== REGION) return { glace: 'neige', tropical: 'sable', volcan: 'pierre', rocher: 'pierre' }[isl.biome] || 'herbe';
   const lx = x - RX, lz = z - RZ;
   if (lx > PLANET_X) return planetGround(lx, lz);
+  if (lx < LIGUE_X) return ligueGround(lx, lz);
   if (rectD(lx, lz, RECTS.ponton) <= 0 || onBridge(lx, lz)) return 'bois';
   if (rectD(lx, lz, RECTS.arene) <= 0) return 'terre';
   if (inBourgSol(lx, lz, -2) || townSolK(lx, lz) > 0.5) return 'pave';   // Bourg-Pépère et les autres villes : dalles de pierre
@@ -1930,9 +1939,10 @@ function river(group) {
   w.position.set(RX + 70, 2.4, RZ + RIVER_Z); w.receiveShadow = true; group.add(w); ADV.river = w;
   // pont de bois
   const bz = RIVER_Z, bx = 85, by = heightLocal(bx, bz - 10), g = new THREE.Group(); g.position.set(RX + bx, by, RZ + bz); g.rotation.y = 0.12; group.add(g);
-  const plank = mat('#9a6a3e'), dark = mat('#6b4a2e');
-  for (let i = 0; i < 12; i++) box(g, 8.4, 0.35, 1.45, i % 2 ? plank : mat('#a87848'), 0, 0.05, -8.2 + i * 1.5);
-  for (const sx of [-1, 1]) { box(g, 0.35, 0.35, 18, dark, sx * 4, 1.2, 0); for (let i = 0; i < 6; i++) box(g, 0.35, 1.4, 0.35, dark, sx * 4, 0.55, -8 + i * 3.2); box(g, 0.6, 4, 0.6, dark, sx * 4.1, -1.6, -2.5); box(g, 0.6, 4, 0.6, dark, sx * 4.1, -1.6, 2.5); }
+  // un vrai pont de bois en dos d'âne (modèle 3D « Small Bridge », Quaternius, CC0) ; on marche sur son tablier arqué (addFloor … rise)
+  const dark = mat('#573820'), wb = woodBridge(18, 6.4, 1.8); wb.g.position.y = 0.225; g.add(wb.g);
+  for (const sx of [-1, 1]) for (const z of [-3.2, 3.2]) box(g, 0.7, 5.4, 0.7, dark, sx * 3.7, -1.2, z);
+  addFloor(RX + bx, RZ + bz, 0.12, 3.5, 9, by + 0.225 + wb.top, wb.rise);
 }
 function chantier(group) {
   const purple = mat('#6b2fa0'), lime = mat('#b6ff3a', { emissive: '#7aff1a', emissiveIntensity: 0.25 }), white = mat('#f4f4f4'), red = mat('#d8302a');
@@ -2429,6 +2439,8 @@ NPC_DEFS.push(...sableNpcs(C)); WALKERS.push(...sableWalkers());
 initQG({ RX, RZ, REGION, ADV, L, heightLocal, addFloor, solid, addDoor, pokeCenter, shop, kprop, signpost, mon, talk, chat, say, ask, closeDialog, fade, setRoom, P, F, face, walkW, talkJoelle, talkCapa, talkRevendeur, X: () => X, C });   // après le 7e badge : la foreuse, le QG Flichte, les combats Duo
 NPC_DEFS.push(...qgNpcs(C)); WALKERS.push(...qgWalkers());
 NPC_DEFS.push(...planeteNpcs(C)); WALKERS.push(...planeteWalkers());   // Lumibrise, la ville de la planète
+initLigue({ RX, RZ, REGION, ADV, L, heightLocal, addFloor, solid, addDoor, mon, talk, chat, say, ask, closeDialog, fade, setRoom, P, F, face, walkW, X: () => X, C });   // après le 8e badge : Vance, la Route Victoire, le Conseil des 4, le Maître
+NPC_DEFS.push(...ligueNpcs(C));
 initFossiles({ RX, RZ, REGION, ADV, heightLocal, talk, say, ask, closeDialog, P, F, X: () => X });
 NPC_DEFS.push(...fossileNpcs());   // le Maître des fossiles, dans chaque ville
 // le comptoir de rachat, à gauche dans chaque Boutique : on y vend ses Pokémon et les trouvailles des îles
@@ -2466,6 +2478,10 @@ async function talkMaman(npc) {
   if (!f.chaussures) {
     await talk(npc, ['Oh ! Tu as un Pokémon ! Il est ADORABLE ! Il mange quoi ? Il dort où ? Il paie un loyer ?', 'Bon. Pour ta grande aventure, prends ça : des {b}Chaussures de Course{/b} !', 'Garde la touche {b}Maj{/b} enfoncée pour courir. Et appelle-moi de temps en temps !']);
     f.chaussures = true; giveItem('potion', 2); X.toast('👟 Tu as reçu les Chaussures de Course et 2 Potions !'); X.saveGame();
+  }
+  if (f.ligue && !f.mamanLigue) {   // retour à la maison après le Panthéon
+    await talk(npc, ['{nom} !!! Je t\'ai vu à la télé ! MAÎTRE DE LA LIGUE POKÉMON ! Toute la rue est venue regarder le combat dans notre salon !', 'J\'ai pleuré, j\'ai crié, j\'ai fait brûler le gratin. Je suis tellement fière de toi, mon chéri.', 'Bon. Maintenant que tu es Maître, tu peux bien ranger ta chambre, non ? … Non ? Bon, file : le monde t\'attend encore !'], 'wave');
+    f.mamanLigue = true; X.saveGame();
   }
   const team = teamOf(P());
   if (team.some(m => m.hp < 0) || true) { await talk(npc, ['Tu as l\'air fatigué. Viens te reposer un peu…'], 'wave'); heal('maison'); await say(null, 'Ton équipe est en pleine forme !'); }
@@ -2657,7 +2673,7 @@ function syncWorld() {
   const f = F() || {};
   if (!f.pflichtA && P() && P().adv && P().adv.defeated.includes('bodo')) f.pflichtA = true;
   syncPuzzles(f);
-  gareSync(f); neigeSync(f); sableSync(f); qgSync(f);
+  gareSync(f); neigeSync(f); sableSync(f); qgSync(f); ligueSync(f);
   if (ADV.barrier) ADV.barrier.visible = !f.pflichtA;
   if (ADV.machine) { ADV.machine.visible = !f.pflichtC; const i = REGION.colliders.indexOf(ADV.machineCol); if (f.pflichtC && i >= 0) REGION.colliders.splice(i, 1); }
   for (const [id, flag] of [['helga', 'helgaPartie'], ['klaus', 'klausParti'], ['dieter', 'klausParti']]) if (ADV.byId && ADV.byId[id] && f[flag]) ADV.byId[id].char.group.visible = false;
@@ -2699,7 +2715,7 @@ function buildFences(group) {
     if (Math.abs(z - RIVER_Z) < 10 && z < -380) continue;                         // berges de la rivière et pont
     if (caves.some(([cx, cz]) => Math.hypot(x - cx, z - cz) < 13) || rectD(x, z, RECTS.grotteE) < 8) continue;
     if (rectD(x, z, RECTS.teleA) < 4 || rectD(x, z, RECTS.teleB) < 4) continue;   // gares du téléphérique
-    if (fenceSkip(x, z) || neigeFenceSkip(x, z)) continue;   // gares de la ligne Express, ruisseau de Lacsérène, piste de l'aérodrome
+    if (fenceSkip(x, z) || neigeFenceSkip(x, z) || ligueFenceSkip(x, z)) continue;   // gares de la ligne Express, ruisseau de Lacsérène, piste de l'aérodrome
     const wx = RX + x, wz = RZ + z;
     if (nearBox(wx, wz)) continue;
     const y = REGION.heightFn(wx, wz);
@@ -2757,7 +2773,7 @@ export async function buildRegion(ctx) {
     const note = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 1.2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#f4f1ea' })); note.position.set(-2, 0.05, 1.5); note.rotation.y = 0.4; dr.add(note);
     g1.colliders = g1.colliders || []; } }
   await T('arenes', 'Le terrain…');
-  definePatches(); garePatches(); neigePatches(); sablePatches(); planetePatches();
+  definePatches(); garePatches(); neigePatches(); sablePatches(); planetePatches(); liguePatches();
   buildTerrain(group);
   await T('terrain', 'Les villes…');
   // Bourg-Pépère
@@ -2778,6 +2794,7 @@ export async function buildRegion(ctx) {
   buildGare(group);   // gare de Castelmijot, Friche de Rouillac, Lacsérène et la 5e Arène
   buildNeige(group);
   buildSable(group);
+  buildLigue(group);   // la porte aux huit badges, la Route Victoire, la caverne, le Palais de la Ligue
   buildQG(group);   // le pas de tir animé, le QG souterrain de la Team Flichte et le puits de la foreuse   // la Route 7, les Sables d'Or, la base spatiale et le Temple des Mirages
   buildFossiles(group);   // les stands du Maître des fossiles   // l'aérodrome, le Grand Nord, la Route 6, Cimegivre et l'Arène de Drake
   caveMouth(group, -192, -638, Math.PI / 2, 'grotte1'); caveMouth(group, -232, -395, -Math.PI / 2, 'grotte2');
@@ -2908,6 +2925,7 @@ export async function spawnNPCs() {
 export function zoneAt(x, z) {
   const lx = x - RX, lz = z - RZ;
   if (lx > PLANET_X) return planetZone(lx, lz);
+  if (lx < LIGUE_X) return ligueZone(lx, lz);
   const gz = gareZone(lx, lz) || neigeZone(lx, lz); if (gz) return gz;
   if (lx < -300 && lz > -40 && lz < 60) return 'Castelmijot';
   if (lx < -300 && lz > -200 && lz <= -40) return 'Route 4';
@@ -2946,7 +2964,7 @@ export function updateAdventure(dt, p) {
   if (!ADV.active || !p) return;
   for (const s of ADV.spin || []) s.rotation.y += dt * 0.8;
   for (const f of ADV.flames) f.scale.set(1 + Math.sin(G.time * 9 + f.position.z) * 0.12, 1 + Math.sin(G.time * 13 + f.position.x) * 0.18, 1);
-  animateRooms(G.time); updateLife(dt, p); updateObjective(dt, p); updatePuzzles(dt, p); updateChampions(dt, p); updateMint(dt, p); updateIntroStage(dt); updateMons(dt, camera.position, p.island === REGION); gareUpdate(dt, p); neigeUpdate(dt, p); sableUpdate(dt, p); fossilesUpdate(dt, p); qgUpdate(dt, p);
+  animateRooms(G.time); updateLife(dt, p); updateObjective(dt, p); updatePuzzles(dt, p); updateChampions(dt, p); updateMint(dt, p); updateIntroStage(dt); updateMons(dt, camera.position, p.island === REGION); gareUpdate(dt, p); neigeUpdate(dt, p); sableUpdate(dt, p); fossilesUpdate(dt, p); qgUpdate(dt, p); ligueUpdate(dt, p);
   for (const r of ADV.rotors || []) r.rotation.z += dt * 1.3;
   for (const o of ADV.portals || []) { if (o.beam) { const k = 0.75 + Math.sin(G.time * 2.2) * 0.25; o.beam.material.opacity = 0.2 * k; o.core.material.opacity = 0.45 * k; o.beam.rotation.y += dt * 0.4; continue; } if (o.top) { o.top.rotation.y += dt * 1.2; o.top.position.y = 17.6 + Math.sin(G.time * 1.6 + o.k) * 0.4; o.halo.position.y = o.top.position.y; o.halo.material.opacity = 0.7 + Math.sin(G.time * 3 + o.k) * 0.2; continue; } o.rune.rotation.y += dt * 0.6; o.col.material.opacity = 0.1 + Math.sin(G.time * 2 + o.ph) * 0.05; o.crystals.forEach((c, i) => { const a = G.time * 0.9 + i * TAU / 3; c.position.set(Math.cos(a) * 2.2, 1.6 + Math.sin(G.time * 2 + i) * 0.35, Math.sin(a) * 2.2); c.rotation.y += dt * 2; }); }
   if (ADV.teleOrb) ADV.teleOrb.scale.setScalar(1 + Math.sin(G.time * 4) * 0.15);
@@ -3317,7 +3335,7 @@ function objectiveNow(p) {
     if (lz < -40) return { t: 'Route 4 : rejoins Castelmijot', s: 'Gare aux très gros Pokémon dans les hautes herbes !', at: L(-356, -40) };
     return { t: 'Bats Merguez, Champion de Castelmijot', s: 'Son Arène-boucherie est au milieu du village', at: inRoom('arene4', 'merguez'), room: 'arene4', badge: true };
   }
-  { const go = gareObjective(p, f, room, { npc, door, inRoom }) || neigeObjective(p, f, room, { npc, door, inRoom }) || sableObjective(p, f, room, { npc, door, inRoom }) || qgObjective(p, f, room, { npc, door, inRoom }); if (go) return go; }
+  { const go = ligueObjective(p, f, room, { npc, door, inRoom }) || gareObjective(p, f, room, { npc, door, inRoom }) || neigeObjective(p, f, room, { npc, door, inRoom }) || sableObjective(p, f, room, { npc, door, inRoom }) || qgObjective(p, f, room, { npc, door, inRoom }); if (go) return go; }
   if (!f.bateau) return { t: 'Trouve un bateau pour prendre la mer', s: 'Yves, le vieux loup de mer, est au bout du ponton de Port-Brume', at: npc('loup') };
   const n = X.archi ? X.archi() : null;
   if (n && n.next) return { t: `Explore l'archipel : ${n.seen} / ${n.total} îles`, s: `Prochaine île : ${n.next.name} · parle à Yves ou appuie sur T en mer`, at: new THREE.Vector3(n.next.x, 0, n.next.z) };
