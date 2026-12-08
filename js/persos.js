@@ -257,7 +257,7 @@ export async function makeChar(def) {
     },
     update(dt) {
       mixer.update(dt);
-      if (face) face.update(dt, this.talking && DLG.typing);
+      if (face) face.update(dt, (this.talking && DLG.typing) || this.shouting);   // shouting : crie sans boîte de dialogue (Brandish)
       for (const a of own) { if (a[0].quaternion.equals(a[2])) a[0].quaternion.copy(a[1]); else a[1].copy(a[0].quaternion); }
       if (amp) ample(this, dt);
       if (this.trackSteps && (this.base === 'walk' || this.base === 'run')) this._feet();

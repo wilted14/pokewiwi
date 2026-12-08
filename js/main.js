@@ -21,6 +21,7 @@ import { ADV, REGION, groundKind, buildRegion, spawnNPCs, updateAdventure, advPr
 import { makeChar } from './persos.js';
 import { floorAt } from './sol.js';
 import { updateCompanion, toggleCompanion, companionStatus } from './compagnon.js';
+import { updateBrandish } from './brandish.js';
 import { maxHp as calcMaxHp, TYPE_INFO, STATUS_NAME, expProgress, MOVES } from './combat.js';
 import { DLG, dialogKey } from './dialogue.js';
 import { openWorldMap, preloadMap } from './carte.js';
@@ -1843,6 +1844,7 @@ function loop(now) {
   updateAdventure(dt, state === 'play' ? cur() : null);
   refreshCompHud(dt, p);
   if (p) updateCompanion(dt, p, { scene, show: state === 'play' && p.mode === 'foot' && !enc && !ADV.ride && !!p.island, ground: (x, z, y) => floorAt(x, z, islandHeight(p.island, x, z), y) });   // Victini suit le dresseur s'il en possède un
+  if (p) updateBrandish(dt, p, { scene, show: state === 'play' && p.mode === 'foot' && !enc && !ADV.ride && !!p.island, quiet: uiBlocked() || DLG.open || !!ADV.lock, ground: (x, z, y) => floorAt(x, z, islandHeight(p.island, x, z), y) });   // Brandish suit le dresseur partout en criant son slogan
   if (!!enc !== lastEncMusic) { lastEncMusic = !!enc; musicTimer = 0; }   // début / fin de combat : on change de musique aussitôt
   musicTimer -= dt; if (musicTimer <= 0) { musicTimer = 1; Sound.setMusic(musicKey(p)); Sound.setAmbience && Sound.setAmbience(ambKey(p), G.night); }
   Sound.ambTick && Sound.ambTick(dt);
