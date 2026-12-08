@@ -301,13 +301,14 @@ export const sky = new THREE.Mesh(new THREE.SphereGeometry(9000, 48, 24), new TH
         float az = atan(d.z, d.x) / 6.2831853 + 0.5, e = asin(clamp(h, -1.0, 1.0)) / 1.5707963;
         // jour : les nuages dérivent lentement ; sous l'horizon, la couleur de l'horizon qui se fond dans la brume
         vec3 cd = texture2D(tDay, vec2(az + uT * 0.0016, clamp(e, 0.004, 0.996))).rgb * 1.18;
+        cd = mix(vec3(dot(cd, vec3(0.3, 0.55, 0.15))), cd, 0.8);           // bleu moins criard, plus doux
         cd = mix(cd, grad, smoothstep(0.0, -0.12, h) * 0.85);
         // nuit : le ciel fantastique tourne doucement en sens inverse, assombri pour garder la nuit
         vec3 cn = texture2D(tNight, vec2(az - uT * 0.0009, 0.5 + e * 0.5)).rgb * 0.4;
         vec3 tex = mix(cn, cd, dayK);
         tex *= mix(vec3(1.0), vec3(1.05, 0.66, 0.5), dusk * 0.75);       // le soleil couchant dore les nuages
         col = mix(tex, grad, regK);                                       // régions à l'ambiance propre : on garde leur teinte
-        col = mix(col, hor, exp(-max(h, 0.0) * 22.0) * 0.7 * (1.0 - regK)); // l'horizon rejoint la brume du décor
+        col = mix(col, hor, exp(-max(h, 0.0) * 8.0) * 0.8 * (1.0 - regK));  // large voile clair sur l'horizon : il rejoint la brume du décor
       }
       vec3 sd = normalize(sunDir); float s = max(dot(d, sd), 0.0);
       float band = exp(-abs(h) * 9.0) * dusk;                          // lueur du couchant sur l'horizon
@@ -390,7 +391,8 @@ export function waveH(x, z, t) {
    en une grande tache noire pendant une image. Les vitres et métaux très lisses (cabines du téléphérique, fenêtres des villes)
    en produisaient au bord des reflets. Chaque matériau du jeu borne donc sa couleur de sortie (le bloom part à 3,2 : 64 suffit). */
 THREE.ShaderChunk.opaque_fragment += '\ngl_FragColor.rgb = any( isnan( gl_FragColor.rgb ) ) ? vec3( 0.0 ) : clamp( gl_FragColor.rgb, 0.0, 64.0 );';
-const rt = new THREE.WebGLRenderTarget(window.innerWidth, window.innerHeight, { type: THREE.HalfFloatType, samples: 4 });
+// la profondeur de la scène reste lisible ensuite (ombres douces dans les recoins, flou de profondeur : postfx.js)
+const rt = new THREE.WebGLRenderTarget(window.innerWidth, window.innerHeight, { type: THREE.HalfFloatType, samples: 4, depthTexture: new THREE.DepthTexture(window.innerWidth, window.innerHeight) });
 export const composer = new EffectComposer(renderer, rt);
 composer.addPass(new RenderPass(scene, camera));
 export const bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.5, 0.4, 3.2);
@@ -487,11 +489,17 @@ export const onNight = f => glowUpdaters.push(f);
 const _c = new THREE.Color(), _c2 = new THREE.Color();
 /* post-traitement de la lumière selon l'heure : tons dorés au lever et au coucher, nuit bleutée, halo doux autour du soleil à l'écran */
 const _sp = new THREE.Vector3(), _fw = new THREE.Vector3();
+const ZT = { plaine: new THREE.Color(1.035, 1.0, 0.93), froid: new THREE.Color(0.93, 0.99, 1.08), chaud: new THREE.Color(1.08, 0.98, 0.84), espace: new THREE.Color(1.04, 0.93, 1.1), grotte: new THREE.Color(1.07, 0.97, 0.86) }, _zt = new THREE.Color();
 function gradeLight(day, dusk, el) {
   const p = gradePass.pass; if (!p || !p.uniforms.uTint) return;
   const u = p.uniforms, n = G.night;
   u.uTint.value.setRGB(1.015 + 0.09 * dusk - 0.12 * n, 1.0 - 0.02 * dusk - 0.05 * n, 0.985 - 0.14 * dusk + 0.1 * n);
-  u.uSat.value = 1.2 - 0.25 * n + 0.08 * dusk;
+  // une couleur dominante par zone, comme un film : plaine dorée, Grand Nord glacé, Sables d'Or brûlants, Lumibrise violette, grottes ambrées
+  const ck = G.coldK || 0, hk = G.heatK || 0, sk = G.spaceK || 0, cv = G.cave ? 1 : 0, pl = Math.max(0, 1 - ck - hk - sk - cv);
+  _zt.setRGB(1, 1, 1).lerp(ZT.plaine, pl).lerp(ZT.froid, ck).lerp(ZT.chaud, hk).lerp(ZT.espace, sk).lerp(ZT.grotte, cv);
+  u.uTint.value.multiply(_zt);
+  u.uSat.value = (1.2 - 0.25 * n + 0.08 * dusk) * (1 - 0.06 * pl - 0.14 * ck - 0.06 * hk);   // vert moins fluo en plaine, neige plus sobre
+  u.uVig.value = 0.27 + 0.08 * cv;
   _sp.copy(camera.position).addScaledVector(sunDir, 5000).project(camera); camera.getWorldDirection(_fw);
   const facing = smooth(0.2, 0.75, _fw.dot(sunDir)), inside = _sp.z < 1 ? 1 : 0;
   u.uSunP.value.set(_sp.x * 0.5 + 0.5, _sp.y * 0.5 + 0.5); u.uSunK.value = (G.cave ? 0 : 1) * facing * inside * smooth(-0.04, 0.08, el) * (0.55 + 0.45 * dusk);

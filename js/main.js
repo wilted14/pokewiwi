@@ -15,6 +15,8 @@ import { buildPort, updatePort, nearestVendor, VENDORS, restylePort } from './po
 import { stockIsland, updatePickups, nearestPickup, takePickup, resetPickups } from './items.js';
 import { makeBall } from './balls3d.js';
 import { updateStyle, buildClouds, GradeShader } from './style.js';
+import { updateAir } from './air.js';
+import { updatePostfx, focusOn, CINE } from './postfx.js';
 import { BRUME, brumeLanding, RZ, RZ_OLD } from './aventure.js';
 import { snowPrint, snowSink } from './neige.js';
 import { ADV, REGION, groundKind, buildRegion, spawnNPCs, updateAdventure, advPrompt, advInteract, startPosition, introScene, healPlaceName, healSpot, placeStart, placeHeal, restoreRoom } from './aventure.js';
@@ -1789,6 +1791,7 @@ let coverRT = 0, titleEl = null;
 const titleCovers = () => { titleEl = titleEl || $('titleScreen'); return !!titleEl && !titleEl.classList.contains('hidden') && !titleEl.classList.contains('gone'); };
 /* Surveillance de la fluidité : si le jeu rame (moins de 25 images/s en moyenne sur 4 s), on baisse la résolution
    et on explique au joueur pourquoi (carte graphique réellement utilisée par le navigateur). F9 : compteur d'images. */
+const _pf = new THREE.Vector3();
 const PERF = { t: 0, n: 0, sum: 0, step: 0, warned: false, fps: 0, el: null, ft: 0, fn: 0 };
 function perfWatch(raw) {
   PERF.ft += raw; PERF.fn++;
@@ -1797,6 +1800,7 @@ function perfWatch(raw) {
   PERF.n++; PERF.sum += raw; PERF.t += raw;
   if (PERF.t < 4000) return;
   const ms = PERF.sum / PERF.n; PERF.t = PERF.n = PERF.sum = 0;
+  if (ms > 40 && !CINE.aoAutoOff && CINE.opt !== 'off' && (G.quality === 'haute' || G.quality === 'ultra')) { CINE.aoAutoOff = true; return; }   // d'abord couper les ombres douces, avant de baisser la résolution
   if (ms > 40 && PERF.step < 3) { PERF.step++; lowerRes(); if (!PERF.warned) { PERF.warned = true; perfHelp(Math.round(1000 / ms)); } }
 }
 addEventListener('keydown', e => {
@@ -1865,6 +1869,11 @@ function loop(now) {
   unshakeCamera(); updateCamera(dt); if (state === 'play') shakeCamera(dt);
   updateFeel(dt);
   updateSky(dt, focus);
+  {   // flou de profondeur : en combat sur la scène du combat, en cinématique sur le dresseur
+    const bc = document.body.classList, fF = bc.contains('in-battle') ? (G.battleFocus || 0) : bc.contains('cine') && p && p.tpos ? focusOn(_pf.copy(p.tpos).setY(p.tpos.y + 1.2)) : 0;
+    updatePostfx(dt, fF);
+  }
+  updateAir(dt, p && state === 'play' && p.mode === 'foot' && p.island && !p.island.interior ? p.tpos : null);   // pollen, lucioles, sable dans l'air
   if (state === 'play') { const h = G.hour; if (prevHour !== null && ((prevHour < 6 && h >= 6) || (h < prevHour && h >= 6))) newDay(); prevHour = h; }
   updateWorld(dt, camera.position);
   updatePort(dt, camera, p && p.mode === 'foot' ? p.tpos : null);
@@ -2363,11 +2372,11 @@ function openTrainerCard(pick = false) {
 
 /* ---------- options ---------- */
 const OPT_KEY = 'pokewiwi-options';
-const OPT = Object.assign({ music: 70, sfx: 90, amb: 100, coups: 100, text: 1, cam: 1, shake: 1, quality: 'basse', village: 'nouveau' }, (() => { try { return JSON.parse(localStorage.getItem(OPT_KEY) || '{}'); } catch { return {}; } })());
+const OPT = Object.assign({ music: 70, sfx: 90, amb: 100, coups: 100, text: 1, cam: 1, shake: 1, quality: 'basse', village: 'nouveau', cine: 'on' }, (() => { try { return JSON.parse(localStorage.getItem(OPT_KEY) || '{}'); } catch { return {}; } })());
 // v2 : le jeu s'ouvre en graphismes « Basse » (léger pour tous les PC). Les anciennes options enregistraient « Ultra » d'office :
 // on repasse en Basse une fois ; ensuite, le choix fait dans Menu → Options est gardé.
 if ((OPT.qv || 1) < 2) { OPT.quality = 'basse'; OPT.qv = 2; OPT.qualityTip = true; }
-setVillageStyle(OPT.village); setQuality(OPT.quality);   // la qualité choisie (Basse par défaut) s'applique dès le lancement
+setVillageStyle(OPT.village); setQuality(OPT.quality); CINE.opt = OPT.cine || 'on';   // la qualité choisie (Basse par défaut) s'applique dès le lancement
 function applyOptions() {
   Sound.musicVol = 0.42 * OPT.music / 70; if (Sound.musicBus) Sound.musicBus.gain.value = Sound.musicVol;
   Object.assign(Sound.lvl, { sfx: OPT.sfx / 90, amb: OPT.amb / 100, punch: OPT.coups / 100 }); Sound.applyLevels(); DLG.speed = OPT.text; FEEL.strength = OPT.shake;
@@ -2385,6 +2394,7 @@ function openOptions() {
   slider('🖱️ Sensibilité de la caméra', 'cam', 0.4, 2, 0.1, v => '×' + (+v).toFixed(1));
   choice('📳 Secousses de l’écran', 'shake', [[1, 'Normales'], [0.5, 'Douces'], [0, 'Aucune']], v => { FEEL.strength = v; });
   choice('💎 Qualité graphique', 'quality', [['basse', 'Basse'], ['normale', 'Normale'], ['haute', 'Haute'], ['ultra', 'Ultra']], v => { OPT.qualityTip = false; setQuality(v); });
+  choice('🎬 Effets cinéma (flou en combat dès Normale, ombres douces en Haute et Ultra)', 'cine', [['on', 'Activés'], ['off', 'Coupés']], v => { CINE.opt = v; CINE.aoAutoOff = false; });
   choice('🏡 Style des villes (essai : Bourg-Pépère, Galetville, Port-Brume, Mont-Éclair, Castelmijot)', 'village', [['nouveau', 'Nouveau'], ['ancien', 'Ancien']], v => setVillageStyle(v));
   keyOptions(box);
   openModal('optModal');

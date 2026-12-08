@@ -3153,7 +3153,7 @@ export function updateAdventure(dt, p) {
     { const isl = !area && p.island && p.island !== REGION && p.island.gazonCtx ? p.island : null;   // sur une île verte : le gazon la suit, son herbe procédurale est masquée
       GAZON_ISL.isl = isl && p.mode !== 'boat' ? isl : null;
       updateGazon(p.tpos.x, p.tpos.z, !CABLE.ride && (isl ? p.mode !== 'boat' : !area && p.island === REGION && p.mode !== 'boat' && VILLAGE.style !== 'ancien'), isl ? isl.gazonCtx : GAZON_REGION); }   // en téléphérique : pas de gazon (il suivrait la cabine en l'air)
-    cullChunks(p); cullZones(camera.position, !area); cullFar(); G.fogD = area ? 0 : (p.mode === 'boat' || (p.island && p.island !== REGION)) ? 0.00034 : 0.0011;
+    cullChunks(p); cullZones(camera.position, !area); cullFar(); G.fogD = area ? 0 : (p.mode === 'boat' || (p.island && p.island !== REGION)) ? 0.00034 : 0.0021;   // brume de distance : les lointains se fondent dans le ciel
     if (ADV.fogD != null) G.fogD = ADV.fogD;   // vol au-dessus des nuages : on voit loin
   } else if (p && !ADV.active) {   // mode libre (îles) : gazon 3D sur les îles vertes
     const isl = p.island && p.island.gazonCtx ? p.island : null;

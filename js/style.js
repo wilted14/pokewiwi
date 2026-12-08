@@ -95,18 +95,26 @@ export function freezeStyle(obj) { if (STYLE.on) { walk(obj, 'env'); obj.userDat
 
 /* ---------- Contour encré (personnages) ---------- */
 export const outlineMat = new THREE.ShaderMaterial({
-  uniforms: { uColor: { value: new THREE.Color('#24160f') }, uThick: { value: 0.0028 }, uAspect: { value: 1 } },
+  uniforms: { uColor: { value: new THREE.Color('#24160f') }, uThick: { value: 0.0028 }, uAspect: { value: 1 }, ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog) },
   vertexShader: `uniform float uThick; uniform float uAspect;
+    #include <fog_pars_vertex>
     void main(){
-      vec4 clip = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+      vec4 clip = projectionMatrix * mvPosition;
       vec3 n = normalize(normalMatrix * normal);
       vec2 d = normalize(n.xy + vec2(1e-5));
       float k = uThick * min(1.0, 14.0 / max(clip.w, 0.001));
       clip.xy += vec2(d.x / uAspect, d.y) * k * clip.w;
       gl_Position = clip;
+      #include <fog_vertex>
     }`,
-  fragmentShader: `uniform vec3 uColor; void main(){ gl_FragColor = vec4(uColor, 1.0); }`,
-  side: THREE.BackSide,
+  // le contour se fond dans la brume comme le reste (sinon les silhouettes lointaines restent cerclées de noir)
+  fragmentShader: `uniform vec3 uColor;
+    #include <fog_pars_fragment>
+    void main(){ gl_FragColor = vec4(uColor, 1.0);
+    #include <fog_fragment>
+    }`,
+  side: THREE.BackSide, fog: true,
 });
 addEventListener('resize', () => { outlineMat.uniforms.uAspect.value = innerWidth / innerHeight; });
 outlineMat.uniforms.uAspect.value = innerWidth / innerHeight;

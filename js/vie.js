@@ -224,16 +224,19 @@ function buildProtos() {
 const outlineInst = new THREE.ShaderMaterial({
   uniforms: outlineMat.uniforms,
   vertexShader: `uniform float uThick; uniform float uAspect;
+    #include <fog_pars_vertex>
     void main(){
       vec4 wp = instanceMatrix * vec4(position, 1.0);
-      vec4 clip = projectionMatrix * modelViewMatrix * wp;
+      vec4 mvPosition = modelViewMatrix * wp;
+      vec4 clip = projectionMatrix * mvPosition;
       vec3 n = normalize(normalMatrix * mat3(instanceMatrix) * normal);
       vec2 d = normalize(n.xy + vec2(1e-5));
       float k = uThick * min(1.0, 14.0 / max(clip.w, 0.001));
       clip.xy += vec2(d.x / uAspect, d.y) * k * clip.w;
       gl_Position = clip;
+      #include <fog_vertex>
     }`,
-  fragmentShader: outlineMat.fragmentShader, side: THREE.BackSide,
+  fragmentShader: outlineMat.fragmentShader, side: THREE.BackSide, fog: true,
 });
 
 /**
