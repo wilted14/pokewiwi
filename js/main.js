@@ -2010,8 +2010,13 @@ function titleLaunch() {
   // On essaie de la lancer tout de suite ; si le navigateur bloque le son avant le premier geste,
   // la vidéo tourne sans le son et le bouton « Activer la musique » le remet sans lancer la partie
   const snd = $('tsSound'), sndCheck = () => snd.classList.toggle('hidden', !tv.muted || Sound.muted);
-  const vidSound = () => { if (Sound.muted) return; tv.volume = Math.min(1, Math.max(0, Sound.musicVol / 0.42 * 0.12)); /* la bande-son de la vidéo est mixée très fort (≈ −12 LUFS) : volume réduit à la demande du joueur (avant 0,28) */ tv.muted = false;
-    tv.play().catch(() => { tv.muted = true; tv.play().catch(() => {}); sndCheck(); }); };
+  // bande-son de la vidéo remixée à −26 LUFS (pics à −6,6 dB, aigus adoucis) ; à 0,25 elle sonne vers −38 LUFS, nettement sous la musique du jeu (≈ −24).
+  // Le son monte en douceur sur 2,5 s : jamais de musique qui éclate d'un coup à l'ouverture (demande du joueur)
+  let fadeT = 0;
+  const vidSound = () => { if (Sound.muted) return; const to = Math.min(1, Math.max(0, Sound.musicVol / 0.42 * 0.25)), t0 = performance.now();
+    clearInterval(fadeT); tv.volume = 0; tv.muted = false;
+    fadeT = setInterval(() => { const k = Math.min(1, (performance.now() - t0) / 2500); tv.volume = to * k * k; if (k >= 1) clearInterval(fadeT); }, 50);
+    tv.play().catch(() => { clearInterval(fadeT); tv.muted = true; tv.play().catch(() => {}); sndCheck(); }); };
   Sound.init(); vidSound();
   snd.addEventListener('click', e => { e.stopPropagation(); Sound.unlock(); vidSound(); setTimeout(sndCheck, 400); });
   const sndT = setInterval(() => { sndCheck(); if (ts.classList.contains('hidden')) clearInterval(sndT); }, 700); setTimeout(sndCheck, 1500);
