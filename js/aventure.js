@@ -32,7 +32,7 @@ import { chooseStarter } from './starter.js';
 import { levelCap } from './regles.js';
 import { badgeAward } from './badges.js';
 import { GR, initGare, gareWD, garePlateau, gareDip, gareBlocked, gareTint, gareClear, fenceSkip, gareZone, garePatches, buildGare, gareSync, gareUpdate, gareNpcs, gareWalkers, gareObjective } from './gare.js';
-import { PLANET_X, planetH, planetWD, planetBlocked, planetZone, planetGround, planeteNpcs, planeteWalkers, planetePatches } from './planete.js';
+import { PL, PLANET_X, planetH, planetWD, planetBlocked, planetZone, planetGround, planeteNpcs, planeteWalkers, planetePatches } from './planete.js';
 import { NORD_Z, initNeige, neigeWD, neigeH, aeroFlat, neigeBlocked, neigeSurface, neigeGround, neigeZone, neigeFenceSkip, neigePatches, buildNeige, neigeSync, neigeUpdate, neigeNpcs, neigeWalkers, neigeObjective } from './neige.js';
 import { initSable, sablePatches, buildSable, sableSync, sableUpdate, sableNpcs, sableWalkers, sableObjective } from './sable.js';
 import { initQG, buildQG, qgSync, qgUpdate, qgNpcs, qgWalkers, qgObjective, qgSceneChars } from './qg.js';
@@ -1746,9 +1746,12 @@ const TOWNS = [
   { id: 'Lacsérène', land: [196, 50], portal: [186, 54], blurb: 'Jardins, eau claire et dojo · Arène Combat' },
   { id: 'Cimegivre', land: [24, 1832], portal: [24, 1840], blurb: 'La cité des glaces et des dragons · Arène Dragon / Glace' },
   { id: "Sables-d'Or", land: [548, 1792], portal: [548, 1798], blurb: "L'oasis du désert et sa base spatiale · Arène Spectre" },
+  // la zone espace : la tour est entre le pas de tir de la LUMI-1 et l'esplanade, façade tournée vers la ville
+  { id: 'Lumibrise', land: [PL.x - 15.5, PL.z - 34], portal: [PL.x - 9, PL.z - 38], blurb: 'La planète lointaine · Arène Plante / Acier', space: true },
 ];
 export function villesVisitees() {
   const f = F() || {}, s = new Set(f.villes || []); s.add('Bourg-Pépère');
+  if (f.lumi) s.add('Lumibrise');   // déjà allé sur la planète en fusée
   if (f.starter) s.add('Galetville'); if (f.pflichtB || f.badge2) s.add('Port-Brume'); if (f.pflichtE || f.badge3) s.add('Mont-Éclair');
   return s;
 }
@@ -1841,7 +1844,7 @@ function buildTeleport(group) {
 }
 /** menu de destination, puis téléportation */
 async function teleportMenu(who, intro) {
-  const p = P(), here = zoneAt(p.tpos.x, p.tpos.z), vis = villesVisitees();
+  const p = P(), z0 = zoneAt(p.tpos.x, p.tpos.z), here = /^Lumibrise/.test(z0 || '') ? 'Lumibrise' : z0, vis = villesVisitees();   // (Lumibrise · Spatioport… = Lumibrise)
   for (const l of intro || []) await say(who, l);
   const list = TOWNS.filter(t => vis.has(t.id));
   const opts = list.map(t => ({ html: `✨ <b>${t.id}</b> <small>${t.id === here ? '· tu y es déjà' : t.blurb}</small>` })).concat(['Rester ici']);
@@ -1855,7 +1858,7 @@ async function teleportMenu(who, intro) {
   setRoom(p, null); p.tpos.copy(L(t.land[0], t.land[1])); p.tvy = 0; p.tyaw = 0; p.camYaw = Math.PI; p.camPitch = 0.35; p.camDist = 12; X.snapCam && X.snapCam();
   await wait(200); await fade(false);
   sparkle(p.tpos.clone().add(new THREE.Vector3(0, 1.5, 0)), 2, '#b98aff', 40, 6);
-  X.toast(`✨ Téléportation : ${t.id} !`, 2600); X.saveGame();
+  X.toast(t.space ? `✨ Téléportation : ${t.id}… jusque dans l'espace !` : `✨ Téléportation : ${t.id} !`, 2600); X.saveGame();
 }
 async function talkTeo(npc) {
   const f = F();
