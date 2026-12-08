@@ -221,3 +221,8 @@ lg_pk_ronflex.glb — « Low Poly Snorlax » par Tipatat Chennavasin — CC-BY 3
 lg_pk_dracaufeu.glb — « Glurak and Grill » par Jakob Hippe — CC-BY 3.0 (https://creativecommons.org/licenses/by/3.0/) — https://poly.pizza/m/4b43aCLSGku (modifié : le barbecue a été retiré)
 Le trône de la salle du Maître est modélisé directement dans le code du jeu.
 Modifications : modèles recentrés et mis à l'échelle par le jeu, matériaux rendus mats (style « toon »).
+
+- Chemins de gravier entre les villes (texture tirée du scan, vue du dessus) : « Gravel Ground Module Scan Dry 2 » par Per's Scan Collection
+  https://sketchfab.com/3d-models/gravel-ground-module-scan-dry-2-6ef549171a894560ad5d70cfad87343e — licence CC-BY-4.0
+- Touffes basses au bord des chemins : « Stylised Low Poly Grass & Ground Cover » par Varvara (krauchankavarvara)
+  https://sketchfab.com/3d-models/stylised-low-poly-grass-ground-cover-97bdb26e29214b5090f71990502648a0 — licence CC-BY-4.0

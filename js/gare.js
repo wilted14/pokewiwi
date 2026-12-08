@@ -113,7 +113,7 @@ export function gareClear(lx, lz) {
 }
 /** couleurs du sol : pavés, gravier, chemins clairs, pierre du sanctuaire, lit du ruisseau */
 const TC = { pave: new THREE.Color('#d9cdb4'), gravel: new THREE.Color('#9a958a'), asph: new THREE.Color('#5e5b58'), path: new THREE.Color('#e3d2a8'), stone: new THREE.Color('#e6dfcf'), moss: new THREE.Color('#5f9a4a'), bed: new THREE.Color('#5a7a6a'), dirt: new THREE.Color('#8a7356') };
-export function gareTint(lx, lz, c, n) {
+export function gareTint(lx, lz, c, n, neo = false) {
   if (lx < -150) {
     if (rectD(lx, lz, GR.gare) < 1) { c.lerp(TC.pave, 0.85); return; }
     if (rectD(lx, lz, GR.friche) < 3) { c.lerp(TC.gravel, 0.75 - 0.2 * Math.abs(n)); if (fbm(lx * 0.04 + 9, lz * 0.04, 2) > 0.12) c.lerp(TC.asph, 0.45); if (Math.abs(lz - FR.track) < 3.6) c.lerp(TC.dirt, 0.6); }
@@ -122,7 +122,7 @@ export function gareTint(lx, lz, c, n) {
   if (lx < 128 || lx > 275) return;
   if (rectD(lx, lz, GR.lacG) < 0.5) c.lerp(TC.pave, 0.8);
   if (Math.hypot(lx - 200, lz - 36) < 15) c.lerp(TC.pave, 0.8);
-  const dp = lineD(lx, lz, PATH5); if (dp < 3.4) c.lerp(TC.path, smooth(3.4, 2.0, dp) * 0.9);
+  const dp = lineD(lx, lz, PATH5); if (!neo && dp < 3.4) c.lerp(TC.path, smooth(3.4, 2.0, dp) * 0.9);   // nouveau style : gravier du nuanceur
   if (rectD(lx, lz, GR.sanct) <= 0) { if (rectD(lx, lz, [DJ.x - 22, DJ.x + 22, DJ.z - 16, DJ.z + 24]) <= 0) c.lerp(TC.stone, 0.65); else c.lerp(TC.moss, 0.25); }
   const s = lineD(lx, lz, STREAM); if (s < 3.2) c.lerp(TC.bed, smooth(3.2, 1.6, s));
   for (const [x, z, r] of PONDS) if (Math.hypot(lx - x, lz - z) < r + 1.2) c.lerp(TC.bed, 0.8);

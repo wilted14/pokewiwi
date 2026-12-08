@@ -7,7 +7,7 @@
    donc pas de flou de fondu. Par-dessus, une variation douce de teinte et de clarté.
    Usage : antiTile(materiau, { taille: 0.35, teinte: 0.12 })
    ===================================================================== */
-const GLSL = /* glsl */`
+export const GLSL = /* glsl */`
 float atHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float atNoise(vec2 p) {
   vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);

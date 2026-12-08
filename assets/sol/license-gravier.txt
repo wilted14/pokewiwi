@@ -1,0 +1,11 @@
+Model Information:
+* title:	Gravel Ground Module Scan Dry 2
+* source:	https://sketchfab.com/3d-models/gravel-ground-module-scan-dry-2-6ef549171a894560ad5d70cfad87343e
+* author:	Per's Scan Collection (https://sketchfab.com/perz_scans)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "Gravel Ground Module Scan Dry 2" (https://sketchfab.com/3d-models/gravel-ground-module-scan-dry-2-6ef549171a894560ad5d70cfad87343e) by Per's Scan Collection (https://sketchfab.com/perz_scans) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)

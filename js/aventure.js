@@ -21,7 +21,7 @@ import { loadMedieval, buildHouse, buildCastle, bake, piece } from './medieval.j
 import { buildPuzzles, syncPuzzles, updatePuzzles } from './enigmes.js';
 import { buildChampions, updateChampions, owenJump } from './champions.js';
 import { floorAt as solFloor } from './sol.js';
-import { antiTile } from './anti-repetition.js';
+import { antiTile, GLSL as AT_GLSL } from './anti-repetition.js';
 import { initVie, buildConvos, updateVie } from './pnj-vie.js';
 import { loadVie, Props, staticMon, monStatue, updateMons, protoClone, cullZones, benchModel } from './vie.js';
 import { buildCave, caveProp } from './grotte.js';
@@ -34,7 +34,7 @@ import { pokeHouse, pokeGym, mergeByMat, doorPixTex, stoneTex, pixMat, tiledBox,
 import { chooseStarter } from './starter.js';
 import { levelCap } from './regles.js';
 import { badgeAward } from './badges.js';
-import { GR, initGare, gareWD, garePlateau, gareDip, gareBlocked, gareTint, gareClear, fenceSkip, gareZone, garePatches, buildGare, gareSync, gareUpdate, gareNpcs, gareWalkers, gareObjective } from './gare.js';
+import { GR, initGare, gareWD, garePlateau, gareDip, gareBlocked, gareTint, gareClear, fenceSkip, gareZone, garePatches, buildGare, gareSync, gareUpdate, gareNpcs, gareWalkers, gareObjective, GARE_MAP } from './gare.js';
 import { PL, PLANET_X, planetH, planetWD, planetBlocked, planetZone, planetGround, planeteNpcs, planeteWalkers, planetePatches } from './planete.js';
 import { NORD_Z, initNeige, neigeWD, neigeH, aeroFlat, neigeBlocked, neigeSurface, neigeGround, neigeZone, neigeFenceSkip, neigePatches, buildNeige, neigeSync, neigeUpdate, neigeNpcs, neigeWalkers, neigeObjective } from './neige.js';
 import { initSable, sablePatches, buildSable, sableSync, sableUpdate, sableNpcs, sableWalkers, sableObjective } from './sable.js';
@@ -149,28 +149,73 @@ export { REGION };
 const L = (lx, lz) => new THREE.Vector3(RX + lx, REGION.heightFn(RX + lx, RZ + lz), RZ + lz);   // hauteur de marche (tient compte du pont)
 
 /* ---------- terrain ---------- */
+/** part de gravier (0 → 1) des chemins entre les villes : Route 1, sortie de Galetville, Routes 2 et 3, chemin de Lacsérène.
+ *  Le bord exact est dessiné par le nuanceur (bruit + relief des cailloux) ; ici, juste un fondu de ~1,5 m. Jamais sur le sable ni dans l'eau. */
+function gravelW(lx, lz, h = heightLocal(lx, lz)) {
+  if (h < 0.6) return 0;
+  const wb = fbm(lx * 0.14 + 7, lz * 0.14, 2) * 1.4;   // la largeur ondule (± ~0,8 m) : pas de bord tiré à la règle
+  // fondu large (~3 m) : le nuanceur y découpe une lisière en dents de scie, cailloux épars et terre
+  let w = lz < 184 && lz > -128 ? smooth(4.5, 1.5, lineD(lx, lz, PATH) + wb) : 0;
+  if (w < 1) w = Math.max(w, smooth(4.6, 1.6, lineD(lx, lz, EXIT) + wb), smooth(5.0, 2.0, lineD(lx, lz, ROUTE2) + wb), smooth(4.8, 1.8, lineD(lx, lz, ROUTE3) + wb), lx > 120 && lx < 285 ? smooth(4.4, 1.5, lineD(lx, lz, GARE_MAP.PATH5) + wb) : 0);
+  if (w < 1 && lz > 150 && lz < 270) w = Math.max(w, smooth(2.6, 0, rectD(lx, lz, [-6, 6, 160, 262])));   // l'allée du Bourg : le gravier file sous les dalles
+  return w * (1 - smooth(1.6, 0.6, h));
+}
+const GRAVEL_TILE = 3.4;   // mètres couverts par une répétition de la texture du gravier
+function gravelMat(mat) {
+  const tex = new THREE.TextureLoader().load('assets/sol/gravier.jpg'); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+  const prev = mat.onBeforeCompile;
+  mat.onBeforeCompile = (sh, r) => {
+    if (prev) prev.call(mat, sh, r);
+    sh.uniforms.gravelMap = { value: tex };
+    sh.vertexShader = 'attribute float gravel;\nvarying float vGravel;\nvarying vec2 vGW;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vGravel = gravel; vGW = (modelMatrix * vec4(transformed, 1.0)).xz;');
+    sh.fragmentShader = 'uniform sampler2D gravelMap;\nvarying float vGravel;\nvarying vec2 vGW;\n' + sh.fragmentShader
+      .replace('#include <common>', '#include <common>\n' + AT_GLSL)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+  if (vGravel > 0.01) {
+    // gravier scanné : lu deux fois (à l'endroit puis tourné), un bruit lent choisit : pas de motif répété
+    vec2 gp = vGW / ${GRAVEL_TILE.toFixed(2)};
+    vec4 gA = texture2D(gravelMap, gp), gB = texture2D(gravelMap, mat2(0.799, -0.602, 0.602, 0.799) * gp * 0.83 + vec2(0.37, 0.71));
+    float gla = dot(gA.rgb, vec3(0.333)), glb = dot(gB.rgb, vec3(0.333));
+    float gs = clamp((atFbm(gp * 0.35) - 0.5) * 5.0 + (glb - gla) * 2.5 + 0.5, 0.0, 1.0);
+    vec3 gc = mix(gA.rgb, gB.rgb, gs) * (0.88 + 0.24 * atFbm(gp * 0.13 + 9.7));
+    float gl = mix(gla, glb, gs);
+    gc = mix(vec3(dot(gc, vec3(0.3, 0.5, 0.2))), gc, 0.6);   // moins rouge : il se marie aux dalles grises des villes
+    // lisière : bruit sur trois échelles (2 m, 60 cm, 20 cm) + les cailloux clairs qui débordent dans l'herbe ;
+    // entre les deux, une terre où l'herbe s'éclaircit : pas de trait net
+    float ge = vGravel + (atFbm(vGW * 0.45 + 4.1) - 0.5) * 0.75 + (atNoise(vGW * 1.7 + 11.3) - 0.5) * 0.5 + (atNoise(vGW * 5.0 + 2.7) - 0.5) * 0.3 + (gl - 0.22) * 1.6;
+    float gm = smoothstep(0.5, 0.62, ge);
+    float gsoil = smoothstep(0.12, 0.5, ge) * (1.0 - gm);
+    vec3 gcol = gc * vec3(1.42, 1.36, 1.22);
+    diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuseColor.rgb, gcol * vec3(0.86, 0.8, 0.7), 0.6), gsoil);
+    diffuseColor.rgb = mix(diffuseColor.rgb, gcol, gm);
+  }`);
+  };
+  const pk = mat.customProgramCacheKey.bind(mat); mat.customProgramCacheKey = () => pk() + '|gravier';
+  return mat;
+}
 function buildTerrain(group) {
   const W = 1000, D = 1420, g = new THREE.PlaneGeometry(W, D, 380, 560); g.rotateX(-Math.PI / 2); g.translate(-110, 0, -250);
-  const p = g.attributes.position, col = new Float32Array(p.count * 3), colN = new Float32Array(p.count * 3), c = new THREE.Color();
+  const p = g.attributes.position, col = new Float32Array(p.count * 3), colN = new Float32Array(p.count * 3), grav = new Float32Array(p.count), c = new THREE.Color();
   const grass = new THREE.Color('#79c64e'), grass2 = new THREE.Color('#5ea83f'), dirt = new THREE.Color('#d8b47a'), pave = new THREE.Color('#d9cdb4'), rock = new THREE.Color('#8d8a80'), sand = new THREE.Color('#e8d7a0'), deep = new THREE.Color('#2b6f8a'), arena = new THREE.Color('#c2a77d'), tallG0 = new THREE.Color('#2f6b2a');
   // nouveau style : verts tendres et un peu crémeux, grandes nappes douces au lieu d'un bruit fin
   const nGrass = new THREE.Color('#80b65c'), nGrass2 = new THREE.Color('#6ca553'), nSun = new THREE.Color('#a9c978'), nTall = new THREE.Color('#4d8a48');
   for (let i = 0; i < p.count; i++) {
     const lx = p.getX(i), lz = p.getZ(i), h = heightLocal(lx, lz); p.setY(i, rectD(lx, lz, RECTS.ponton) < 0.5 && lz < -850 ? Math.min(h, -2.5) : h);   // sous le ponton : de l’eau, pas du sable (les planches restent visibles)
     const n = fbm(lx * 0.05, lz * 0.05, 2), big = fbm(lx * 0.012 + 40, lz * 0.012, 2);
+    grav[i] = gravelW(lx, lz, h);
     for (const neo of [false, true]) {
     const tallG = neo ? nTall : tallG0;
     if (neo) c.copy(nGrass).lerp(nGrass2, 0.5 + 0.3 * n).lerp(nSun, smooth(0.05, 0.55, big) * 0.55);
     else c.copy(grass).lerp(grass2, 0.5 + 0.5 * n);
     const dp = lz < 172 && lz > -112 ? lineD(lx, lz, PATH) : 1e9;
-    if (dp < 3.6) c.lerp(dirt, smooth(3.6, 2.2, dp));
-    if (lineD(lx, lz, EXIT) < 3.4 || lineD(lx, lz, ROUTE2) < 3.8 || lineD(lx, lz, ROUTE3) < 3.6) c.lerp(dirt, 0.85);
+    if (!neo && dp < 3.6) c.lerp(dirt, smooth(3.6, 2.2, dp));   // nouveau style : le gravier (nuanceur) remplace la terre peinte
+    if (!neo && (lineD(lx, lz, EXIT) < 3.4 || lineD(lx, lz, ROUTE2) < 3.8 || lineD(lx, lz, ROUTE3) < 3.6)) c.lerp(dirt, 0.85);
     if (rectD(lx, lz, [-372, -248, -462, -328]) <= 0) c.lerp(pave, 0.75 - 0.15 * Math.abs(n));
     if (rectD(lx, lz, [-6, 130, -840, -660]) <= 0) c.lerp(pave, 0.8 - 0.15 * Math.abs(n));
-    if (rectD(lx, lz, [-36, 36, 176, 206]) < 1 || rectD(lx, lz, [-6, 6, 160, 262]) < 0.5) c.lerp(pave, 0.55);
+    if (rectD(lx, lz, [-36, 36, 176, 206]) < 1 || (!neo && rectD(lx, lz, [-6, 6, 160, 262]) < 0.5)) c.lerp(pave, 0.55);
     if (rectD(lx, lz, [-60, 64, -200, -128]) <= 0) c.lerp(pave, 0.85 - 0.15 * Math.abs(n));
     if (rectD(lx, lz, RECTS.arene) <= 0) c.lerp(arena, 0.9);
-    gareTint(lx, lz, c, n);
+    gareTint(lx, lz, c, n, neo);
     if (lz < -838 && rectD(lx, lz, RECTS.plage) < 4) c.lerp(sand, smooth(-837, -842, lz) * (1 - smooth(0, 4, rectD(lx, lz, RECTS.plage))));
     if (wdist(lx, lz) < 0.5) for (const pt of REGION.patches) { const k = 1 - Math.hypot(lx - pt.lx, lz - pt.lz) / (pt.r + 1.5); if (k > 0) c.lerp(tallG, smooth(0, 0.25, k) * 0.75); }
     const steep = wdist(lx, lz); if (steep > 30) c.lerp(rock, smooth(30, 70, steep) * 0.55);
@@ -179,12 +224,12 @@ function buildTerrain(group) {
     }
   }
   const colOld = new THREE.BufferAttribute(col, 3), colNeo = new THREE.BufferAttribute(colN, 3);
-  g.setAttribute('color', colOld); g.computeVertexNormals();
+  g.setAttribute('color', colOld); g.setAttribute('gravel', new THREE.BufferAttribute(grav, 1)); g.computeVertexNormals();
   const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * W / 9, uv.getY(i) * D / 9);
   const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, map: grassPixTex(), roughness: 0.92 }));   // herbe en pixel art
   m.position.set(RX, 0, RZ); m.receiveShadow = true; group.add(m);
   // nouveau style : herbe douce (pas de pixels, éclairage lisse) ; l'ancienne revient telle quelle avec le bouton des Options
-  const neoMat = new THREE.MeshStandardMaterial({ vertexColors: true, map: softGrassTex(), roughness: 1 }); neoMat.userData.toon = true;
+  const neoMat = gravelMat(new THREE.MeshStandardMaterial({ vertexColors: true, map: softGrassTex(), roughness: 1 })); neoMat.userData.toon = true;
   VILLAGE.swaps.push(s => {
     const neo = s !== 'ancien'; g.setAttribute('color', neo ? colNeo : colOld);
     if (neo && m.material !== neoMat) { m.userData.oldMat = m.material; m.material = neoMat; }
@@ -598,8 +643,7 @@ export function groundKind(x, z, isl) {
   if (inBourgSol(lx, lz, -2) || townSolK(lx, lz) > 0.5) return 'pave';   // Bourg-Pépère et les autres villes : dalles de pierre
   if (heightLocal(lx, lz) < 1.5 || (lz < -838 && rectD(lx, lz, RECTS.plage) < 2)) return 'sable';
   if (rectD(lx, lz, [-372, -248, -462, -328]) <= 0 || rectD(lx, lz, [-6, 130, -840, -660]) <= 0 || rectD(lx, lz, [-36, 36, 176, 206]) < 1 || rectD(lx, lz, [-6, 6, 160, 262]) < 0.5 || rectD(lx, lz, [-60, 64, -200, -128]) <= 0) return 'pave';
-  const dp = lz < 172 && lz > -112 ? lineD(lx, lz, PATH) : 1e9;
-  if (dp < 2.9 || lineD(lx, lz, EXIT) < 3.4 || lineD(lx, lz, ROUTE2) < 3.8 || lineD(lx, lz, ROUTE3) < 3.6) return 'terre';
+  if (gravelW(lx, lz) > 0.75) return 'terre';   // chemins de gravier : le gazon pousse jusqu'au bord visible du gravier
   if (lz > NORD_Z) return inPatch(lx, lz) ? 'hautes' : neigeGround(lx, lz);
   if (inPatch(lx, lz)) return 'hautes';
   if (wdist(lx, lz) > 30) return 'pierre';
@@ -1343,6 +1387,59 @@ function dallesSheet(wrap, tex, rect, kFn, lanes = []) {
   geo.setIndex(keep); geo.setAttribute('color', new THREE.BufferAttribute(col, 4)); geo.computeVertexNormals(); geo.computeBoundingSphere();
   const m = new THREE.Mesh(geo, antiTile(new THREE.MeshStandardMaterial({ map: tex, vertexColors: true, transparent: true, roughness: 0.92, polygonOffset: false })));   // anti-répétition : la texture est mélangée à elle-même, tournée, selon un bruit
   m.receiveShadow = true; m.userData.noFloor = true; m.renderOrder = -1; wrap.add(m); return m;
+}
+/* ---------- bords des chemins de gravier : touffes basses « Stylised Low Poly Grass & Ground Cover » (Varvara, CC-BY-4.0) ----------
+   semées des deux côtés de chaque chemin, à cheval sur la limite gravier / herbe (et quelques petites au milieu) : plus de bord net.
+   Fusionnées par carré de 120 m : un seul dessin par carré, masqué au loin avec le reste du petit décor. */
+async function couvreSol(group) {
+  const gl = await new GLTFLoader().loadAsync('assets/sol/couvre-sol/scene.gltf').catch(e => { console.warn('Couvre-sol', e); return null; }); if (!gl) return;
+  gl.scene.updateMatrixWorld(true); const parts = []; let map = null;
+  gl.scene.traverse(o => {
+    if (!o.isMesh) return; map = map || o.material.map;
+    const g = o.geometry.clone().applyMatrix4(o.matrixWorld); for (const a of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(a)) g.deleteAttribute(a);
+    g.computeBoundingBox(); const b = g.boundingBox; g.translate(-(b.min.x + b.max.x) / 2, -b.min.y, -(b.min.z + b.max.z) / 2);
+    parts.push({ g: g.index ? g.toNonIndexed() : g, size: Math.max(b.max.x - b.min.x, b.max.z - b.min.z) });
+  });
+  if (!parts.length) return;
+  const big = parts.filter(p => p.size > 0.9), small = parts.filter(p => p.size <= 0.9); if (!big.length || !small.length) return;
+  // hauteur du terrain DESSINÉ (grille de 2,6 m) : la touffe est posée dessus, ni enterrée ni en l'air
+  const GX = 1000 / 380, GZ = 1420 / 560, gridH = (lx, lz) => { const fx = (lx + 610) / GX, fz = (lz + 960) / GZ, i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, x0 = -610 + i * GX, z0 = -960 + j * GZ;
+    return (heightLocal(x0, z0) * (1 - u) + heightLocal(x0 + GX, z0) * u) * (1 - v) + (heightLocal(x0, z0 + GZ) * (1 - u) + heightLocal(x0 + GX, z0 + GZ) * u) * v; };
+  const R = rnd(7373), chunks = new Map(), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), qy = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), nv = new THREE.Vector3(), v = new THREE.Vector3(), sv = new THREE.Vector3();
+  const skip = (lx, lz, h) => h < 1.6 || onBridge(lx, lz) || inBourgSol(lx, lz, 1) || townSolK(lx, lz) > 0.01 || inPatch(lx, lz) || nearBuilding(lx, lz) || rectD(lx, lz, RECTS.arene) < 3;
+  const put = (part, lx, lz, s) => {
+    const h = heightLocal(lx, lz); if (skip(lx, lz, h)) return;
+    const y = Math.max(h, gridH(lx, lz)) + 0.02;
+    nv.set(heightLocal(lx - 1, lz) - heightLocal(lx + 1, lz), 2, heightLocal(lx, lz - 1) - heightLocal(lx, lz + 1)).normalize();   // couchée selon la pente
+    q.setFromUnitVectors(up, nv).multiply(qy.setFromAxisAngle(up, R() * TAU));
+    m4.compose(v.set(RX + lx, y, RZ + lz), q, sv.set(s, s * (0.8 + R() * 0.5), s));
+    const g = part.g.clone().applyMatrix4(m4), k = 0.84 + R() * 0.3, cl = new Float32Array(g.attributes.position.count * 3);
+    for (let i = 0; i < cl.length; i += 3) { cl[i] = k * (0.96 + R() * 0.04); cl[i + 1] = k; cl[i + 2] = k * 0.92; }
+    g.setAttribute('color', new THREE.BufferAttribute(cl, 3));
+    const ck = Math.floor(lx / 120) + ',' + Math.floor(lz / 120); let a = chunks.get(ck); if (!a) chunks.set(ck, a = []); a.push(g);
+  };
+  const LINES = [[PATH, 3.0, (lx, lz) => lz < 184 && lz > -128], [EXIT, 3.1], [ROUTE2, 3.5], [ROUTE3, 3.3], [GARE_MAP.PATH5, 2.9]];
+  for (const [line, r, ok] of LINES) for (let k = 0; k < line.length - 1; k++) {
+    const [ax, az] = line[k], [bx, bz] = line[k + 1], L = Math.hypot(bx - ax, bz - az), tx = (bx - ax) / L, tz = (bz - az) / L;
+    for (let t = 0; t < L; t += 0.6) {
+      for (const side of [-1, 1]) {
+        if (R() > 0.8) continue;
+        const off = side * (r + (R() - 0.45) * 2), lx = ax + tx * t - tz * off + (R() - 0.5) * 0.7, lz = az + tz * t + tx * off + (R() - 0.5) * 0.7;
+        if (ok && !ok(lx, lz)) continue;
+        const w = gravelW(lx, lz); if (w < 0.05 || w > 0.9) continue;
+        if (R() < 0.5) put(big[Math.floor(R() * big.length)], lx, lz, 0.45 + R() * 0.45); else put(small[Math.floor(R() * small.length)], lx, lz, 1.2 + R() * 0.9);
+      }
+      if (R() < 0.07) { const off = (R() - 0.5) * r * 1.3, lx = ax + tx * t - tz * off, lz = az + tz * t + tx * off; if ((!ok || ok(lx, lz)) && gravelW(lx, lz) > 0.6) put(small[Math.floor(R() * small.length)], lx, lz, 0.7 + R() * 0.5); }   // quelques brins au milieu du chemin
+    }
+  }
+  if (map) { map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4; }
+  const mat = new THREE.MeshStandardMaterial({ map, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 1 });
+  mat.color.setRGB(4.4, 2.6, 2.7);   // la texture est très sombre : on la ramène au vert tendre du gazon mat.userData.toon = true; mat.userData.foliage = true;
+  for (const [ck, gs] of chunks) {
+    const geo = mergeGeometries(gs, false); gs.forEach(g => g.dispose()); if (!geo) continue; geo.computeBoundingSphere();
+    const m = new THREE.Mesh(geo, mat); m.receiveShadow = true; m.userData.noFloor = true; chunkOf(group, ck).small.add(m);
+  }
+  const vis = s => { for (const ck of chunks.keys()) for (const o of chunkOf(group, ck).small.children) if (o.material === mat) o.visible = s !== 'ancien'; }; vis(VILLAGE.style); VILLAGE.swaps.push(vis);
 }
 async function townSols(group) {
   const tex = await new THREE.TextureLoader().loadAsync('assets/sol/dalles.jpg').catch(() => null); if (!tex) return;
@@ -2881,7 +2978,7 @@ export async function buildRegion(ctx) {
   kprop(group, 'stall-green', 16, 210, 0, 4.2, 2.4); kprop(group, 'stall-red', 24, -162, 0, 4.2, 2.4); kprop(group, 'stall-red', 28, -700, 0, 4.2, 2.4);
   for (const [lx, lz, ry] of [[16, 210, 0], [24, -162, 0], [28, -700, 0], [-300, -398, Math.PI]]) { const sg = fancySign(['Revendeur', 'Je rachète vos Pokémon !'], 'marche', 4.6); sg.position.set(RX + lx, heightLocal(lx, lz) + 6.6, RZ + lz); sg.rotation.y = ry; group.add(sg); }
   decorateWorld(group);
-  await bourgSol(group); townSols(group);   // Bourg-Pépère : dalles de pierre et pas japonais vers chaque maison
+  await bourgSol(group); townSols(group); couvreSol(group);   // Bourg-Pépère : dalles de pierre et pas japonais vers chaque maison
   await T('decor', 'Les panneaux et les habitants…');
   signpost(group, 10, 158, ['Bourg-Pépère', 'Même les Roucool font la grasse mat\'']);
   signpost(group, -12, -100, ['Galetville', 'La ville au cœur de pierre (et tendre)']);
@@ -3041,7 +3138,10 @@ export function zoneAt(x, z) {
 let bumpT = 0, popT = 0;
 /* gazon 3D (gazon.js) : seulement sur l'herbe, pas sous les bâtiments */
 let gazonOn = false, gazonLoading = false, GAZON_REGION = null;
-const gazonOk = (lx, lz) => { if (groundKind(RX + lx, RZ + lz, REGION) !== 'herbe') return false; const x = RX + lx, z = RZ + lz; for (const b of REGION.boxes) if (x > b.x0 - 0.6 && x < b.x1 + 0.6 && z > b.z0 - 0.6 && z < b.z1 + 0.6) return false; return true; };
+/** gazon 3D : pas sur les dalles ni les chemins ; il se raréfie en approchant du gravier */
+const gazonOk = (lx, lz) => { if (groundKind(RX + lx, RZ + lz, REGION) !== 'herbe') return false;
+  const gw = gravelW(lx, lz); if (gw > 0.2) { const r = Math.abs(Math.sin(lx * 12.9898 + lz * 78.233) * 43758.5453) % 1; if (r < (gw - 0.2) / 0.55) return false; }
+  const x = RX + lx, z = RZ + lz; for (const b of REGION.boxes) if (x > b.x0 - 0.6 && x < b.x1 + 0.6 && z > b.z0 - 0.6 && z < b.z1 + 0.6) return false; return true; };
 export function updateAdventure(dt, p) {
   if (ADV.active && p) {
     { const b6 = !!(F() && F().badge6); for (const n of ADV.npcs) if (n.ctv && !n.camHid) n.char.group.visible = b6; }   // le vendeur de CT apparaît avec le 6e badge
