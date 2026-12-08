@@ -40,7 +40,7 @@ import { NORD_Z, initNeige, neigeWD, neigeH, aeroFlat, neigeBlocked, neigeSurfac
 import { initSable, sablePatches, buildSable, sableSync, sableUpdate, sableNpcs, sableWalkers, sableObjective } from './sable.js';
 import { initQG, buildQG, qgSync, qgUpdate, qgNpcs, qgWalkers, qgObjective, qgSceneChars } from './qg.js';
 import { woodBridge } from './ponts.js';
-import { LIGUE_X, initLigue, ligueH, ligueWD, ligueBlocked, ligueZone, ligueGround, ligueGateWD, ligueRidge, ligueFenceSkip, liguePatches, buildLigue, ligueSync, ligueUpdate, ligueNpcs, ligueObjective } from './ligue.js';
+import { LIGUE_X, ligueLawn, initLigue, ligueH, ligueWD, ligueBlocked, ligueZone, ligueGround, ligueGateWD, ligueRidge, ligueFenceSkip, liguePatches, buildLigue, ligueSync, ligueUpdate, ligueNpcs, ligueObjective } from './ligue.js';
 import { initFossiles, fossileNpcs, buildFossiles, fossilesUpdate } from './fossiles.js';
 import { wiwidexLines, checkWiwidex } from './wiwidex.js';
 import { loadGazon, initGazon, updateGazon } from './gazon.js';
@@ -169,7 +169,7 @@ function gravelMat(mat) {
     sh.uniforms.gravelMap = { value: tex };
     sh.vertexShader = 'attribute float gravel;\nvarying float vGravel;\nvarying vec2 vGW;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vGravel = gravel; vGW = (modelMatrix * vec4(transformed, 1.0)).xz;');
     sh.fragmentShader = 'uniform sampler2D gravelMap;\nvarying float vGravel;\nvarying vec2 vGW;\n' + sh.fragmentShader
-      .replace('#include <common>', '#include <common>\n' + AT_GLSL)
+      .replace('#include <common>', sh.fragmentShader.includes('float atHash') ? '#include <common>' : '#include <common>\n' + AT_GLSL)   // (antiTile les a peut-être déjà ajoutées)
       .replace('#include <color_fragment>', `#include <color_fragment>
   if (vGravel > 0.01) {
     // gravier scanné : lu deux fois (à l'endroit puis tourné), un bruit lent choisit : pas de motif répété
@@ -456,6 +456,56 @@ function cullFar() {
     const d = Math.min(FAR_R, 140 + s.r * 50) + s.r, on = (x - cx) ** 2 + (z - cz) ** 2 < d * d;
     if (on !== s.on) { s.on = on; if (on) s.o.layers.enable(0); else s.o.layers.disable(0); }
   }
+}
+/* ---------- collines entre les chemins : elles étaient de grands aplats verts ; un tapis de touffes, fleurs, fougères et cailloux les habille ---------- */
+const TERR = { x0: -608, x1: 388, z0: -958, z1: 458 };
+/** colline herbeuse hors des chemins (sol « pierre » pour les pas) : ni ville, ni neige, ni plage, ni pente de falaise */
+function hillGrass(lx, lz) {
+  if (lx < TERR.x0 || lx > TERR.x1 || lz < TERR.z0 || lz > Math.min(TERR.z1, NORD_Z - 20)) return false;
+  const h = heightLocal(lx, lz); if (h < 2.2 || h > 140) return false;
+  return Math.hypot(heightLocal(lx + 1, lz) - heightLocal(lx - 1, lz), heightLocal(lx, lz + 1) - heightLocal(lx, lz - 1)) / 2 < 1.6;
+}
+const HCOV = { chunks: [], all: [], k: -1 };
+function hillCover(group) {
+  const R = rnd(5151), CHK = 128, chunks = new Map();   // grands carrés : peu d’appels de dessin
+  const put = (type, lx, lz, sc, tilt = 0.5) => {
+    const q = pickNature(type, R); if (!q) return;
+    const h = heightLocal(lx, lz), n = new THREE.Vector3(heightLocal(lx - 1, lz) - heightLocal(lx + 1, lz), 2, heightLocal(lx, lz - 1) - heightLocal(lx, lz + 1)).normalize().lerp(new THREE.Vector3(0, 1, 0), 1 - tilt).normalize();
+    const qt = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), n).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), R() * TAU)), k = q.k * sc;
+    const m = new THREE.Matrix4().compose(new THREE.Vector3(RX + lx, h - 0.1, RZ + lz), qt, new THREE.Vector3(k, k * (0.85 + R() * 0.3), k));
+    const ck = Math.floor(lx / CHK) + ',' + Math.floor(lz / CHK); let c = chunks.get(ck); if (!c) chunks.set(ck, c = { x: (Math.floor(lx / CHK) + 0.5) * CHK, z: (Math.floor(lz / CHK) + 0.5) * CHK, by: new Map() });
+    if (!c.by.has(q.name)) c.by.set(q.name, []); c.by.get(q.name).push(m);
+  };
+  const W = TERR.x1 - TERR.x0, D = TERR.z1 - TERR.z0;
+  for (let i = 0; i < 110000; i++) {
+    const lx = TERR.x0 + R() * W, lz = TERR.z0 + R() * D, d = wdist(lx, lz);
+    if (d < 2) continue;   // les chemins ont déjà le gazon 3D et leurs bordures
+    if (!hillGrass(lx, lz) || inPatch(lx, lz) || nearBuilding(lx, lz) || townSolK(lx, lz) > 0.2 || inBourgSol(lx, lz, 4) || gravelW(lx, lz) > 0.05) continue;
+    const fl = 0.5 + 0.5 * fbm(lx * 0.02 + 3, lz * 0.02 - 17, 2), cl = 0.5 + 0.5 * fbm(lx * 0.03 + 21, lz * 0.03 - 8, 2), x = R();
+    if (fl > 0.68 && x < 0.5) put(R() < 0.75 ? 'bloom' : 'fleurs', lx, lz, 0.9 + R() * 0.5);
+    else if (cl > 0.64 && x < 0.4) { for (let j = 0; j < 3; j++) put('trefle', lx + (R() - 0.5) * 2.4, lz + (R() - 0.5) * 2.4, 3.4 + R() * 2.4, 0.9); }
+    else if (x < 0.08) put('fern', lx, lz, 0.9 + R() * 0.6, 0.3);
+    else if (x < 0.11) put('wisp', lx, lz, 0.9 + R() * 0.5, 0.3);
+    else if (x < 0.12) put('framboise', lx, lz, 0.9 + R() * 0.4, 0.3);
+    else if (x < 0.128) put('rock', lx, lz, 0.5 + R() * 1.1, 0.8);
+    else put('herbe', lx, lz, 1.2 + R() * 0.9, 0.4);
+  }
+  for (const c of chunks.values()) {
+    const cg = new THREE.Group(); cg.userData.cx = c.x; cg.userData.cz = c.z; group.add(cg);
+    for (const [name, list] of c.by) {
+      const src = NATURE[name]; if (!src) continue;
+      for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; }   // mélangées : en Basse on coupe la fin sans faire de trou
+      for (const pt of src.parts) { const im = new THREE.InstancedMesh(pt.geo, pt.mat, list.length); list.forEach((mm, i) => im.setMatrixAt(i, mm)); im.castShadow = false; im.receiveShadow = true; im.userData.noFloor = true; im.userData.foliage = true; im.userData.full = list.length; im.computeBoundingSphere(); cg.add(im); HCOV.all.push(im); }
+    }
+    HCOV.chunks.push(cg);
+  }
+}
+/** chaque image dans la région : carrés lointains masqués, densité selon la qualité graphique */
+function hillCoverUpdate(on) {
+  const k = G.quality === 'basse' ? 0.5 : G.quality === 'normale' ? 0.75 : 1;
+  if (k !== HCOV.k) { HCOV.k = k; for (const im of HCOV.all) im.count = Math.ceil(im.userData.full * k); }
+  const cx = camera.position.x - RX, cz = camera.position.z - RZ, far = G.quality === 'basse' ? 230 : 330;
+  for (const cg of HCOV.chunks) cg.visible = on && Math.hypot(cg.userData.cx - cx, cg.userData.cz - cz) < far;
 }
 /* ---------- bords de routes : transitions naturelles entre les zones ---------- */
 function routeEdges(group) {
@@ -2610,7 +2660,7 @@ NPC_DEFS.push(...sableNpcs(C)); WALKERS.push(...sableWalkers());
 initQG({ RX, RZ, REGION, ADV, L, heightLocal, addFloor, solid, addDoor, pokeCenter, shop, kprop, signpost, mon, talk, chat, say, ask, closeDialog, fade, setRoom, P, F, face, walkW, talkJoelle, talkCapa, talkRevendeur, X: () => X, C });   // après le 7e badge : la foreuse, le QG Flichte, les combats Duo
 NPC_DEFS.push(...qgNpcs(C)); WALKERS.push(...qgWalkers());
 NPC_DEFS.push(...planeteNpcs(C)); WALKERS.push(...planeteWalkers());   // Lumibrise, la ville de la planète
-initLigue({ RX, RZ, REGION, ADV, L, heightLocal, addFloor, solid, addDoor, mon, talk, chat, say, ask, closeDialog, fade, setRoom, P, F, face, walkW, X: () => X, C });   // après le 8e badge : Vance, la Route Victoire, le Conseil des 4, le Maître
+initLigue({ RX, RZ, REGION, ADV, L, heightLocal, gravelMat, addFloor, solid, addDoor, mon, talk, chat, say, ask, closeDialog, fade, setRoom, P, F, face, walkW, X: () => X, C });   // après le 8e badge : Vance, la Route Victoire, le Conseil des 4, le Maître
 NPC_DEFS.push(...ligueNpcs(C));
 initFossiles({ RX, RZ, REGION, ADV, heightLocal, talk, say, ask, closeDialog, P, F, X: () => X });
 NPC_DEFS.push(...fossileNpcs());   // le Maître des fossiles, dans chaque ville
@@ -2993,7 +3043,7 @@ export async function buildRegion(ctx) {
   buildTeleport(group);
   townLife(group);
   await T('habitants', 'Les arbres et les fleurs…');
-  buildNature(group);
+  buildNature(group); hillCover(group);
   await T('nature', 'Les villages…');
   { const V = villageGroups(group); ADV.loadQ = []; let t0 = performance.now();
     for (let i = 0; i < V.queue.length; i++) {
@@ -3139,7 +3189,7 @@ let bumpT = 0, popT = 0;
 /* gazon 3D (gazon.js) : seulement sur l'herbe, pas sous les bâtiments */
 let gazonOn = false, gazonLoading = false, GAZON_REGION = null;
 /** gazon 3D : pas sur les dalles ni les chemins ; il se raréfie en approchant du gravier */
-const gazonOk = (lx, lz) => { if (groundKind(RX + lx, RZ + lz, REGION) !== 'herbe') return false;
+const gazonOk = (lx, lz) => { const gk = groundKind(RX + lx, RZ + lz, REGION); if (gk !== 'herbe' && !(gk === 'pierre' && (lx < LIGUE_X ? ligueLawn(lx, lz) : hillGrass(lx, lz)))) return false;   // Route Victoire : le gazon monte aussi sur les collines herbeuses
   const gw = gravelW(lx, lz); if (gw > 0.2) { const r = Math.abs(Math.sin(lx * 12.9898 + lz * 78.233) * 43758.5453) % 1; if (r < (gw - 0.2) / 0.55) return false; }
   const x = RX + lx, z = RZ + lz; for (const b of REGION.boxes) if (x > b.x0 - 0.6 && x < b.x1 + 0.6 && z > b.z0 - 0.6 && z < b.z1 + 0.6) return false; return true; };
 export function updateAdventure(dt, p) {
@@ -3153,7 +3203,7 @@ export function updateAdventure(dt, p) {
     { const isl = !area && p.island && p.island !== REGION && p.island.gazonCtx ? p.island : null;   // sur une île verte : le gazon la suit, son herbe procédurale est masquée
       GAZON_ISL.isl = isl && p.mode !== 'boat' ? isl : null;
       updateGazon(p.tpos.x, p.tpos.z, !CABLE.ride && (isl ? p.mode !== 'boat' : !area && p.island === REGION && p.mode !== 'boat' && VILLAGE.style !== 'ancien'), isl ? isl.gazonCtx : GAZON_REGION); }   // en téléphérique : pas de gazon (il suivrait la cabine en l'air)
-    cullChunks(p); cullZones(camera.position, !area); cullFar(); G.fogD = area ? 0 : (p.mode === 'boat' || (p.island && p.island !== REGION)) ? 0.00034 : 0.0021;   // brume de distance : les lointains se fondent dans le ciel
+    cullChunks(p); cullZones(camera.position, !area); cullFar(); hillCoverUpdate(!area && p.island === REGION && VILLAGE.style !== 'ancien'); G.fogD = area ? 0 : (p.mode === 'boat' || (p.island && p.island !== REGION)) ? 0.00034 : 0.0021;   // brume de distance : les lointains se fondent dans le ciel
     if (ADV.fogD != null) G.fogD = ADV.fogD;   // vol au-dessus des nuages : on voit loin
   } else if (p && !ADV.active) {   // mode libre (îles) : gazon 3D sur les îles vertes
     const isl = p.island && p.island.gazonCtx ? p.island : null;

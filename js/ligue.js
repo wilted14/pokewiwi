@@ -25,6 +25,8 @@ import { VETERANS } from './ligue-equipes.js';
 import { PL, inPlanet } from './planete.js';
 import { buildSalles, sallesNpcs, sallesUpdate, sallesObjective, sallesSync, CAVE_IN, CAVE_OUT, HALL_IN } from './ligue-salles.js';
 import { antiTile } from './anti-repetition.js';
+import { softGrassTex } from './village.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 let A = null;
 const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -33,6 +35,13 @@ const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const M = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.8, ...o });
 function rng(seed) { let a = seed >>> 0 || 1; return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+/** le tunnel derrière la porte de la Ligue : des cadres de pierre qui s’enfoncent dans le noir vers une lumière dorée */
+let TUN = null; const tunnelTex = () => TUN || (TUN = (() => { const t = canvasTex(256, 256, (c, W, H) => {
+  c.fillStyle = '#05060b'; c.fillRect(0, 0, W, H); const cx = W / 2, cy = H * 0.46;
+  for (let i = 0; i < 9; i++) { const k = Math.pow(0.72, i), w = W * k, h = H * k, x = cx - w / 2, y = cy - h * 0.46 - (H - h) * 0.0; c.strokeStyle = `rgba(150,135,110,${0.34 * (1 - i / 10)})`; c.lineWidth = Math.max(1, 7 * k); c.strokeRect(x, cy - h * 0.46, w, h * 0.98); }
+  const sl = c.createLinearGradient(0, H, 0, cy); sl.addColorStop(0, 'rgba(60,52,40,0.75)'); sl.addColorStop(1, 'rgba(60,52,40,0)'); c.fillStyle = sl; c.beginPath(); c.moveTo(0, H); c.lineTo(W, H); c.lineTo(cx + 14, cy + 20); c.lineTo(cx - 14, cy + 20); c.closePath(); c.fill();   // le sol du tunnel
+  const gl = c.createRadialGradient(cx, cy, 2, cx, cy, W * 0.42); gl.addColorStop(0, 'rgba(255,240,190,1)'); gl.addColorStop(0.18, 'rgba(255,214,130,0.55)'); gl.addColorStop(1, 'rgba(255,200,120,0)'); c.fillStyle = gl; c.fillRect(0, 0, W, H);
+}); t.colorSpace = THREE.SRGBColorSpace; return t; })());
 function glow(p, x, y, z, col, s, op = 1) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: col, transparent: true, opacity: op, depthWrite: false, blending: THREE.AdditiveBlending })); sp.position.set(x, y, z); sp.scale.setScalar(s); sp.userData.noToon = true; p.add(sp); return sp; }
 function bx(p, w, h, d, m, x, y, z, ry = 0) { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); if (ry) b.rotation.y = ry; b.castShadow = b.receiveShadow = true; p.add(b); return b; }
 function cyl(p, rt, rb, h, m, x, y, z, seg = 12) { const c = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), m); c.position.set(x, y, z); c.castShadow = c.receiveShadow = true; p.add(c); return c; }
@@ -131,6 +140,13 @@ export function ligueGround(lx, lz) {
   if (discD(u, v, GRASS_B) < 0) return 'hautes';
   return lineD(u, v, PATH_B) < 2.4 ? 'terre' : 'herbe';
 }
+/** collines herbeuses des plaines (sol « pierre » pour les pas) où le gazon 3D pousse quand même : pas les falaises, les cascades ni les sommets */
+export function ligueLawn(lx, lz) {
+  const u = lx - LG.x, v = lz - LG.z; if (v <= -200) return false;
+  const wd = wdPlain(u, v); if (wd <= 1.5 || wd > 70 || fallK(u, v) > 0.15 || riverD(u, v) < 4) return false;
+  const h = hPlain(u, v); if (h > 166) return false;
+  return Math.hypot(hPlain(u + 1, v) - hPlain(u - 1, v), hPlain(u, v + 1) - hPlain(u, v - 1)) / 2 < 1.7;   // jusqu’à ~60° : au-delà c’est la roche
+}
 /* --- la porte, derrière Bourg-Pépère (coordonnées locales de la région) --- */
 export const PORTE = { x: 0, z: 300.5 };
 const rectD = (px, pz, [x0, x1, z0, z1]) => { const dx = Math.max(x0 - px, 0, px - x1), dz = Math.max(z0 - pz, 0, pz - z1); return Math.hypot(dx, dz); };
@@ -189,7 +205,7 @@ export function buildLigue(group) {
   loadPolys(POLY);
   const g = new THREE.Group(); g.position.set(A.RX, 0, A.RZ); g.visible = false; g.userData.farLim = 1e7; scene.add(g); LS.g = g;   // farLim : visibilité gérée par ligueUpdate
   EXTRA_LANDS.push({ x: A.RX + LG.x, z: A.RZ + LG.z - 190, limX: 290, limZ: 560, heightFn: (x, z) => ligueH(x - A.RX, z - A.RZ) });
-  terrain(g); water(g); bridgeA(g); flora(g); caveMouths(g); suspension(g); palace(g); clouds(g);
+  terrain(g); water(g); bridgeA(g); flora(g); cover(g); pathTufts(g); caveMouths(g); suspension(g); palace(g); clouds(g);
   // la porte, vue de l'intérieur (toujours ouverte : on revient à Bourg-Pépère par là)
   { const gt = makeGate(); gt.g.position.copy(P3(GATE_IN.u, GATE_IN.v - 4)); gt.g.position.z = LG.z + GATE_IN.v; gt.g.rotation.y = Math.PI; g.add(gt.g); gt.setOpen(1); for (let i = 0; i < 8; i++) gt.lit(i, true); LS.gateIn = gt;
     for (const s of [-1, 1]) flame(g, LG.x + s * 11, gt.g.position.y + 19.4, LG.z + GATE_IN.v, 1.6); }
@@ -205,24 +221,29 @@ export function buildLigue(group) {
 function terrain(g) {
   const SW = 540, SD = 1080, NX = 216, NZ = 432, cu = 0, cv = -190, row = NX + 1;
   const geo = new THREE.PlaneGeometry(SW, SD, NX, NZ); geo.rotateX(-Math.PI / 2);
-  const P = geo.attributes.position, n = P.count, cols = new Float32Array(n * 3), hs = new Float32Array(n), us = new Float32Array(n), vs = new Float32Array(n), c = new THREE.Color();
+  const P = geo.attributes.position, n = P.count, cols = new Float32Array(n * 3), grav = new Float32Array(n), hs = new Float32Array(n), us = new Float32Array(n), vs = new Float32Array(n), c = new THREE.Color();
   MESH = true; for (let i = 0; i < n; i++) { const u = P.getX(i) + cu, v = P.getZ(i) + cv; us[i] = u; vs[i] = v; hs[i] = Hh(u, v); P.setXYZ(i, LG.x + u, hs[i], LG.z + v); } MESH = false;
   const C = h => new THREE.Color(h);
-  const g1 = C('#6fbf4a'), g2 = C('#57a53c'), g3 = C('#9ad06a'), dirt = C('#c9a36a'), rockA = C('#b5a88d'), rockB = C('#93856d'), rockC = C('#d3c7ad'), rk = new THREE.Color(), moss = C('#6a9a4a'), snow = C('#f4f8ff'), sand = C('#d8c89a'), pave = C('#d9d0bb'), tall = C('#2f6b2a'), bloom = C('#b9dc72'), deep = C('#2f5a5a');
+  // les verts tendres du reste de la région (plus de vert fluo uni) ; des nappes de trèfle plus sombres et des clairières dorées
+  const g1 = C('#80b65c'), g2 = C('#6ca553'), g3 = C('#a9c978'), clover = C('#4f8c3e'), dry = C('#b9c27c'), dirt = C('#c9a36a'), rockA = C('#b5a88d'), rockB = C('#93856d'), rockC = C('#d3c7ad'), rk = new THREE.Color(), moss = C('#6a9a4a'), snow = C('#f4f8ff'), sand = C('#d8c89a'), pave = C('#d9d0bb'), tall = C('#2f6b2a'), bloom = C('#b9dc72'), deep = C('#2f5a5a'), scrub = C('#45763a');
   for (let i = 0; i < n; i++) {
     const u = us[i], v = vs[i], h = hs[i], ix = i % row, iz = (i / row) | 0;
     const hl = hs[iz * row + Math.max(0, ix - 1)], hr = hs[iz * row + Math.min(NX, ix + 1)], hu = hs[Math.max(0, iz - 1) * row + ix], hd = hs[Math.min(NZ, iz + 1) * row + ix];
     const slope = Math.hypot(hr - hl, hd - hu) / 5, south = v > -200, wd = south ? wdPlain(u, v) : ridgeD(u, v);
     const nn = 0.5 + 0.5 * fbm(u * 0.05 + 7, v * 0.05, 2), big = 0.5 + 0.5 * fbm(u * 0.012 + 40, v * 0.012, 2);
     c.copy(g1).lerp(g2, smooth(0.3, 0.7, nn)).lerp(g3, smooth(0.45, 0.75, big) * 0.6);
+    const pat = 0.5 + 0.5 * fbm(u * 0.035 + 21, v * 0.035 - 8, 3); c.lerp(clover, smooth(0.6, 0.85, pat) * 0.55).lerp(dry, smooth(0.3, 0.12, pat) * 0.35);
     if (!south) c.lerp(bloom, 0.35);
-    const pd = lineD(u, v, south ? PATH_A : PATH_B); if (pd < 3.4 && wd < 0) c.lerp(dirt, smooth(3.4, 1.8, pd) * 0.9);
+    const pd = lineD(u, v, south ? PATH_A : PATH_B); grav[i] = gravW(u, v, h); if (pd < 4.5 && wd < 0) c.lerp(dirt, smooth(4.5, 2.2, pd) * 0.3);   // sous le gravier (nuanceur) : un peu de terre pour la lisière
     if (south) { if (Math.hypot(u, v - 286) < 14 || Math.hypot(u, v + 88) < 12) c.lerp(pave, 0.8 - 0.15 * nn); }
     else if (Math.hypot(u - PLATEAU[0], v - PLATEAU[1]) < PLATEAU[2] + 1) c.lerp(pave, 0.88 - 0.15 * nn);
     const gd = discD(u, v, south ? GRASS_A : GRASS_B); if (gd < 1.5) c.lerp(tall, smooth(1.5, -2, gd) * 0.7);
     if (wd > 0.5) {
       // collines : de l'herbe un peu plus sombre ; la roche (sans bandes) n'apparaît que sur les pentes raides
       c.lerp(moss, smooth(0.5, 8, wd) * 0.45 * (1 - smooth(120, 170, h)));
+      // des touffes plus sombres et des plaques sèches, plus marquées dans les pentes : de loin la colline n’est plus un aplat
+      const hk = smooth(0.5, 6, wd) * (1 - smooth(150, 176, h)), sc = 0.5 + 0.5 * fbm(u * 0.16 + 3, v * 0.16 - 11, 2);
+      c.lerp(scrub, smooth(0.5, 0.78, sc) * (0.3 + smooth(0.5, 1.3, slope) * 0.3) * hk).lerp(dry, smooth(0.32, 0.12, sc) * 0.35 * hk);
       const band = rk.copy(rockA).lerp(rockB, nn), cliff = south ? fallK(u, v) : 0;
       c.lerp(band, smooth(0.5, 5, wd) * Math.max(smooth(1.05, 1.7, slope) * 0.75 * smooth(0.25, 0.6, nn), smooth(1.2, 2.2, slope) * cliff * 0.9));
       c.lerp(rockC, smooth(1.6, 2.6, slope) * 0.2);
@@ -231,9 +252,21 @@ function terrain(g) {
     if (south) { const rd = riverD(u, v); if (rd < 7.5) c.lerp(sand, smooth(7.5, 4.5, rd)); if (rd < 1) c.lerp(deep, 0.5); }
     cols[i * 3] = c.r; cols[i * 3 + 1] = c.g; cols[i * 3 + 2] = c.b;
   }
-  geo.setAttribute('color', new THREE.BufferAttribute(cols, 3)); geo.computeVertexNormals(); geo.computeBoundingSphere();
-  const dt = detailTex.clone(); dt.wrapS = dt.wrapT = THREE.RepeatWrapping; dt.repeat.set(SW / 9, SD / 9); dt.needsUpdate = true;
-  const m = new THREE.Mesh(geo, antiTile(new THREE.MeshStandardMaterial({ vertexColors: true, map: dt, roughness: 0.95 }))); m.receiveShadow = true; g.add(m);
+  geo.setAttribute('color', new THREE.BufferAttribute(cols, 3)); geo.setAttribute('gravel', new THREE.BufferAttribute(grav, 1)); geo.computeVertexNormals(); geo.computeBoundingSphere();
+  // la même herbe douce que le reste de la région (une tache tous les ~20 m), + le gravier scanné des routes avec sa lisière fondue
+  const dt = softGrassTex().clone(); dt.wrapS = dt.wrapT = THREE.RepeatWrapping; dt.repeat.set(SW / 22, SD / 22); dt.needsUpdate = true;
+  let mat = antiTile(new THREE.MeshStandardMaterial({ vertexColors: true, map: dt, roughness: 1 }), { taille: 26 }); if (A.gravelMat) mat = A.gravelMat(mat); mat.userData.toon = true;
+  const m = new THREE.Mesh(geo, mat); m.receiveShadow = true; g.add(m);
+}
+
+/** part de gravier (0 → 1) du chemin de la Route Victoire et du Col : largeur qui ondule, jamais sur les dalles, le pont ni dans l'eau */
+function gravW(u, v, h) {
+  const south = v > -200, wb = fbm(u * 0.14 + 7, v * 0.14, 2) * 1.4;
+  let w = smooth(4.4, 1.4, lineD(u, v, south ? PATH_A : PATH_B) + wb);
+  if (w <= 0) return 0;
+  if (south) { if (riverD(u, v) < 3 || onBridgeA(u, v)) return 0; w *= smooth(14.5, 17, Math.hypot(u, v - 286)) * smooth(12.5, 15, Math.hypot(u, v + 88)); }
+  else { if (onBridgeB(u, v) || v < -386) return 0; }
+  return w;
 }
 
 /* ---------- l'eau : la rivière, le lac, les cascades ---------- */
@@ -306,11 +339,17 @@ function flora(g) {
     if (wd < 3 || wd > 70 || riverD(u, v) < 6 || fallK(u, v) > 0.2 || !slopeOk(u, v, 2.6)) continue;
     const c = R(); if (put(c < 0.5 ? 'broad' : c < 0.85 ? 'pine' : 'mystic', u, v, 0.85 + R() * 0.6)) i++;
   }
-  for (let i = 0, t = 0; i < 520 && t < 9000; t++) {
+  for (let i = 0, t = 0; i < 950 && t < 16000; t++) {
     const u = -175 + R() * 360, v = -108 + R() * 420, wd = wdPlain(u, v);
-    if (wd < 0.8 || wd > 45 || riverD(u, v) < 6 || !slopeOk(u, v, 3.2)) continue;
+    if (wd < 0.8 || wd > 60 || riverD(u, v) < 6 || !slopeOk(u, v, 4.6)) continue;
     const k = R(); if (put(k < 0.45 ? 'bush' : k < 0.8 ? 'fern' : 'bloom', u, v, 0.9 + R() * 0.7)) i++;
   }
+  // des rochers à moitié enterrés sur les collines et quelques-uns dans les prés : le relief a l’air naturel de loin
+  for (let i = 0, t = 0; i < 240 && t < 9000; t++) {
+    const u = -180 + R() * 370, v = -108 + R() * 420, wd = wdPlain(u, v); if (wd < 2 || riverD(u, v) < 5 || fallK(u, v) > 0.2 || slopeOk(u, v, 1.2) || !slopeOk(u, v, 7)) continue;
+    if (put("rock", u, v, 0.7 + R() * 1.4)) { i++; if (R() < 0.5) put(R() < 0.6 ? "bush" : "fern", u + (R() - 0.5) * 3, v + (R() - 0.5) * 3, 0.9 + R() * 0.5); }
+  }
+  for (let i = 0, t = 0; i < 60 && t < 3000; t++) { const u = -110 + R() * 230, v = -106 + R() * 414; if (wdPlain(u, v) > -2 || riverD(u, v) < 4 || lineD(u, v, PATH_A) < 5 || discD(u, v, GRASS_A) < 1.5 || Math.hypot(u, v - 286) < 18 || Math.hypot(u, v + 88) < 16) continue; const k = 0.4 + R() * 0.6; if (put("rock", u, v, k)) { col(u, v, 0.4 + k * 0.5); i++; } }
   // sapins accrochés au massif
   for (let i = 0, t = 0; i < 90 && t < 4000; t++) { const u = -200 + R() * 400, v = -250 + R() * 150; if (!flat(u, v) || Hh(u, v) > 172) continue; if (put('pine', u, v, 1 + R() * 0.8)) i++; }
   // fleurs, fougères, buissons, cailloux dans les prés
@@ -330,6 +369,87 @@ function flora(g) {
   if (trees.length) lodTrees(g, trees);
   for (const [name, list] of small) { const src = NATURE[name]; if (!src) continue; for (const p of src.parts) { const im = new THREE.InstancedMesh(p.geo, p.mat, list.length); list.forEach((m, i) => im.setMatrixAt(i, m)); im.castShadow = false; im.receiveShadow = true; im.computeBoundingSphere(); g.add(im); } }
   // (plus de gros rochers au pied des collines : ils barraient l'accès aux prés)
+}
+
+/* ---------- le tapis végétal : herbe, trèfle, fleurs, fougères jusque sur les collines (Plants Asset Set) ----------
+   Rangé en carrés de 64 m (une InstancedMesh par modèle et par carré) : seuls les carrés proches et dans le champ sont dessinés.
+   Les instances sont mélangées : en qualité Basse, on n'en dessine qu'une partie (la répartition reste uniforme). */
+const COVER = { chunks: [], k: -1 };
+function cover(g) {
+  const R = rng(4242), CHK = 64, chunks = new Map(), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), qy = new THREE.Quaternion(), up = V3(0, 1, 0), nv = V3(), sv = V3(), pv = V3();
+  const slope = (u, v) => Math.abs(Hh(u + 1.4, v) - Hh(u - 1.4, v)) + Math.abs(Hh(u, v + 1.4) - Hh(u, v - 1.4));
+  const put = (type, u, v, s, tilt = 0.6) => {
+    const n = pickNature(type, R); if (!n) return;
+    const h = Hh(u, v); nv.set(Hh(u - 1, v) - Hh(u + 1, v), 2, Hh(u, v - 1) - Hh(u, v + 1)).normalize(); nv.lerp(up, 1 - tilt).normalize();   // un peu couchée selon la pente
+    q.setFromUnitVectors(up, nv).multiply(qy.setFromAxisAngle(up, R() * TAU)); const k = n.k * s;
+    m4.compose(pv.set(LG.x + u, h - 0.1, LG.z + v), q, sv.set(k, k * (0.85 + R() * 0.3), k));
+    const ck = Math.floor(u / CHK) + ',' + Math.floor(v / CHK); let c = chunks.get(ck); if (!c) chunks.set(ck, c = { u: (Math.floor(u / CHK) + 0.5) * CHK, v: (Math.floor(v / CHK) + 0.5) * CHK, by: new Map() });
+    if (!c.by.has(n.name)) c.by.set(n.name, []); c.by.get(n.name).push(m4.clone());
+  };
+  // où pousse le tapis : partout où le sol est de l'herbe (prés, bords du chemin, collines), pas sur la roche nue, la neige, l'eau ni le chemin
+  const ok = (u, v) => {
+    const south = v > -200; if (!south && v > -296) return false;
+    const h = Hh(u, v); if (h > 172 || slope(u, v) > 6.5) return false;
+    if (south) { if (riverD(u, v) < 2.5 || lineD(u, v, PATH_A) < 3.6 || discD(u, v, GRASS_A) < 0.5 || Math.hypot(u, v - 286) < 15 || Math.hypot(u, v + 88) < 13 || Math.hypot(u, v + 106) < 9) return false; if (fallK(u, v) > 0.35 && wdPlain(u, v) > 0) return false; }
+    else { if (ridgeD(u, v) > -0.4 || lineD(u, v, PATH_B) < 3.2 || discD(u, v, GRASS_B) < 0.5 || Math.hypot(u - PLATEAU[0], v - PLATEAU[1]) < PLATEAU[2] + 1 || onBridgeB(u, v)) return false; }
+    return true;
+  };
+  const zones = [[-185, 190, -110, 312, 26000], [-60, 60, -404, -296, 2600], [-185, 190, -110, 312, 16000, 1]];   // [u0, u1, v0, v1, essais, collines seulement]
+  for (const [u0, u1, v0, v1, N, hill] of zones) for (let i = 0; i < N; i++) {
+    const u = u0 + R() * (u1 - u0), v = v0 + R() * (v1 - v0); if ((hill && wdPlain(u, v) < 1.5) || !ok(u, v)) continue;
+    const steep = slope(u, v) > 2.9; if (steep) { const y = R(); if (y < 0.55) put("herbe", u, v, 1.6 + R() * 0.9, 0.35); else if (y < 0.8) put("fern", u, v, 1 + R() * 0.6, 0.3); else if (y < 0.9) put("wisp", u, v, 1 + R() * 0.5, 0.3); continue; }   // pentes raides : grosses touffes plus espacées
+    const walk = (v > -200 ? wdPlain(u, v) : ridgeD(u, v)) < 0, fl = 0.5 + 0.5 * fbm(u * 0.03 + 3, v * 0.03 - 17, 2), cl = 0.5 + 0.5 * fbm(u * 0.035 + 21, v * 0.035 - 8, 3), x = R();
+    // les fleurs poussent en nappes (là où le bruit est haut), le trèfle dans les creux sombres, l'herbe partout
+    if (fl > 0.66 && x < 0.45) put(R() < 0.75 ? 'bloom' : 'fleurs', u, v, 0.8 + R() * 0.5);
+    else if (cl > 0.62 && x < 0.5) { for (let j = 0; j < 3; j++) put('trefle', u + (R() - 0.5) * 2.2, v + (R() - 0.5) * 2.2, 3.2 + R() * 2.4, 0.9); }
+    else if (x < 0.06) put('fern', u, v, 0.8 + R() * 0.5);
+    else if (x < 0.085 && !walk) put('wisp', u, v, 0.8 + R() * 0.4);
+    else if (x < 0.095 && !walk) put('framboise', u, v, 0.9 + R() * 0.4);
+    else put('herbe', u, v, walk ? 0.85 + R() * 0.45 : 1.15 + R() * 0.7);
+  }
+  const all = []; for (const c of chunks.values()) {
+    const cg = new THREE.Group(); cg.userData.cu = c.u; cg.userData.cv = c.v; g.add(cg);
+    for (const [name, list] of c.by) {
+      const src = NATURE[name]; if (!src) continue;
+      for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; }   // mélangées : en Basse on coupe la fin sans faire de trou
+      for (const p of src.parts) { const im = new THREE.InstancedMesh(p.geo, p.mat, list.length); list.forEach((mm, i) => im.setMatrixAt(i, mm)); im.castShadow = false; im.receiveShadow = true; im.userData.noFloor = true; im.userData.foliage = true; im.userData.full = list.length; im.computeBoundingSphere(); cg.add(im); all.push(im); }
+    }
+    COVER.chunks.push(cg);
+  }
+  COVER.all = all;
+}
+/** chaque image (Route Victoire à l'écran) : carrés lointains masqués ; densité selon la qualité graphique */
+function coverUpdate() {
+  const k = G.quality === 'basse' ? 0.5 : G.quality === 'normale' ? 0.75 : 1;
+  if (k !== COVER.k) { COVER.k = k; for (const im of COVER.all || []) im.count = Math.ceil(im.userData.full * k); }
+  const cu = camera.position.x - A.RX - LG.x, cv = camera.position.z - A.RZ - LG.z, far = G.quality === 'basse' ? 230 : 330;
+  for (const cg of COVER.chunks) cg.visible = Math.hypot(cg.userData.cu - cu, cg.userData.cv - cv) < far;
+}
+/* ---------- les touffes basses au bord du chemin (« Stylised Low Poly Grass & Ground Cover », comme sur les routes) ---------- */
+async function pathTufts(g) {
+  const gl = await new GLTFLoader().loadAsync('assets/sol/couvre-sol/scene.gltf').catch(() => null); if (!gl) return;
+  gl.scene.updateMatrixWorld(true); const parts = []; let map = null;
+  gl.scene.traverse(o => { if (!o.isMesh) return; map = map || o.material.map; const geo = o.geometry.clone().applyMatrix4(o.matrixWorld); for (const a of Object.keys(geo.attributes)) if (!['position', 'normal', 'uv'].includes(a)) geo.deleteAttribute(a);
+    geo.computeBoundingBox(); const b = geo.boundingBox; geo.translate(-(b.min.x + b.max.x) / 2, -b.min.y, -(b.min.z + b.max.z) / 2); parts.push({ geo, size: Math.max(b.max.x - b.min.x, b.max.z - b.min.z) }); });
+  const big = parts.filter(p => p.size > 0.9), small = parts.filter(p => p.size <= 0.9); if (!big.length || !small.length) return;
+  if (map) { map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4; }
+  const mat = new THREE.MeshStandardMaterial({ map, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 1 }); mat.color.setRGB(4.4, 2.6, 2.7); mat.userData.foliage = true;   // la texture est très sombre : ramenée au vert du gazon
+  const R = rng(919), lists = new Map(), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), qy = new THREE.Quaternion(), up = V3(0, 1, 0), nv = V3(), sv = V3(), pv = V3();
+  const put = (part, u, v, s) => {
+    if ((v > -200 && (riverD(u, v) < 2.5 || onBridgeA(u, v))) || (v <= -200 && (onBridgeB(u, v) || v < -386))) return;
+    nv.set(Hh(u - 1, v) - Hh(u + 1, v), 2, Hh(u, v - 1) - Hh(u, v + 1)).normalize(); q.setFromUnitVectors(up, nv).multiply(qy.setFromAxisAngle(up, R() * TAU));
+    m4.compose(pv.set(LG.x + u, Hh(u, v) + 0.02, LG.z + v), q, sv.set(s, s * (0.8 + R() * 0.5), s)); if (!lists.has(part)) lists.set(part, []); lists.get(part).push(m4.clone());
+  };
+  for (const line of [PATH_A, PATH_B]) for (let k = 0; k < line.length - 1; k++) {
+    const [ax, az] = line[k], [bx2, bz] = line[k + 1], L = Math.hypot(bx2 - ax, bz - az), tx = (bx2 - ax) / L, tz = (bz - az) / L;
+    for (let t = 0; t < L; t += 0.6) for (const side of [-1, 1]) {
+      if (R() > 0.8) continue;
+      const off = side * (3.1 + (R() - 0.45) * 2), u = ax + tx * t - tz * off + (R() - 0.5) * 0.7, v = az + tz * t + tx * off + (R() - 0.5) * 0.7, w = gravW(u, v);
+      if (w < 0.05 || w > 0.9) continue;
+      if (R() < 0.5) put(big[Math.floor(R() * big.length)], u, v, 0.45 + R() * 0.45); else put(small[Math.floor(R() * small.length)], u, v, 1.2 + R() * 0.9);
+    }
+  }
+  for (const [part, list] of lists) { const im = new THREE.InstancedMesh(part.geo, mat, list.length); list.forEach((mm, i) => im.setMatrixAt(i, mm)); im.receiveShadow = true; im.userData.noFloor = true; im.computeBoundingSphere(); g.add(im); }
 }
 
 /* ---------- la porte blindée aux huit badges ---------- */
@@ -354,8 +474,9 @@ function makeGate() {
   }
   bx(g, 14.6, 4.6, 6, dark, 0, 14.3, 0); bx(g, 15.2, 0.5, 6.6, gold, 0, 11.85, 0);
   { const pl = new THREE.Mesh(new THREE.PlaneGeometry(12.4, 2.4), new THREE.MeshStandardMaterial({ map: titleTex(), roughness: 0.6, emissive: '#ffffff', emissiveMap: titleTex(), emissiveIntensity: 0.25 })); pl.position.set(0, 14.3, 3.02); g.add(pl); }
-  { const dk = new THREE.Mesh(new THREE.PlaneGeometry(14.2, 12), new THREE.MeshBasicMaterial({ color: '#04050a' })); dk.position.set(0, 6, -1.9); dk.userData.noToon = true; g.add(dk); }
-  const light = glow(g, 0, 5.4, -1.2, '#fff2c0', 19, 0), light2 = glow(g, 0, 5.4, 1.5, '#ffe9a0', 30, 0);
+  // derrière les battants : un tunnel sombre peint en perspective, collé à la porte (plus loin, la colline passait devant et l’ouverture paraissait verte)
+  { const dk = new THREE.Mesh(new THREE.PlaneGeometry(14.2, 13.4), new THREE.MeshBasicMaterial({ map: tunnelTex(), fog: false })); dk.position.set(0, 5.5, 0.02); dk.userData.noToon = true; g.add(dk); }
+  const light = glow(g, 0, 5.4, 0.3, '#fff2c0', 12, 0), light2 = glow(g, 0, 5.4, 1.5, '#ffe9a0', 30, 0);
   const medals = [], leaves = [-1, 1].map(s => {
     const L = new THREE.Group(); L.position.set(s * 3.52, 0, 0.5); g.add(L);
     bx(L, 7, 12, 0.9, steel, 0, 6, 0);
@@ -771,6 +892,7 @@ export function ligueUpdate(dt, p) {
   // les flammes sacrées et la mer de nuages
   if (onCam || nearGate) for (const fl of LS.flames) { const k = 1 + 0.12 * Math.sin(t * 9 + fl.ph) + 0.08 * Math.sin(t * 15.3 + fl.ph * 2.1); for (let i = 0; i < fl.parts.length; i++) { const sp = fl.parts[i], s = (2.6 - i * 0.6) * fl.s * k; sp.scale.set(s, s * 1.3, 1); sp.position.y = fl.y + i * 0.35 * fl.s + Math.sin(t * 7 + fl.ph + i) * 0.06 * fl.s; } }
   if (onCam) {
+    coverUpdate();
     for (const fn of LS.fx) fn(dt, t);
     const above = camera.position.y > 100; if (LS.cloudBase) { LS.cloudBase.visible = above; LS.cloudUnder.visible = above; LS.cloudBase.material.map.offset.x = t * 0.0015; }
     for (const c of LS.clouds) c.sp.position.x = c.x + Math.sin(t * 0.02 * c.sp2 + c.ph) * 30;
