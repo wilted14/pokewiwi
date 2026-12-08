@@ -188,6 +188,12 @@ function fakeSitPose(model, group, style = 'droit', m = null, sc = 1) {
   const rotOf = b => { const o = out.find(x => x[0] === b); if (!o) return new THREE.Quaternion(); return Q(b).multiply(o[1]).multiply(Q(b).invert()); };   // rotation (repère du perso) déjà donnée à cet os
   const spine = bone(['jbipcspine', 'spine', 'abdomen']), qs = spine ? rotOf(spine) : new THREE.Quaternion(), ps = spine ? P(spine) : new THREE.Vector3();
   const bent = v => v.sub(ps).applyQuaternion(qs).add(ps);   // position après le buste penché (style détendu)
+  // les doigts : leur nom garde son numéro (J_Bip_L_Middle1, LeftHandMiddle1, leftMiddleProximal), B ci-dessus l'efface
+  const RAW = {}; model.traverse(o => { if (o.isBone) RAW[o.name.toLowerCase().replace(/[^a-z0-9]/g, '')] = o; });
+  const fing = (s, side, k, i) => [`jbip${s}${k}${i}`, `${side}hand${k}${i}`, `mixamorig${side}hand${k}${i}`, `${side}${k}${['', 'proximal', 'intermediate', 'distal'][i]}`].map(n => RAW[n]).find(Boolean);
+  const skels = []; model.traverse(o => { if (o.isSkinnedMesh && o.skeleton && !skels.includes(o.skeleton)) skels.push(o.skeleton); });
+  const restW = b => { for (const k of skels) { const i = k.bones.indexOf(b); if (i >= 0) return new THREE.Matrix4().copy(k.boneInverses[i]).invert(); } return null; };
+  const restLocal = b => { const w = restW(b), pw = b.parent && b.parent.isBone ? restW(b.parent) : null; if (!w || !pw) return null; const q = new THREE.Quaternion(); pw.invert().multiply(w).decompose(new THREE.Vector3(), q, new THREE.Vector3()); return q; };   // rotation locale de l'os dans la pose de liaison (T-pose : doigts tendus)
   for (const s of ['l', 'r']) {
     const side = s === 'l' ? 'left' : 'right', sg = s === 'l' ? 1 : -1, [ulK, llK] = LEG(s);
     const ub = bone([`upperarm${s}`, `${side}arm`, `jbip${s}upperarm`]), fb = bone([`lowerarm${s}`, `${side}forearm`, `jbip${s}lowerarm`]), hb = bone([`hand${s}`, `${side}hand`, `jbip${s}hand`]);
@@ -208,6 +214,20 @@ function fakeSitPose(model, group, style = 'droit', m = null, sc = 1) {
     const Wu = qs.clone().multiply(Q(ub)), Wf = qU.clone().multiply(qs).multiply(Q(fb));
     out.push([ub, Wu.clone().invert().multiply(qU).multiply(Wu), ub.quaternion.clone(), new THREE.Quaternion(2, 0, 0, 0)]);
     out.push([fb, Wf.clone().invert().multiply(qF).multiply(Wf), fb.quaternion.clone(), new THREE.Quaternion(2, 0, 0, 0)]);
+    // la main À PLAT sur le genou : paume vers le bas, doigts vers l'avant (un peu vers l'intérieur) qui suivent la cuisse et retombent sur la rotule
+    const mid = fing(s, side, 'middle', 1), ix = fing(s, side, 'index', 1), lt = fing(s, side, 'little', 1) || fing(s, side, 'pinky', 1);
+    if (mid && ix && lt) {
+      // doigts presque tendus (l'animation de repos les garde recroquevillés) : 85 % du chemin vers la pose de repos du modèle, doigts à plat
+      for (const k of ['index', 'middle', 'ring', 'little', 'pinky']) for (let i = 1; i <= 3; i++) { const fb2 = fing(s, side, k, i), r = fb2 && restLocal(fb2); if (r) out.push([fb2, fb2.quaternion.clone().invert().multiply(fb2.quaternion.clone().slerp(r, 0.85)), fb2.quaternion.clone(), new THREE.Quaternion(2, 0, 0, 0)]); }
+      const R = qF.clone().multiply(qU).multiply(qs), W0 = P(hb);
+      const f = P(mid).sub(W0).applyQuaternion(R).normalize(), ac = P(lt).sub(P(ix)).applyQuaternion(R);   // doigts et travers de la paume (index → auriculaire), après le bras
+      const F = knee.clone().sub(pu).normalize().add(new THREE.Vector3(-sg * 0.07, -0.3, 0)).normalize();
+      const A = new THREE.Vector3(sg, 0, 0); A.sub(F.clone().multiplyScalar(A.dot(F))).normalize();   // auriculaire vers l'extérieur = paume vers le bas
+      const basis = (x, y) => { const yy = y.clone().sub(x.clone().multiplyScalar(y.dot(x))).normalize(); return new THREE.Matrix4().makeBasis(x, yy, x.clone().cross(yy)); };
+      const qH = new THREE.Quaternion().setFromRotationMatrix(basis(F, A).multiply(basis(f, ac).transpose()));
+      const Wh = R.clone().multiply(Q(hb));
+      out.push([hb, Wh.clone().invert().multiply(qH).multiply(Wh), hb.quaternion.clone(), new THREE.Quaternion(2, 0, 0, 0)]);
+    }
   }
   return out.length >= 4 ? out : null;
 }
@@ -343,7 +363,8 @@ export async function makeChar(def) {
       a.setEffectiveWeight(1); a.play(); if (this.cur) this.cur.crossFadeTo(a, dur, false); this.cur = a;
     },
     /** animation ponctuelle (salut, parler, coup…) puis retour à l'animation de fond */
-    play(name) { if (face) face.onAnim(name); const a = getAction(name); if (!a) return 0; this._fade(name, 0.18); this.onceT = a.getClip().duration * 0.92; return this.onceT; },
+    play(name) { if (face) face.onAnim(name); if (this.base === 'sit') return 0;   // assis : on ne joue pas de geste du corps (il écarterait les jambes, se lèverait à moitié) — le visage, lui, réagit
+      const a = getAction(name); if (!a) return 0; this._fade(name, 0.18); this.onceT = a.getClip().duration * 0.92; return this.onceT; },
     /** expression du visage (personnages VRoid) : joy, angry, sorrow, fun */
     expr(name, sec, amount) { if (face) face.set(name, sec, amount); },
     emote(sym, sec = 1.8) {

@@ -2459,7 +2459,9 @@ const CROWD_COLS = ['#e3350d', '#2a75bb', '#f2d22e', '#3ecf8e', '#8b5cc8', '#ff8
 const P = () => X.cur();
 const F = () => P().adv.flags;
 const pname = () => P().cfg.pseudo;
-function face(npc) { const p = P(); if (!npc.still) npc.char.lookAt(p.tpos.x, p.tpos.z); p.tyaw = Math.atan2(npc.char.group.position.x - p.tpos.x, npc.char.group.position.z - p.tpos.z); p.camYaw = p.tyaw + Math.PI + 1.05; p.camPitch = 0.2; p.camDist = 7; }
+/** assis (banc, rocher…) ou figé : il ne se lève pas, ne pivote pas et ne joue pas d'animation du corps quand on lui parle — seuls le regard (pnj-vie.js) et le visage bougent */
+const seated = npc => !!(npc.still || (npc.char && npc.char.base === 'sit'));
+function face(npc) { const p = P(); if (!seated(npc)) npc.char.lookAt(p.tpos.x, p.tpos.z); p.tyaw = Math.atan2(npc.char.group.position.x - p.tpos.x, npc.char.group.position.z - p.tpos.z); p.camYaw = p.tyaw + Math.PI + 1.05; p.camPitch = 0.2; p.camDist = 7; }
 /* ---------- mémoire des habitants ----------
    Chaque habitant retient (dans la sauvegarde, p.adv.mem) combien de fois tu lui as parlé, quel jour, et combien de badges tu avais.
    La deuxième fois, il te reconnaît, remarque tes nouveaux badges, et te laisse choisir : réécouter son histoire ou juste dire bonjour. */
@@ -2473,7 +2475,7 @@ async function chat(npc, lines, anim = 'talk') {
   else {
     let hi = (m.day === day ? AGAIN_DAY : AGAIN)[m.n % 3];
     if (m.badges != null && badges > m.badges) hi = `Oh ! ${badges} badge${badges > 1 ? 's' : ''}, maintenant ? Tu en as fait du chemin depuis la dernière fois, {nom} !`;
-    if (anim && !npc.still) npc.char.play('wave');
+    if (anim && !seated(npc)) npc.char.play('wave');
     const who = npc.title ? `${npc.title} ${npc.name}` : npc.name;
     const c = await ask(who, hi.replace(/\{nom\}/g, pname()), ['💬 Tu me racontes encore ?', '👋 Je passais juste dire bonjour !']);
     if (c === 0) await talk(npc, lines, anim); else await say(who, BYE[m.n % 3].replace(/\{nom\}/g, pname()));
@@ -2484,7 +2486,7 @@ async function talk(npc, lines, anim = 'talk') {
   const ch = npc.char, was = ch && ch.talking; if (ch) ch.talking = true;   // (bouche qui bouge pendant que le texte s'écrit — PNJ VRoid)
   try {
     for (const l of [].concat(lines)) {
-      if (anim && !npc.still) npc.char.play(anim); else if (anim && ch && ch.expr) ch.expr({ wave: 'joy', no: 'angry', cheer: 'joy' }[anim] || 'fun', 1.6, anim === 'talk' ? 0.6 : 1);   // (assis : seulement le visage)
+      if (anim && !seated(npc)) npc.char.play(anim); else if (anim && ch && ch.expr) ch.expr({ wave: 'joy', no: 'angry', cheer: 'joy' }[anim] || 'fun', 1.6, anim === 'talk' ? 0.6 : 1);   // (assis : seulement le visage)
       if (/OWEN/.test(l)) owenJump(); await say(npc.title ? `${npc.title} ${npc.name}` : npc.name, l.replace(/\{nom\}/g, pname()));
     }
   } finally { if (ch) ch.talking = was; }
