@@ -35,7 +35,7 @@ const loader = new GLTFLoader();
 /* modèles 3D sans squelette (Sketchfab) : on leur donne les os et les animations d'un modèle Quaternius (voir rigauto.js).
    Articulations relevées sur le modèle (mètres, Y en haut, face +Z, +X = côté gauche du personnage) */
 const RIGS = {
-  ethan: { src: 'assets/persos/ethan/scene.gltf', base: 'casual', unit: 0.01, noChibi: true, fingers: true, midX: 0.03, headY: 1.17, spineOnly: '^bag',
+  ethan: { src: 'assets/persos/ethan/scene.gltf', base: 'casual', face: { tex: 'Face', skin: 'Skin', tint: [0.93, 0.83, 0.74] }, unit: 0.01, noChibi: true, fingers: true, midX: 0.03, headY: 1.17, spineOnly: '^bag',
     rigid: { pokegear: 'LowerArmL', 'hair|face|eye|mouth|teeth|brows|expression': 'Head' },
     J: { hips: [0, 0.74, 0], abdomen: [0, 0.82, 0], torso: [0, 0.91, 0], chest: [0, 1.0, 0], neck: [0, 1.10, 0], head: [0, 1.16, 0], headTop: [0, 1.43, 0],
       clavicle: [0.03, 1.07, 0], shoulder: [0.11, 1.055, 0], elbow: [0.245, 0.955, 0], wrist: [0.385, 0.85, 0], hand: [0.54, 0.75, 0],
@@ -59,11 +59,55 @@ const RIGS = {
       hip: [0.327, 2.685, 0.103], knee: [0.327, 1.545, 0.059], ankle: [0.327, 0.412, -0.069], toe: [0.327, 0.15, 0.55] } },
 };
 export const isRigged = name => !!RIGS[name];
+/* visage du héros : la bouche peinte était un trait droit très fin qui suit la joue (de trois quarts, le côté éloigné retombe : il a l'air de bouder)
+   → on la repeint en léger sourire, dans chaque case de l'atlas d'expressions ; et la peau, presque blanche à l'écran, prend un ton plus naturel
+   (même teinte sur la texture du visage, hors blanc des yeux, et sur le matériau de la peau du corps). */
+function fixFace(root, o) {
+  const [tr, tg, tb] = o.tint, done = new Map(), all = [];
+  root.traverse(m => { if (m.isMesh && m.material) all.push(m); });
+  for (const m of all) {
+    const mat = m.material, nm = mat.name || '';
+    if (new RegExp('^' + o.skin, 'i').test(nm)) { mat.color.setRGB(tr, tg, tb, THREE.SRGBColorSpace); continue; }
+    if (!new RegExp('^' + o.tex, 'i').test(nm) || !mat.map || !mat.map.image || mat.map.userData.smile) continue;
+    const src = mat.map, im = src.image, W = im.width, H = im.height, c = document.createElement('canvas'); c.width = W; c.height = H;
+    const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0);
+    const D = g.getImageData(0, 0, W, H), d = D.data, C = W / 4, k = C / 512;   // atlas 4 × 4 cases
+    const dark = (x, y) => { const i = (Math.round(y) * W + Math.round(x)) * 4; return d[i] + d[i + 1] + d[i + 2] < 420; };
+    const cuts = [];
+    for (let cy = 0; cy < 4; cy++) for (let cx = 0; cx < 4; cx++) {
+      const x0 = cx * C, y0 = cy * C;
+      // la bouche : une ligne sombre de x 192 à 319 (repère d'une case de 512), près du haut OU du bas de la case selon le sens de l'image ; le nez est du côté du visage
+      let mouth = -1, nose = -1;
+      for (let y = 0; y < 512 && mouth < 0; y++) { let n = 0; for (let x = 200; x < 312; x += 4) if (dark(x0 + x * k, y0 + y * k)) n++; if (n > 24) mouth = y; }
+      if (mouth < 0) continue;
+      for (let y = 0; y < 512 && nose < 0; y++) if (Math.abs(y - mouth) > 20 && Math.abs(y - mouth) < 110 && dark(x0 + 255.5 * k, y0 + y * k) && !dark(x0 + 225 * k, y0 + y * k)) nose = y;
+      cuts.push({ x0, y0, mouth: mouth + 2, s: nose < 0 || nose > mouth ? 1 : -1 });
+    }
+    // peau plus naturelle : les pixels couleur chair de la texture (pas le blanc des yeux, ni les traits)
+    for (let i = 0; i < d.length; i += 4) { const r = d[i], gg = d[i + 1], b = d[i + 2]; if (r > 200 && r - b > 30 && r - b < 75 && gg > b) { d[i] = r * tr; d[i + 1] = gg * tg; d[i + 2] = b * tb; } }
+    g.putImageData(D, 0, 0);
+    const chair = 'rgb(' + (255 * tr | 0) + ',' + (223 * tg | 0) + ',' + (207 * tb | 0) + ')';
+    for (const q of cuts) {
+      const X = x => q.x0 + x * k, Y = y => q.y0 + y * k, my = q.mouth, s = q.s;
+      g.fillStyle = chair; g.fillRect(X(186), Y(my - 8), 140 * k, 15 * k);   // on efface le trait droit
+      // le sourire : les coins remontent vers le nez (s = sens du nez dans l'image), trait plus épais au milieu
+      g.strokeStyle = '#5a2c1e'; g.lineCap = 'round';
+      for (const [w, a] of [[4.6, 1], [2.4, 0.9]]) { g.lineWidth = w * k; g.globalAlpha = a; g.beginPath(); g.moveTo(X(200), Y(my + s * 11)); g.quadraticCurveTo(X(256), Y(my - s * 17), X(312), Y(my + s * 11)); g.stroke(); }
+      g.globalAlpha = 0.55; g.lineWidth = 2 * k; for (const e of [-1, 1]) { g.beginPath(); g.moveTo(X(256 + e * 52), Y(my + s * 8)); g.quadraticCurveTo(X(256 + e * 60), Y(my + s * 11), X(256 + e * 61), Y(my + s * 17)); g.stroke(); }   // petites fossettes aux coins
+      g.globalAlpha = 1;
+    }
+    const t = new THREE.CanvasTexture(c); t.flipY = src.flipY; t.colorSpace = src.colorSpace; t.wrapS = src.wrapS; t.wrapT = src.wrapT; t.offset.copy(src.offset); t.repeat.copy(src.repeat);
+    t.anisotropy = src.anisotropy; t.userData.smile = true; done.set(src, t);
+  }
+  // la même texture sert aussi aux yeux (eye_L, eye_R) : sinon des carrés de peau pâle restent autour des yeux
+  for (const m of all) { const t = done.get(m.material.map); if (t) { m.material.map = t; m.material.needsUpdate = true; } }
+}
 const _fv = new THREE.Vector3();
 export function loadChar(name) {
   if (/^vr_/.test(name) && !cache.has(name)) cache.set(name, loadChar('casual').then(base => loadVroid(name.slice(3), base, loader)));
   if (RIGS[name] && !cache.has(name)) cache.set(name, loadChar(RIGS[name].base).then(async base => {
     const r = await buildRigged(RIGS[name], base, loader), box = new THREE.Box3();
+    if (RIGS[name].face) fixFace(r.scene, RIGS[name].face);
     r.scene.updateMatrixWorld(true); r.scene.traverse(o => { if (o.isSkinnedMesh) { o.computeBoundingBox(); box.union(o.boundingBox.clone().applyMatrix4(o.matrixWorld)); } });
     return { gltf: { scene: r.scene, animations: r.animations }, h: Math.max(0.1, box.max.y - box.min.y), minY: box.min.y, clips: r.clips, rig: RIGS[name], atlases: r.atlases, recolor: r.recolor };
   }));
