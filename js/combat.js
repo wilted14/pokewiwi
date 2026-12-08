@@ -154,20 +154,23 @@ export function addExp(m, amount, cap = 100) {
 export function expYield(foe, trainer = false) {
   const sp = species(foe.dex); return Math.max(1, Math.floor((sp ? sp.exp : 60) * foe.level / 5 * (trainer ? 1.5 : 1) * (foe.alpha ? 1.5 : 1)));
 }
-/** Évolution possible ? ctx = { hour, item } */
-export function evolutionFor(m, ctx = {}) {
-  const sp = species(m.dex); if (!sp || !sp.evo) return null;
-  const day = ctx.hour == null || (ctx.hour >= 6 && ctx.hour < 19);
+/** Toutes les évolutions possibles maintenant (ctx = { hour, item }). Plusieurs à la fois : Insécateur (Cizayox ou Hachécateur),
+ *  Ramoloss, Debugant, Chenipotte, Kirlia mâle… → le joueur choisit (combat-ui.js, evolveAfterLevel). */
+export function evolutionsFor(m, ctx = {}) {
+  const sp = species(m.dex); if (!sp || !sp.evo) return [];
+  const day = ctx.hour == null || (ctx.hour >= 6 && ctx.hour < 19), out = [];
   for (const e of sp.evo) {
     if (!DEX[e.to]) continue;
     if (e.gender && m.gender !== e.gender) continue;
-    if (ctx.item) { if (e.item === ctx.item) return e; continue; }
+    if (ctx.item) { if (e.item === ctx.item) out.push(e); continue; }
     if (e.item) continue;
     if (e.cond === 'jour' && !day) continue; if (e.cond === 'nuit' && day) continue;
-    if (e.level && m.level >= e.level) return e;
+    if (e.level && m.level >= e.level) out.push(e);
   }
-  return null;
+  return out;
 }
+/** Évolution possible ? (la première trouvée) */
+export function evolutionFor(m, ctx = {}) { return evolutionsFor(m, ctx)[0] || null; }
 /** Applique l'évolution ; renvoie les capacités à proposer */
 export function evolve(m, to) {
   const ratio = m.hp / maxHp(m); m.dex = to; const sp = species(to); m.name = m.nick || sp.name; m.types = sp.types; fixTalent(m);

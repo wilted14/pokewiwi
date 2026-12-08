@@ -19,7 +19,7 @@ import { wilds, animateThrow, captureDone, scheduleRespawn, sparkle, catchChance
 import { loadFrames, withFx, slug, typePills } from './hud-types.js';
 import { HELD } from './combat.js';
 import { createFinder, pinButton, togglePin } from './tri-pokemon.js';
-import { monSize, monHeight, Battle, DEX, MOVES, TYPE_INFO, STATUS_NAME, calcStats, maxHp, ensureBattleData, expProgress, addExp, expYield, evolutionFor, evolve, evoText, typeEff, talentsOf, talentName, talentDesc, isHiddenTalent, setTalent, fixTalent } from './combat.js';
+import { monSize, monHeight, Battle, DEX, MOVES, TYPE_INFO, STATUS_NAME, calcStats, maxHp, ensureBattleData, expProgress, addExp, expYield, evolutionFor, evolutionsFor, evolve, evoText, typeEff, talentsOf, talentName, talentDesc, isHiddenTalent, setTalent, fixTalent } from './combat.js';
 
 let X = null;            // fonctions fournies par main.js
 export let S = null;     // combat en cours
@@ -211,11 +211,11 @@ function placeHud() {
 const _cc = new THREE.Vector3();
 /** Caméra de combat : renvoie false si aucun combat */
 export function battleCamera(posOut, lookOut) {
-  if (!S) return false;
+  if (!S) { G.battleFocus = 0; return false; }
   const O = S.orbit, fx = S.fx || { zoom: 1, fk: 0, focus: S.layout.center }, cp = Math.cos(O.pitch);
   const c = _cc.copy(S.layout.center).lerp(fx.focus, fx.fk), yaw = O.yaw + Math.sin(G.time * 0.33) * 0.05, dist = O.dist * fx.zoom;   // légère dérive : la scène respire
   posOut.set(c.x + Math.sin(yaw) * cp * dist, c.y + Math.sin(O.pitch) * dist, c.z + Math.cos(yaw) * cp * dist);
-  lookOut.copy(c);
+  lookOut.copy(c); G.battleFocus = dist;   // mise au point du flou de profondeur (postfx.js)
   // décale l'image vers le haut : les Pokémon restent au-dessus des panneaux du bas
   const W = innerWidth, H = innerHeight, v = camera.view;
   if (!v || !v.enabled || v.fullWidth !== W || v.fullHeight !== H) camera.setViewOffset(W, H, 0, Math.round(H * 0.14), W, H);
@@ -924,7 +924,7 @@ async function win() {
     if (w.legend) { if (w.isl.legend) p.legendsToday.add(w.isl.id); } else scheduleRespawn(w.isl, X.cur);
     captureDone(w);
   }
-  for (const m of leveled) { const e = evolutionFor(m, { hour: G.hour }); if (e && m.evoCancel !== m.level) await evolveFlow(m, e); }
+  for (const m of leveled) await evolveAfterLevel(m);
   end();
 }
 async function lose() {
@@ -1060,6 +1060,35 @@ function artImg(m, cls = 'lm-art') { const im = el('img', cls); im.src = monArt(
 /* =====================================================================
    ÉVOLUTION
    ===================================================================== */
+/** Après une montée de niveau : évolue s'il le peut. Plusieurs évolutions possibles en même temps → le joueur choisit. */
+export async function evolveAfterLevel(m) {
+  const list = evolutionsFor(m, { hour: G.hour });
+  if (!list.length || m.evoCancel === m.level) return false;
+  const e = list.length > 1 ? await pickEvolution(m, list) : list[0];
+  if (!e) { m.evoCancel = m.level; return false; }
+  return evolveFlow(m, e);
+}
+/** Écran de choix : « Insécateur peut évoluer ! En quoi ? » — un bouton par évolution, et « Pas maintenant » */
+export function pickEvolution(m, list) {
+  return new Promise(resolve => {
+    const box = $('evoBox'), old = $('evoOld'), nw = $('evoNew'), txt = $('evoTxt'), btns = $('evoBtns');
+    const t0 = ((DEX[m.dex] && DEX[m.dex].types) || ['Normal'])[0], c = typeColor(t0);
+    box.style.setProperty('--evo-c', c); box.style.setProperty('--evo-c2', c);
+    box.className = 'ov evo intro'; box.classList.remove('hidden');
+    const fx = box.querySelector('canvas.evo-fx'); if (fx) fx.getContext('2d').clearRect(0, 0, fx.width, fx.height);
+    old.src = monArt(m.dex, m.shiny); old.style.opacity = 1; old.style.transform = ''; nw.style.opacity = 0;
+    txt.textContent = `${UP(m.name)} peut évoluer ! En quoi veux-tu le faire évoluer ?`; txt.classList.remove('evo-txt-in'); void txt.offsetWidth; txt.classList.add('evo-txt-in');
+    btns.innerHTML = ''; btns.style.flexWrap = 'wrap';
+    const done = e => { btns.innerHTML = ''; btns.style.flexWrap = ''; if (!e) box.classList.add('hidden'); resolve(e); };
+    for (const e of list) {
+      const b = el('button', 'btn btn-big btn-primary'); b.style.cssText = 'display:inline-flex;align-items:center;gap:8px';
+      const im = el('img'); im.alt = ''; im.style.cssText = 'width:44px;height:44px;object-fit:contain'; im.src = monArt(e.to, m.shiny); im.onerror = () => { im.onerror = null; im.src = monImg(e.to, m.shiny); };
+      b.append(im, document.createTextNode(DEX[e.to].name)); b.addEventListener('click', () => { X.Sound.blip(); done(e); }); btns.appendChild(b);
+    }
+    const no = el('button', 'btn btn-big', '✋ Pas maintenant'); no.addEventListener('click', () => done(null)); btns.appendChild(no);
+    X.Sound.cry && X.Sound.cry(false);
+  });
+}
 export function evolveFlow(m, e) {
   return new Promise(resolve => {
     const box = $('evoBox'), old = $('evoOld'), nw = $('evoNew'), txt = $('evoTxt'), btns = $('evoBtns'), stage = box.querySelector('.evo-stage');
@@ -1413,7 +1442,7 @@ function renderTeamDetail() {
         const n = p.items[e.item] || 0, b = el('button', 'btn small' + (n ? ' btn-primary' : ''), n ? `Utiliser (${n})` : 'Aucune pierre'); b.disabled = !n;
         b.addEventListener('click', async () => { p.items[e.item]--; if (!p.items[e.item]) delete p.items[e.item]; X.closeModal('teamModal'); const ok = await evolveFlow(m, e); if (!ok) p.items[e.item] = (p.items[e.item] || 0) + 1; X.saveGame(); X.updateHUD(true); openTeam(); });
         row.appendChild(b);
-      } else if (evolutionFor(m, { hour: G.hour }) === e) {
+      } else if (evolutionsFor(m, { hour: G.hour }).includes(e)) {
         const b = el('button', 'btn small btn-primary', '✨ Faire évoluer'); b.addEventListener('click', async () => { X.closeModal('teamModal'); await evolveFlow(m, e); X.updateHUD(true); openTeam(); }); row.appendChild(b);
       }
       evo.appendChild(row);

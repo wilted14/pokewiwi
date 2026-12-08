@@ -10,7 +10,7 @@
 import { THREE, scene, G, monTexture, shadowTex } from './core.js';
 import { inkSprite, liftSprite } from './style.js';
 import { Battle, DEX, MOVES, TYPE_INFO, STATUS_NAME, maxHp, ensureBattleData, monHeight, typeEff, talentName, HELD, addExp, expYield, evolutionFor } from './combat.js';
-import { askLearn, evolveFlow, HEAL, canHeal, applyHeal } from './combat-ui.js';
+import { askLearn, evolveFlow, evolveAfterLevel, HEAL, canHeal, applyHeal } from './combat-ui.js';
 import { ITEMS } from './config.js';
 import { levelCap } from './regles.js';
 import { buildTrainerMon, benchOf } from './strategie.js';
@@ -477,7 +477,7 @@ export async function startDuoBattle(o) {
     document.body.classList.remove('in-battle', 'duo-battle'); X.snapCam && X.snapCam();
   }
   // évolutions après le combat (comme dans les jeux)
-  if (won) for (const m of leveled) { try { const e = evolutionFor(m, { hour: G.hour }); if (e && m.evoCancel !== m.level) await evolveFlow(m, e); } catch (err) { console.warn(err); } }
+  if (won) for (const m of leveled) { try { await evolveAfterLevel(m); } catch (err) { console.warn(err); } }
   return won;
 }
 function snap(B) { const m = new Map(); for (const s of B.sides) for (const x of s.mons) m.set(x, x.hp); return m; }
