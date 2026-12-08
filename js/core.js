@@ -386,6 +386,10 @@ export function waveH(x, z, t) {
 }
 
 /* ---------- Post-traitement : MSAA + bloom ---------- */
+/* Garde-fou contre les flashs noirs : un seul pixel « non-nombre » (NaN) ou infini dans l'image HDR est étalé par le bloom
+   en une grande tache noire pendant une image. Les vitres et métaux très lisses (cabines du téléphérique, fenêtres des villes)
+   en produisaient au bord des reflets. Chaque matériau du jeu borne donc sa couleur de sortie (le bloom part à 3,2 : 64 suffit). */
+THREE.ShaderChunk.opaque_fragment += '\ngl_FragColor.rgb = any( isnan( gl_FragColor.rgb ) ) ? vec3( 0.0 ) : clamp( gl_FragColor.rgb, 0.0, 64.0 );';
 const rt = new THREE.WebGLRenderTarget(window.innerWidth, window.innerHeight, { type: THREE.HalfFloatType, samples: 4 });
 export const composer = new EffectComposer(renderer, rt);
 composer.addPass(new RenderPass(scene, camera));

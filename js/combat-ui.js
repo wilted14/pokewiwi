@@ -24,7 +24,7 @@ let X = null;            // fonctions fournies par main.js
 export let S = null;     // combat en cours
 const $ = id => document.getElementById(id);
 function el(tag, cls, txt) { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; }
-const wait = ms => new Promise(r => setTimeout(r, S && S.fast ? ms * 0.35 : ms));
+const wait = ms => new Promise(r => setTimeout(r, ms));
 const UP = s => s || '';   // noms affichés tels quels (plus lisible)
 const typeColor = t => (TYPE_INFO[t] || TYPE_INFO.Normal)[0];
 const typeIcon = t => (TYPE_INFO[t] || TYPE_INFO.Normal)[1];
@@ -134,7 +134,7 @@ export function initCombat(ctx) {
   document.querySelectorAll('[data-cclose]').forEach(b => b.addEventListener('click', () => X.closeModal(b.dataset.cclose)));
   for (const id of ['teamModal', 'dexModal']) $(id).addEventListener('pointerdown', e => { if (e.target.id === id) X.closeModal(id); });
   $('bTabs').querySelectorAll('button').forEach(b => b.addEventListener('click', () => { if (!S || S.busy || b.disabled) return; X.Sound.blip(); if (b.dataset.t === 'run') return tryFlee(); if (S.forced && b.dataset.t !== 'mons') return; S.tab = b.dataset.t; S.sub = null; renderMenu(); }));
-  $('bMsg').addEventListener('click', () => { if (S) S.fast = true; });
+  $('bMsg').addEventListener('click', () => { if (S && S.busy) S.skip = true; });
   $('bCamReset').addEventListener('click', () => { if (S) S.orbitT = { ...S.orbit0 }; });
   camInput();
 }
@@ -377,15 +377,23 @@ async function animFaint(side) {
 /* =====================================================================
    HUD DE COMBAT
    ===================================================================== */
+/** Un message du combat : il s'écrit lettre par lettre, puis reste affiché le temps de le lire.
+ *  Espace / Entrée / un clic sur le message ne passe QUE ce message (fin de l'écriture, attente raccourcie) : le reste du tour garde son rythme. */
 async function say(text, hold = 650) {
   if (!text || !S) return;
-  const t = $('bMsgTxt'); $('bMsg').classList.add('talking');
-  if (S.fast) t.textContent = text;
-  else for (let i = 1; i <= text.length; i += 2) { t.textContent = text.slice(0, i + 1); await new Promise(r => setTimeout(r, 16)); if (!S) return; if (S.fast) { t.textContent = text; break; } }
-  await wait(hold); if (S) $('bMsg').classList.remove('talking');
+  const t = $('bMsgTxt'); $('bMsg').classList.add('talking'); S.skip = false;
+  for (let i = 1; i <= text.length; i++) { t.textContent = text.slice(0, i); await new Promise(r => setTimeout(r, 22)); if (!S) return; if (S.skip) { t.textContent = text; break; } }
+  // temps de lecture : la pause demandée, allongée (on a le temps de voir ce qui s'est passé)
+  const end = performance.now() + Math.round(hold * 1.5) + 300;
+  while (S && performance.now() < end) { if (S.skip && end - performance.now() > 160) break; await new Promise(r => setTimeout(r, 30)); }
+  if (S) { S.skip = false; $('bMsg').classList.remove('talking'); }
 }
 function hpClass(r) { return r > 0.5 ? '' : r > 0.2 ? 'mid' : 'low'; }
+/** PV affichés : pendant qu'un tour se joue, les barres montrent où en est l'animation, pas le résultat final du tour
+ *  (sinon une brûlure, un objet ou un changement redessinait tout et la vie baissait avant que l'attaque parte) */
+const hpShown = m => S && S.playing && S.shown && S.shown.has(m) ? S.shown.get(m) : m.hp;
 function setBar(id, numId, m, hp) {
+  if (S) (S.shown || (S.shown = new Map())).set(m, hp);
   const mh = maxHp(m), r = Math.max(0, hp) / mh, bar = $(id);
   bar.style.width = (r * 100) + '%'; bar.className = hpClass(r);
   if (numId) $(numId).textContent = `${Math.max(0, Math.ceil(hp))}/${mh}`;
@@ -395,7 +403,7 @@ function renderPanels() {
   if (!S) return;
   const foe = S.wildMon, g = GENDER[foe.gender] || GENDER.N;
   $('bFoeName').textContent = UP(foe.name || DEX[foe.dex]?.name); $('bFoeG').textContent = g[0]; $('bFoeG').className = 'np-g ' + g[1];
-  $('bFoeLv').textContent = `Niv.${foe.level}`; setBar('bFoeHp', 'bFoeHpNum', foe, foe.hp); statusChip($('bFoeSt'), foe.status);
+  $('bFoeLv').textContent = `Niv.${foe.level}`; setBar('bFoeHp', 'bFoeHpNum', foe, hpShown(foe)); statusChip($('bFoeSt'), foe.status);
   const ftypes = foe.types || DEX[foe.dex]?.types || []; $('bFoeTypes').innerHTML = typePills(ftypes);
   const fp = $('bFoePlate'); fp.dataset.t = slug(ftypes[0]); withFx(fp);
   const tg = $('bFoeTags'); tg.innerHTML = '';
@@ -421,14 +429,14 @@ function renderPanels() {
     const gm = GENDER[me.gender] || GENDER.N;
     $('bMeName').textContent = UP(me.name); $('bMeG').textContent = gm[0]; $('bMeG').className = 'np-g ' + gm[1];
     const mt = slug((me.types || [])[0]); $('bMePlate').dataset.t = mt; withFx($('bMePlate')); $('bTabs').dataset.t = mt; withFx($('bTabs'), 5); $('bMeTypes').innerHTML = typePills(me.types);
-    $('bMeLv').textContent = `Niv.${me.level}`; setBar('bMeHp', 'bMeHpNum', me, me.hp); statusChip($('bMeSt'), me.status);
+    $('bMeLv').textContent = `Niv.${me.level}`; setBar('bMeHp', 'bMeHpNum', me, hpShown(me)); statusChip($('bMeSt'), me.status);
     const xp = expProgress(me); $('bMeExp').style.width = (xp.ratio * 100) + '%'; $('bMeExpNum').textContent = me.level >= 100 ? 'NIVEAU MAX' : `${xp.cur} / ${xp.need}`;
   }
 }
 function hideMenu() { $('bDock').classList.add('busy'); }
 function menu() {
   if (!S) return;
-  S.busy = false; S.fast = false;
+  S.busy = false; S.skip = false; S.menuAt = performance.now();
   if (S.forced) S.tab = 'mons';
   const me = S.B ? S.B.act(0) : null;
   $('bMsgTxt').textContent = S.forced ? 'Quel Pokémon envoyer au combat ?' : me ? `Que doit faire ${UP(me.name)} ?` : `Que vas-tu faire ?`;
@@ -709,6 +717,11 @@ function placeTrainer() {
   if (p.trainer) { p.trainer.group.visible = true; if (p.trainer.label) p.trainer.label.visible = false; }
 }
 async function play(ev) {
+  if (!S) return;
+  const s0 = S; s0.playing = (s0.playing || 0) + 1;
+  try { await playEvents(ev); } finally { s0.playing--; }
+}
+async function playEvents(ev) {
   for (const e of ev) {
     if (!S) return;
     switch (e.t) {
@@ -722,21 +735,28 @@ async function play(ev) {
         camFocus(1 - e.side, 0.78, 0.45); break;
       }
       case 'dmg': {
-        const big = e.eff > 1 || e.crit, type = ev.find(x => x.t === 'use')?.type || S.lastType;
+        if (e.eff === undefined && e.text) {   // dégâts indirects (poison, brûlure, contrecoup, picots…) : le message d'abord, la barre baisse pendant qu'on le lit
+          const said = say(e.text, 450); await wait(Math.min(900, e.text.length * 22 + 150)); if (!S) return;
+          X.Sound.hit(1, 'Normal', false); shake(0.3); shock(e.side, '#ffffff', 0.8); if (e.amount) popNumber(e.side, '-' + e.amount, '');
+          animHit(e.side, 'Normal'); renderBars(e.side, e.hp); await said; if (S) camReset(); break;
+        }
+        const big = e.eff > 1 || e.crit, type = S.lastType || ev.find(x => x.t === 'use')?.type;   // le type de l'attaque qui vient d'être lancée
         X.Sound.hit(e.eff || 1, type, e.crit); shake(big ? 0.62 : 0.36); if (big) hitStop(0.09); if (S.fx) S.fx.zoom *= big ? 0.86 : 0.93;
         if (big) flash(e.crit ? '#ffffff' : typeColor(type || 'Normal'), e.crit ? 0.6 : 0.4);
         shock(e.side, typeColor(type || 'Normal'), big ? 1.4 : 1);
         if (e.amount) popNumber(e.side, '-' + e.amount, (e.crit ? 'crit ' : '') + (e.eff > 1 ? 'super' : e.eff < 1 && e.eff > 0 ? 'weak' : ''));
         if (e.crit) setTimeout(() => popNumber(e.side, 'Coup critique !', 'tag'), 160);
         await wait(big ? 110 : 60);   // arrêt sur image à l'impact
-        animHit(e.side, type); renderBars(e.side, e.hp); await wait(600); if (e.text) await say(e.text, 450); camReset(); break;
+        animHit(e.side, type); renderBars(e.side, e.hp); await wait(750); if (e.text) await say(e.text, 450); camReset(); break;
       }
       case 'heal': X.Sound.heal(); sparkle(centerOf(e.side), 0.8, '#7dffb0', 16, 3); shock(e.side, '#7dffb0', 0.7); if (e.amount) popNumber(e.side, '+' + e.amount, 'heal'); renderBars(e.side, e.hp); await wait(400); await say(e.text, 450); break;
       case 'status': renderPanels(); sparkle(centerOf(e.side), 0.8, { BRN: '#ff7a3a', PSN: '#b26bff', PAR: '#ffe14a', SLP: '#a0b4ff', GEL: '#9ff0ff' }[e.status] || '#ffffff', 14, 3); await say(e.text); break;
       case 'stat': (e.n > 0 ? X.Sound.statUp : X.Sound.statDown).call(X.Sound); sparkle(centerOf(e.side), 0.7, e.n > 0 ? '#ff9a5a' : '#5aa8ff', 14, e.n > 0 ? 4 : 2); await say(e.text, 500); break;
-      case 'faint': camFocus(e.side, 0.75, 0.5); shake(0.5); await animFaint(e.side); camReset(); renderPanels(); await say(e.text, 700); break;
+      case 'faint': if (S.shown && S.B) S.shown.set(S.B.act(e.side), 0);   // K.O. sans ligne de dégâts (Explosion, Prélèvement Destin…) : barre vide
+        camFocus(e.side, 0.75, 0.5); shake(0.5); await animFaint(e.side); camReset(); renderPanels(); await say(e.text, 700); break;
       case 'recall': await say(e.text, 150); if (e.side === 0) await animRecall(); else { await tween(300, k => { S.w.shrink = 1 - k; }); } break;
-      case 'send': if (e.side === 0) { spawnOwn(S.B.act(0)); renderPanels(); await say(e.text, 150); await animSend(); } else { const nx = S.B.act(1); S.wildMon = nx; swapFake(S.w, nx); S.w.shrink = 0; await say(e.text, 150); X.Sound.throw(); await tween(400, k => { S.w.shrink = k; }); X.Sound.cry(false); } renderPanels(); break;
+      case 'send': if (S.shown) S.shown.delete(S.B.act(e.side));   // le Pokémon qui entre : ses vrais PV
+        if (e.side === 0) { spawnOwn(S.B.act(0)); renderPanels(); await say(e.text, 150); await animSend(); } else { const nx = S.B.act(1); S.wildMon = nx; swapFake(S.w, nx); S.w.shrink = 0; await say(e.text, 150); X.Sound.throw(); await tween(400, k => { S.w.shrink = k; }); X.Sound.cry(false); } renderPanels(); break;
       case 'item': if (e.side === 1) { renderPanels(); const h = $('bFoeTags').querySelector('.bt.held'); if (h) h.classList.add('pop'); X.Sound.sfx('click', 0.6); if (e.text) await say(e.text, 350); } break;
       default: await say(e.text);
     }
@@ -791,7 +811,7 @@ async function afterTurn() {
 /** « Le dresseur va envoyer X. Changer de Pokémon ? » — se résout une fois le choix fait (et l'éventuel changement joué) */
 function askShift(nx) {
   return new Promise(res => {
-    S.shift = { nx, step: 'ask', res }; S.tab = 'shift'; S.sub = null; S.busy = false;
+    S.shift = { nx, step: 'ask', res }; S.tab = 'shift'; S.sub = null; S.busy = false; S.menuAt = performance.now();
     $('bMsgTxt').textContent = `${S.trainer.name} va envoyer ${nx.name}. Veux-tu changer de Pokémon ?`;
     $('bDock').classList.remove('busy'); renderMenu(); X.Sound.blip();
   });
@@ -941,7 +961,10 @@ function endInner(restore) {
 }
 export function battleKey(e) {
   if (!S) return false;
-  if (S.busy) { if (e.code === 'Space' || e.code === 'Enter') S.fast = true; return true; }
+  const ok = e.code === 'Space' || e.code === 'Enter';
+  if (S.busy) { if (ok && !e.repeat) S.skip = true; return true; }
+  // touche gardée enfoncée, ou appui fait pour passer le dernier message : ça ne lance pas une attaque sans qu'on l'ait choisie
+  if (ok && (e.repeat || performance.now() - (S.menuAt || 0) < 500)) return true;
   if (S.tab === 'fight' && S.B) {
     const n = S.B.act(0).moves.length;
     const mv = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -2, ArrowDown: 2, KeyA: -1, KeyD: 1, KeyW: -2, KeyS: 2 }[e.code];
