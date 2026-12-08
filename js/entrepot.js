@@ -201,7 +201,7 @@ function etage2(g, room) {
   { const desk = T.M('#4a3a5a', { roughness: 0.6 }); T.box(g, 5, 1.4, 2.4, desk, 9, 0.7, -8); T.box(g, 5.4, 0.2, 2.8, T.M('#2a1a3a'), 9, 1.5, -8);
     for (let i = 0; i < 3; i++) { const s = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.9), new THREE.MeshStandardMaterial({ color: '#0a0a14', emissive: ['#b6ff3a', '#a050ff', '#3ad0ff'][i], emissiveIntensity: 0.6 })); s.position.set(7.4 + i * 1.6, 2.3, -8.7); s.rotation.y = (1 - i) * 0.25; s.userData.noToon = true; g.add(s); T.box(g, 1.5, 1, 0.08, T.M('#1a1a1a'), 7.4 + i * 1.6, 2.3, -8.76, (1 - i) * 0.25); }
     room.boxes.push({ x0: room.x + 6.3, x1: room.x + 11.7, z0: room.z - 9.4, z1: room.z - 6.6 });
-    T.box(g, 1.2, 1.1, 1.2, T.M('#2a1a3a'), 9, 0.55, -5.9); }   // le fauteuil
+    T.box(g, 1.2, 1.1, 1.2, T.M('#2a1a3a'), 9, 0.55, -5.9); room.colliders.push({ x: room.x + 9, z: room.z - 5.9, r: 0.6 }); }   // le fauteuil (solide)
   { const steel = new THREE.MeshStandardMaterial({ color: '#d9dde2', metalness: 0.9, roughness: 0.2, emissive: '#5a6a7a', emissiveIntensity: 0.3 }), piece = new THREE.Group();
     const gear = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.2, 8, 12), steel); gear.rotation.x = Math.PI / 2; piece.add(gear);
     for (let k = 0; k < 10; k++) { const t = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.3, 0.3), steel); const a = k * TAU / 10; t.position.set(Math.cos(a) * 0.8, 0, Math.sin(a) * 0.8); t.rotation.y = -a; piece.add(t); }
@@ -245,7 +245,7 @@ function dojo(g, room) {
     T.box(g, 7.4, 0.35, 0.3, wood, zx, 0.17, zz - 4.6); T.box(g, 7.4, 0.35, 0.3, wood, zx, 0.17, zz + 4.6);
     for (const [a, b, r] of [[-1.5, -1.5, 0.8], [1.6, 0.6, 1.1], [-0.6, 2.4, 0.6]]) { const st = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 1), T.M('#6f6a62', { roughness: 0.25, metalness: 0.1 })); st.scale.y = 0.6; st.position.set(zx + a, r * 0.35, zz + b); g.add(st); }
     room.boxes.push({ x0: room.x + zx - 3.7, x1: room.x + zx + 3.7, z0: room.z + zz - 4.8, z1: room.z + zz + 4.8 });
-    T.plant(g, s * 20, 31, 1.1);
+    T.plant(g, s * 20, 31, 1.1, room);
   }
   // le grand gong derrière le Maître
   { const gong = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.4, 0.3, 32).rotateX(Math.PI / 2), T.M('#c9a24a', { metalness: 0.85, roughness: 0.25 })); gong.position.set(-9, 5.2, -d / 2 + 5); g.add(gong);

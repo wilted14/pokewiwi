@@ -1950,6 +1950,7 @@ function chantier(group) {
   // barrière de chantier (rayée) : elle disparaît quand Jürgen est battu
   const bar = new THREE.Group(); group.add(bar); ADV.barrier = bar;
   for (let i = 0; i < 9; i++) { const lx = 50 + i * 5.5, lz = -340, y = heightLocal(lx, lz); box(bar, 5, 0.7, 0.3, i % 2 ? red : white, RX + lx, y + 1.3, RZ + lz); box(bar, 0.3, 1.6, 0.3, mat('#333'), RX + lx - 2.4, y + 0.8, RZ + lz); }
+  ADV.barrierCols = [...Array(9)].map((_, i) => ({ x: RX + 47.6 + i * 5.5, z: RZ - 340, r: 0.4 })); REGION.colliders.push(...ADV.barrierCols);   // poteaux solides (retirés avec la barrière)
   const sg = new THREE.Mesh(new THREE.PlaneGeometry(9, 3.15), shineMaterial(fancyTexture(['Baustelle · Team Pflicht', 'Zutritt verboten ! (Accès interdit !)'], 'pflicht'), '#f4ffe0'));
   sg.position.set(RX + 46, heightLocal(46, -336) + 3.4, RZ - 334); sg.userData.noToon = true; bar.add(sg);
 }
@@ -2748,6 +2749,7 @@ function syncWorld() {
   syncPuzzles(f);
   gareSync(f); neigeSync(f); sableSync(f); qgSync(f); ligueSync(f);
   if (ADV.barrier) ADV.barrier.visible = !f.pflichtA;
+  if (ADV.barrierCols && f.pflichtA) for (const c of ADV.barrierCols) { const i = REGION.colliders.indexOf(c); if (i >= 0) REGION.colliders.splice(i, 1); }
   if (ADV.machine) { ADV.machine.visible = !f.pflichtC; const i = REGION.colliders.indexOf(ADV.machineCol); if (f.pflichtC && i >= 0) REGION.colliders.splice(i, 1); }
   for (const [id, flag] of [['helga', 'helgaPartie'], ['klaus', 'klausParti'], ['dieter', 'klausParti']]) if (ADV.byId && ADV.byId[id] && f[flag]) ADV.byId[id].char.group.visible = false;
 }
@@ -2764,7 +2766,7 @@ function makeMon(dex, level) {
 /* ---------- barrières en bois le long de toutes les routes et des villes ----------
    On suit le bord du domaine praticable (wdist = 1,5) : chaque poteau est posé un peu à l'intérieur,
    avec deux planches orientées le long du bord. La mer, la rivière, le ponton, les entrées de grottes
-   et les bâtiments restent dégagés. (Le blocage, lui, est assuré par REGION.blocked.) */
+   et les bâtiments restent dégagés. (Le bord, lui, est assuré par REGION.blocked ; les planches sont en plus solides : cercles de collision le long de chaque barrière.) */
 function buildFences(group) {
   const S = 3, E = 0.6, IN = 0.9, posts = [], rails = [], m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1);
   const out = (lx, lz) => wdist(lx, lz) > 1.5;
@@ -2796,6 +2798,7 @@ function buildFences(group) {
     q.setFromAxisAngle(up, ang);
     posts.push(m4.compose(new THREE.Vector3(wx, y + 0.6, wz), q, one).clone());
     rails.push(m4.compose(new THREE.Vector3(wx, y + 0.95, wz), q, one).clone());
+    { const ux = Math.cos(ang), uz = -Math.sin(ang); for (const o of [-1.5, -0.5, 0.5, 1.5]) REGION.colliders.push({ x: wx + ux * o, z: wz + uz * o, r: 0.35, fence: true }); }   // solide : on ne passe plus à travers (cercles serrés le long des planches, un poteau tous les 3 m)
   }
   if (!posts.length) return 0;
   const wood = mat('#8a5a32', { roughness: 0.9 }), wood2 = mat('#a8743f', { roughness: 0.85 });
@@ -2926,6 +2929,7 @@ function hipLocal(cg) {
   if (!hip) return null; const v = hip.getWorldPosition(new THREE.Vector3()).applyMatrix4(cg.matrixWorld.clone().invert());
   return v.y > 0.5 && v.y < 1.25 && v.z < -0.3 ? v : null;   // en pose assise, les hanches sont nettement en arrière
 }
+const SEAT_COLS = new Map();
 function addSeat(d, char, hl = null) {
   const cg = char.group;
   if (SEATS.has(d.id)) { const o = SEATS.get(d.id); o.parent && o.parent.remove(o); }
@@ -2937,6 +2941,10 @@ function addSeat(d, char, hl = null) {
   if (d.seat === 'rocher') { const r = new THREE.Mesh(new THREE.DodecahedronGeometry(0.62, 0), mat('#9a8f80', { roughness: 0.9 })); r.scale.set(1.15, top / 0.62 * 0.5, 1.05); r.position.y = top * 0.5; r.castShadow = true; g.add(r); }
   else g.add(benchModel(top));   // un vrai banc (le modèle 3D du jeu), à la hauteur des hanches
   const local = parent.worldToLocal(pos.clone()); g.position.copy(local); g.position.y -= 0.02; g.rotation.y = cg.rotation.y; parent.add(g); SEATS.set(d.id, g);
+  // le siège est solide (le PNJ l'est déjà au milieu ; un banc dépasse de chaque côté)
+  const isl = room || REGION, old = SEAT_COLS.get(d.id); if (old) for (const c of old) { const i = isl.colliders.indexOf(c); if (i >= 0) isl.colliders.splice(i, 1); }
+  const ax = Math.cos(cg.rotation.y), az = -Math.sin(cg.rotation.y), cols = d.seat === 'rocher' ? [{ x: pos.x, z: pos.z, r: 0.6 }] : [-0.7, 0.7].map(o => ({ x: pos.x + ax * o, z: pos.z + az * o, r: 0.42 }));
+  isl.colliders.push(...cols); SEAT_COLS.set(d.id, cols);
 }
 /** assis sur un banc (ou une chaise) du décor : on mesure la hauteur de l'assise sous ses hanches et il s'y pose
     (le banc peut finir de se charger après lui : on réessaie quelques fois) */

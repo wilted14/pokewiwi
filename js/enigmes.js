@@ -368,6 +368,7 @@ function glacePuzzle(room) {
     mesh(g, new THREE.BoxGeometry(bw, 1.6, LD + 0.1), snowM, bx0, 0.8, LZ);
     addBox(room, sx < 0 ? -26 : HX, sx < 0 ? -HX : 26, Z0, Z1);
     for (let z = Z0 + 0.8; z < Z1; z += 1.5) { const b = mesh(g, new THREE.DodecahedronGeometry(0.8 + R() * 0.5, 0), iceM, sx * (HX + 0.35), 0.5 + R() * 0.5, z); b.rotation.set(R() * 3, R() * 3, 0); }
+    for (const z of [Z0 + 0.8, Z0 + 0.8 + 1.5 * 14]) room.colliders.push({ x: room.x + sx * (HX + 0.35), z: room.z + z, r: 0.8 });   // les blocs de glace qui dépassent au bout des rives sont solides
     for (let k = 0; k < 7; k++) { const z = Z0 + 2 + k * 3.1, x = sx * (HX + 3 + R() * 6.5);
       if (k % 2) { const t = new THREE.Group(); t.position.set(x, 1.6, z); g.add(t); for (let l = 0; l < 3; l++) { mesh(t, new THREE.ConeGeometry(1.4 - l * 0.35, 1.7, 7), l === 2 ? rimeM : pineM, 0, 0.9 + l * 0.95, 0); mesh(t, new THREE.ConeGeometry(1.42 - l * 0.35, 0.5, 7), rimeM, 0, 1.55 + l * 0.95, 0); } t.scale.setScalar(0.9 + R() * 0.5); }
       else { const cl = new THREE.Group(); cl.position.set(x, 1.6, z); g.add(cl); const m = crysM[k % 4 === 0 ? 1 : 0]; for (let q = 0; q < 5; q++) { const c = mesh(cl, new THREE.OctahedronGeometry(0.35 + R() * 0.4, 0), m, (R() - 0.5) * 1.4, 0.6, (R() - 0.5) * 1.4); c.scale.y = 2.4; c.rotation.set((R() - 0.5) * 0.7, R() * 3, (R() - 0.5) * 0.7); } const h = halo(k % 4 === 0 ? '#b9a8ff' : '#8fe0ff', 4, 0.45); h.position.y = 1.2; cl.add(h); } }

@@ -17,8 +17,8 @@ const GLOW = new Map();
 /** les cristaux brillent dans le noir : copie du matériau avec une lueur de sa propre couleur */
 const glowMat = (m, k = 0.45) => { if (!GLOW.has(m)) { const c = m.clone(); if (c.emissive) { if (c.map) { c.emissiveMap = c.map; c.emissive.setScalar(k); } else c.emissive.copy(c.color).multiplyScalar(k); c.emissiveIntensity = 1; } GLOW.set(m, c); } return GLOW.get(m); };
 const glowing = g => g.traverse(m => { if (m.isMesh) { m.material = glowMat(m.material); m.castShadow = false; } });
-/** pose un modèle dans le groupe d'un niveau (coordonnées du niveau) */
-export function caveProp(g, name, x, z, o) { const m = poly(name, { ...o, onReady: o.glow ? glowing : null }); m.position.set(x, o.y ?? -0.05, z); m.updateMatrix(); m.matrixAutoUpdate = false; m.traverse(k => { k.userData.keep = true; }); g.add(m); return m; }
+/** pose un modèle dans le groupe d'un niveau (coordonnées du niveau) ; o.solid(r) reçoit un rayon de collision une fois le modèle chargé */
+export function caveProp(g, name, x, z, o) { const m = poly(name, { ...o, onReady: (o.glow || o.solid) ? (pg, k, size) => { if (o.glow) glowing(pg); if (o.solid) o.solid(Math.max(size.x, size.z) * k * 0.38); } : null }); m.position.set(x, o.y ?? -0.05, z); m.updateMatrix(); m.matrixAutoUpdate = false; m.traverse(k => { k.userData.keep = true; }); g.add(m); return m; }
 
 const S = 2.6, C = 4 * S;               // échelle du kit, taille d'une case
 const loader = new GLTFLoader(), SRC = new Map();
@@ -55,15 +55,15 @@ function buildFloor(id, def, ox, oy, oz) {
     else if (kind === 'cap' || kind === 'gate' || kind === 'stairs') { const o = put({ cap: 'gate-rock', gate: 'gate', stairs: 'stairs' }[kind], 0, 0, rot); if (o) o.position.set(i * S, -CAVE_FLOOR, j * S); }
   }
   // décor : cristaux lumineux, champignons, rochers
-  const decoCols = [];   // cristaux et champignons : solides (on ne marche plus dedans)
+  const decoCols = [], liveCols = [];   // cristaux et champignons : solides (on ne marche plus dedans) ; liveCols : rochers, rayon connu au chargement du modèle
   let s = def.seed || 7; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
   for (const [i, j, n, rad] of def.deco || []) for (let k = 0; k < n; k++) {
     const a = rnd() * TAU, r = rad * S * (0.75 + rnd() * 0.25), x = i * C + Math.cos(a) * r, z = j * C + Math.sin(a) * r;
     const cs = 0.5 + rnd() * 0.9; decoCols.push([x, z, cs * 0.85]);
     caveProp(g, ['o12', 'g11', 'g9'][k % 3], x, z, { h: cs * (2.6 + rnd() * 1.6), ry: rnd() * TAU, glow: true });
     if (k % 3 === 0) { caveProp(g, 'o42', x + 1.5, z + 1, { h: 0.7 + rnd() * 0.7, ry: rnd() * TAU }); decoCols.push([x + 1.5, z + 1, 0.5]); }
-    if (k % 2 === 1) { const b = a + 0.35, rr = rad * S * 1.02; caveProp(g, rnd() < 0.5 ? 'r37' : 'o18', i * C + Math.cos(b) * rr, j * C + Math.sin(b) * rr, { h: 1.6 + rnd() * 2.4, ry: rnd() * TAU }); }
-    if (k % 4 === 2) { const b = a - 0.3, rr = rad * S * 1.05; caveProp(g, 'r39', i * C + Math.cos(b) * rr, j * C + Math.sin(b) * rr, { h: 3 + rnd() * 3, ry: rnd() * TAU }); }
+    if (k % 2 === 1) { const b = a + 0.35, rr = rad * S * 1.02, X = i * C + Math.cos(b) * rr, Z = j * C + Math.sin(b) * rr; caveProp(g, rnd() < 0.5 ? 'r37' : 'o18', X, Z, { h: 1.6 + rnd() * 2.4, ry: rnd() * TAU, solid: r => liveCols.push({ x: ox + X, z: oz + Z, r }) }); }
+    if (k % 4 === 2) { const b = a - 0.3, rr = rad * S * 1.05, X = i * C + Math.cos(b) * rr, Z = j * C + Math.sin(b) * rr; caveProp(g, 'r39', X, Z, { h: 3 + rnd() * 3, ry: rnd() * TAU, solid: r => liveCols.push({ x: ox + X, z: oz + Z, r }) }); }
     caveProp(g, rnd() < 0.5 ? 'o1' : 'o2', x + (rnd() - 0.5) * 4, z + (rnd() - 0.5) * 4, { h: 0.3 + rnd() * 0.4, ry: rnd() * TAU });
   }
   for (const [i, j, col] of def.lights || []) { const l = new THREE.PointLight(col, 35, 40, 1.6); l.position.set(i * C, 7, j * C); g.add(l); }
@@ -75,7 +75,7 @@ function buildFloor(id, def, ox, oy, oz) {
   const room = {
     id, name: def.name, interior: true, cave: true, dark: true, noFrontExit: true, music: 'grotte', biome: 'grotte',
     x: ox + cxl, z: oz + czl, y: oy, w: maxX - minX + 30, d: maxZ - minZ + 30, limX: (maxX - minX) / 2 + 20, limZ: (maxZ - minZ) / 2 + 20, group: g,
-    colliders: [], boxes: [], islets: [], shape: {}, spawns: [], noItems: true, patches: [], camPitch: 1.15, camDist: 27,
+    colliders: liveCols, boxes: [], islets: [], shape: {}, spawns: [], noItems: true, patches: [], camPitch: 1.15, camDist: 27,
     heightFn: () => oy, blocked: (x, z) => !walk(x - ox, z - oz), walk: (x, z) => walk(x - ox, z - oz), walkable: (x, z) => walk(x - ox, z - oz),
     toWorld: (lx, lz) => new THREE.Vector3(ox + lx, oy, oz + lz),
     links: def.links.map(L => ({ ...L, x: ox + L.at[0], z: oz + L.at[1] })),

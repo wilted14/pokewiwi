@@ -289,7 +289,7 @@ const LIFT_GUARDS = new Set(['q1c', 'q2d']);
 const LIFT_POST = { dx: 4.8, dz: 2.4 };
 function lift(g, room, x, z, label, dir = 1) {
   const steel = M('#5a616b', { metalness: 0.7, roughness: 0.3 });
-  for (const [sx, sz] of [[-3, -3], [3, -3], [-3, 3], [3, 3]]) bx(g, 0.4, 14, 0.4, steel, x + sx, 7, z + sz);
+  for (const [sx, sz] of [[-3, -3], [3, -3], [-3, 3], [3, 3]]) { bx(g, 0.4, 14, 0.4, steel, x + sx, 7, z + sz); room.colliders.push({ x: room.x + x + sx, z: room.z + z + sz, r: 0.25 }); }   // montants solides
   bx(g, 6.6, 0.4, 6.6, steel, x, 14, z); bx(g, 6.2, 0.15, 6.2, M('#2a2d33', { metalness: 0.5 }), x, 0.08, z);
   const ring = new THREE.Mesh(new THREE.RingGeometry(2.2, 2.6, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#b6ff3a', transparent: true, opacity: 0.7 })); ring.position.set(x, 0.12, z); ring.userData.noToon = true; g.add(ring);
   const st = { ring, locked: true }; QG.fx.push((dt, t) => { ring.material.color.set(st.locked ? '#ff3a3a' : '#b6ff3a'); ring.material.opacity = 0.5 + Math.sin(t * 4) * 0.25; });
@@ -410,10 +410,10 @@ function buildAntre() {
     { const ht = hazardTex().clone(); ht.needsUpdate = true; ht.repeat.set(16, 1); const st = new THREE.Mesh(new THREE.PlaneGeometry(48, 0.9).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: ht })); st.position.set(0, 0.03, -34.6); g.add(st); }
     // des rochers bordent la chaussée (garde-fou naturel), d'autres sortent de la lave
     let s = 7; const R = () => (s = (s * 16807) % 2147483647) / 2147483647;
-    for (let z = -34; z < 20; z += 3.2) for (const sd of [-1, 1]) if (R() < 0.7) kit(g, `assets/nature/Rock_Medium_${1 + Math.floor(R() * 3)}.gltf`, sd * (6 + R() * 0.6), -0.6, z + R(), 0.7 + R() * 0.6, R() * TAU, { tint: '#6e5448' });
+    for (let z = -34; z < 20; z += 3.2) for (const sd of [-1, 1]) if (R() < 0.7) { const n = 1 + Math.floor(R() * 3), x = sd * (6 + R() * 0.6), zz = z + R(), sc = 0.7 + R() * 0.6; kit(g, `assets/nature/Rock_Medium_${n}.gltf`, x, -0.6, zz, sc, R() * TAU, { tint: '#6e5448' }); room.col(x, zz, 0.85 * sc); }   // rochers solides
     for (let i = 0; i < 30; i++) { const a = i / 30 * TAU + R() * 0.2, r = 30 + R() * 66, x = Math.cos(a) * r, z = Math.sin(a) * r; if ((Math.abs(x) < 14 && z > -42 && z < 56) || z < -44) continue; kit(g, `assets/nature/Rock_Medium_${1 + Math.floor(R() * 3)}.gltf`, x, -9, z, 3 + R() * 6, R() * TAU, { tint: '#7a5646' }); }
     for (let i = 0; i < 18; i++) { const a = R() * TAU, r = 20 + R() * 25; const x = Math.cos(a) * r, z = 34 + Math.sin(a) * r; if (Math.hypot(x, z - 34) < PL[2] + 3) continue; kit(g, `assets/nature/Rock_Medium_${1 + Math.floor(R() * 3)}.gltf`, x, -8.5, z, 2 + R() * 3, R() * TAU, { tint: '#7a5646' }); }
-    for (const [x, z] of [[-11, 40], [12, 42], [9, 24], [-13, 26], [2, 49]]) kit(g, `assets/nature/Rock_Medium_${1 + (Math.abs(x) % 3)}.gltf`, x, -0.4, z, 1 + Math.abs(z % 3) * 0.3, x, { tint: '#8a6450' });
+    for (const [x, z] of [[-11, 40], [12, 42], [9, 24], [-13, 26], [2, 49]]) { const sc = 1 + Math.abs(z % 3) * 0.3; kit(g, `assets/nature/Rock_Medium_${1 + (Math.abs(x) % 3)}.gltf`, x, -0.4, z, sc, x, { tint: '#8a6450' }); room.col(x, z, 0.95 * sc); }
   }
   // ---------- les braises qui montent de la lave
   { const N = 260, pos = new Float32Array(N * 3), sp = new Float32Array(N); for (let i = 0; i < N; i++) { const a = Math.random() * TAU, r = 8 + Math.random() * 95; pos[i * 3] = Math.cos(a) * r; pos[i * 3 + 1] = -7 + Math.random() * 60; pos[i * 3 + 2] = Math.sin(a) * r; sp[i] = 1.5 + Math.random() * 3; }
@@ -477,6 +477,7 @@ function buildAntre() {
   for (let k = 0; k < 10; k++) { const a = k / 10 * TAU; const b = glow(g, PL[0] + Math.cos(a) * 15.5, 0.4, PL[1] + Math.sin(a) * 15.5, '#ffb030', 1.3); fx.push((dt, t) => { b.material.opacity = 0.35 + Math.max(0, Math.sin(t * 3 - k * 0.6)) * 0.65; }); }
   // la foreuse de Toji, garée là (elle remplace l'ancien quai du hall)
   const fo = makeForeuse(); fo.position.set(-8, 0, 37); fo.rotation.y = 0.15; g.add(fo); QG.dockForeuse = fo; room.solid(-8, 37, 6, 11);
+  for (const [lz, r] of [[-3, 3], [-1.5, 3], [0, 3], [1.5, 3], [3, 3], [-5.5, 1.7], [-7, 1.2], [-8.5, 0.6]]) room.col(-8 + Math.sin(0.15) * lz, 37 + Math.cos(0.15) * lz, r);   // chenilles et foret : solides, de biais comme la foreuse
   QG.dockAt = { x: -8, z: 37, ry: 0.15 };
   room.fxList = [];
   EXTRA_LANDS.push(room); ROOMS.qg0 = room; QG.rooms.qg0 = room;
@@ -636,7 +637,7 @@ function decoQ1(g, room) {
     const belt = new THREE.Mesh(new THREE.PlaneGeometry(len, 1.2).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: bt, roughness: 0.9 })); belt.position.set(cxm, 0.86, z); g.add(belt); room.solid(cxm, z, len, 1.7);
     const cm = new THREE.MeshStandardMaterial({ map: crateTex(), roughness: 0.7, metalness: 0.3 }), crates = [];
     for (let i = 0; i < 5; i++) { const c = bx(g, 1.25, 1.25, 1.25, cm, x0, 1.5, z); crates.push({ c, x: x0 - i * (len / 5), vy: 0, y: 1.5 }); }
-    beacon(room, g, x1 + 0.4, 1.1, z + 1.1, '#ff5a1a', 4.5);
+    beacon(room, g, x1 + 0.4, 1.1, z + 1.1, '#ff5a1a', 4.5); room.col(x1 + 0.4, z + 1.1, 0.4);
     fxOf(room, (dt, t) => { bt.offset.x += dt * 1.6 / 0.8 * 0.5; for (const C of crates) { if (C.x > x1) { C.x -= dt * 1.6; C.y = 1.5; C.vy = 0; } else { C.x -= dt * 1.2; C.vy -= 22 * dt; C.y += C.vy * dt; C.c.rotation.z += dt * 2; if (C.y < -45) { C.x = x0 + 0.5; C.y = 1.5; C.vy = 0; C.c.rotation.z = 0; } } C.c.position.set(C.x, C.y, z); C.c.scale.setScalar(C.x > x0 - 0.6 ? Math.max(0.05, (x0 + 0.5 - C.x) / 1.1) : 1); } });
   }
   // le chariot de la baie est, en va-et-vient (on ne passe pas à travers)

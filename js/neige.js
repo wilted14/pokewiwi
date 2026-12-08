@@ -1498,8 +1498,9 @@ function vieAeroport(g) {
     bx(taxi, 4.25, 0.18, 1.95, M('#1d1d1d'), 0, 1.0, 0); const sgn = bx(taxi, 0.8, 0.3, 0.4, M('#ffffff', { emissive: '#ffe08a', emissiveIntensity: 0.6 }), -0.2, 2.08, 0);
     for (const [dx, dz] of [[-1.4, -0.95], [1.4, -0.95], [-1.4, 0.95], [1.4, 0.95]]) { const w = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.3, 14).rotateX(Math.PI / 2), M('#1d1d1d')); w.position.set(dx, 0.38, dz); taxi.add(w); }
     for (const s of [-1, 1]) glow(taxi, 2.12, 0.8, s * 0.65, '#fff6d0', 0.8, 0.9);
+    const tcol = [0, 1].map(() => ({ x: 0, z: 0, r: 1.05 })); A.REGION.colliders.push(...tcol);   // le taxi est solide (ses deux cercles le suivent)
     let tt = 0; NS.fx.push((dt) => { if (NS.cine) { taxi.visible = false; return; } taxi.visible = true; tt = (tt + dt) % 26;
-      const x = tt < 7 ? lerp(130, cx - 6, smooth(0, 7, tt)) : tt < 12 ? cx - 6 : lerp(cx - 6, 300, smooth(12, 20, tt)); taxi.position.set(x, Y, -188.6); }); }
+      const x = tt < 7 ? lerp(130, cx - 6, smooth(0, 7, tt)) : tt < 12 ? cx - 6 : lerp(cx - 6, 300, smooth(12, 20, tt)); taxi.position.set(x, Y, -188.6); for (let i = 0; i < 2; i++) { tcol[i].x = A.RX + x + (i ? 1.1 : -1.1); tcol[i].z = A.RZ - 188.6; } }); }
   // ---- les Pokémon du parvis (ils se promènent) et des Papilusion au-dessus des fleurs ----
   const pm = [];
   for (const [dex, k, fly] of [[25, 1.1, 0], [133, 1.1, 0], [52, 1.1, 0], [39, 1.1, 0], [12, 1.3, 1], [12, 1.2, 1], [16, 1.1, 1], [417, 1.0, 0]]) {
