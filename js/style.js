@@ -136,20 +136,24 @@ export function addOutlines(root, minSize = 0.05) {
 /** Ajoute un fin contour sombre autour de l'illustration d'un Pokémon */
 export function inkSprite(mat, px = 0.0045) {
   mat.onBeforeCompile = sh => {
+    // Contour LISSE : avant, « encre ou pas » se décidait pixel par pixel (bords en escalier). Maintenant les deux bords du trait
+    // (vers l'extérieur et vers le Pokémon) font un dégradé large d'un pixel d'écran, quelle que soit la taille du Pokémon à l'image.
     sh.fragmentShader = sh.fragmentShader.replace('#include <alphatest_fragment>', `
       #ifdef USE_MAP
-      if (diffuseColor.a < 0.5) {
-        float a = 0.0; vec2 o = vec2(${px.toFixed(4)});
+      {
+        float sa = diffuseColor.a, a = sa; vec2 o = vec2(${px.toFixed(4)});
         a = max(a, texture2D(map, vMapUv + vec2(o.x, 0.0)).a); a = max(a, texture2D(map, vMapUv - vec2(o.x, 0.0)).a);
         a = max(a, texture2D(map, vMapUv + vec2(0.0, o.y)).a); a = max(a, texture2D(map, vMapUv - vec2(0.0, o.y)).a);
         a = max(a, texture2D(map, vMapUv + o * 0.7).a); a = max(a, texture2D(map, vMapUv - o * 0.7).a);
         a = max(a, texture2D(map, vMapUv + vec2(o.x, -o.y) * 0.7).a); a = max(a, texture2D(map, vMapUv + vec2(-o.x, o.y) * 0.7).a);
-        if (a > 0.5) diffuseColor = vec4(vec3(0.14, 0.09, 0.07), diffuseColor.a > 0.0 ? max(diffuseColor.a, a) : a);
+        float cover = clamp((a - 0.5) / max(fwidth(a), 0.0008) + 0.5, 0.0, 1.0);    // 1 = Pokémon ou trait, 0 = dehors
+        float body = clamp((sa - 0.5) / max(fwidth(sa), 0.0008) + 0.5, 0.0, 1.0);   // 1 = le Pokémon, 0 = le trait d'encre
+        diffuseColor = vec4(mix(vec3(0.14, 0.09, 0.07), diffuseColor.rgb, body), cover * mix(1.0, opacity, body));   // (un Pokémon en fondu garde son trait plein, comme avant)
       }
       #endif
       #include <alphatest_fragment>`);
   };
-  mat.customProgramCacheKey = () => 'ink' + px;
+  mat.customProgramCacheKey = () => 'ink3' + px;
   mat.needsUpdate = true;
   return mat;
 }

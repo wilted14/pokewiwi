@@ -180,12 +180,19 @@ export function reliefImage(img) {
       D[i] = v;
     }
     // 2) hauteur : dôme arrondi près du bord + relief léger du dessin (zones claires bombées, traits sombres creusés)
-    const R = Math.max(5, N * 0.075), Hm = new Float32Array(n);
+    const R = Math.max(5, N * 0.075), Hm = new Float32Array(n), Lm = new Float32Array(n);
     for (let i = 0; i < n; i++) {
       if (!D[i]) continue; const t = Math.min(1, D[i] / R), dome = Math.sqrt(1 - (1 - t) * (1 - t));
       const j = i * 4, lum = (d[j] * 0.3 + d[j + 1] * 0.59 + d[j + 2] * 0.11) / 255;
-      Hm[i] = dome * R * 0.85 + (lum - 0.5) * R * 0.12 * t;
+      Hm[i] = dome * R * 0.85; Lm[i] = (lum - 0.5) * R * 0.12 * t;
     }
+    // le dôme est lissé (flou en deux passes, dans la silhouette seulement) : la distance « en chanfrein » y laissait des rayons droits, visibles comme des stries sur le corps du Pokémon
+    { const r = Math.max(2, Math.round(N / 170)), T = new Float32Array(n);
+      for (let pass = 0; pass < 2; pass++) {
+        for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const i = y * N + x; if (!D[i]) continue; let sm = 0, c = 0; for (let k = Math.max(-r, -x); k <= r && x + k < N; k++) if (D[i + k]) { sm += Hm[i + k]; c++; } T[i] = sm / c; }
+        for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const i = y * N + x; if (!D[i]) continue; let sm = 0, c = 0; for (let k = Math.max(-r, -y); k <= r && y + k < N; k++) if (D[i + k * N]) { sm += T[i + k * N]; c++; } Hm[i] = sm / c; }
+      }
+      for (let i = 0; i < n; i++) Hm[i] += Lm[i]; }
     const Hb = new Float32Array(n);   // lissage 3×3
     for (let y = 1; y < N - 1; y++) for (let x = 1; x < N - 1; x++) { const i = y * N + x; Hb[i] = (Hm[i] * 4 + Hm[i - 1] + Hm[i + 1] + Hm[i - N] + Hm[i + N]) / 8; }
     // 3) éclairage
