@@ -1296,7 +1296,7 @@ export function neigeObjective(p, f, room, { npc, door }) {
 
 /* =====================================================================
    LE SANCTUAIRE GIVRELUNE (Route 6) : l'un des trois Pokémon libérés de
-   l'entrepôt de la Team Flichte (Suicune, Meloetta ou Sylveroy) attend ici.
+   l'entrepôt de la Team Flichte (Suicune ou Sylveroy) attend ici.
    Clairière isolée à l'est de la prairie enneigée : lac gelé, pics de glace,
    colonne de lumière visible de très loin. Très dur à capturer ; s'il
    s'enfuit, il revient plus tard.
@@ -1319,7 +1319,8 @@ function legDex() {
   if (!DEX[898]) DEX[898] = { name: 'Sylveroy', types: ['Psy', 'Plante'], stats: { pv: 100, atk: 80, def: 80, spa: 80, spd: 80, spe: 80 }, exp: 250, h: 1.1, kg: 7.7, growth: 'lent', catch: 3, gender: -1, legend: true,
     learn: [[1, 'pound'], [1, 'mega-drain'], [1, 'confusion'], [1, 'growth'], [8, 'life-dew'], [16, 'giga-drain'], [24, 'psyshock'], [32, 'helping-hand'], [40, 'aromatherapy'], [48, 'energy-ball'], [56, 'psychic'], [64, 'leech-seed'], [72, 'heal-pulse'], [80, 'solar-beam'], [88, 'future-sight']].filter(([, m]) => MOVES[m]) };
 }
-function legPick(f) { if (!f.r6leg || !LEG_INFO[f.r6leg]) f.r6leg = [245, 648, 898][Math.floor(Math.random() * 3)]; return f.r6leg; }
+// (Meloetta n'attend plus ici : la seule qu'on puisse capturer est la chromatique des hautes herbes du Col de l'Émerveillement, avant la Ligue)
+function legPick(f) { if (!f.r6leg || !LEG_INFO[f.r6leg] || f.r6leg === 648) f.r6leg = [245, 898][Math.floor(Math.random() * 2)]; return f.r6leg; }
 
 function buildSanctuaire(g) {
   const { x, z, r } = LEG, y = neigeH(x, z);

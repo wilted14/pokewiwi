@@ -86,7 +86,7 @@ function emote(w, ch, col = '#e23b3b', sec = 1.3) {
   w.emoT = sec; w.emoAge = 0;
 }
 export function makeWild(isl, spec, pos, legend) {
-  const shiny = rand() < CFG.shinyChance, alpha = !legend && rand() < CFG.alphaChance;
+  const shiny = spec.shiny ?? (rand() < CFG.shinyChance), alpha = !legend && rand() < CFG.alphaChance;   // (spec.shiny : chromatique imposé, pour un Pokémon unique)
   const sizeClass = legend ? 'normal' : alpha ? (rand() < 0.5 ? 'grand' : 'geant') : rollSize();
   const level = spec.lv ? Math.round(lerp(spec.lv[0], spec.lv[1], rand())) + (alpha ? 3 : 0) : legend ? isl.levels[1] + 5 : Math.min(100, Math.round(lerp(isl.levels[0], isl.levels[1], rand())) + (alpha ? 12 : 0));
   const hReal = legend ? monHeight(spec.dex) : monHeight(spec.dex) * SIZES[sizeClass].scale * (alpha ? 1.15 : 1) * (0.98 + rand() * 0.04);
@@ -96,7 +96,7 @@ export function makeWild(isl, spec, pos, legend) {
   sprite.scale.set(size, size, 1); sprite.renderOrder = 4; scene.add(sprite);
   const shadow = new THREE.Mesh(shadowGeo, shadowMat); shadow.scale.setScalar(size * 0.55); shadow.renderOrder = 3; scene.add(shadow);
   let aura = null;
-  if (legend || shiny || alpha) { aura = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: legend ? '#9fd8ff' : alpha ? '#ff3b3b' : '#ffe680', transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending })); aura.scale.setScalar(size * 1.6); scene.add(aura); }
+  if (legend || shiny || alpha) { aura = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: spec.aura || (legend ? '#9fd8ff' : alpha ? '#ff3b3b' : '#ffe680'), transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending })); aura.scale.setScalar(size * 1.6); scene.add(aura); }
   const w = {
     isl, mon: { ...spec, level, legend: !!legend, alpha, shiny, sizeClass }, shiny, alpha, legend: !!legend, size, hReal, tex, sprite, shadow, aura,
     home: pos.clone(), pos: pos.clone(), target: pos.clone(), timer: 1 + rand() * 3, state: 'idle', facing: 1,
@@ -124,6 +124,17 @@ export function populatePatches(isl, player) {
   for (const pt of isl.patches) {
     // les Pokémon s'en vont au bout d'une à deux minutes (s'ils ne sont pas en combat) : d'autres espèces prennent leur place
     for (const w of wilds.filter(w => w.patch === pt && w.state !== 'encounter')) { const age = G.time - (w.born || 0), life = w.life || 90; if (age > life && (camera.position.distanceTo(w.pos) > 30 || age > life * 1.5)) removeWild(w); }
+    // un Pokémon UNIQUE (un seul dans tout le jeu) : il attend dans ses herbes tant qu'il n'a pas été capturé ; battu ou enfui, il revient un peu plus tard
+    const U = pt.unique;
+    if (U) {
+      const cur = wilds.find(w => w.unique === U);
+      if (U.done()) { if (cur && cur.state !== 'encounter') removeWild(cur); }
+      else if (!cur && G.time >= (U.backAt || 0)) {
+        let x = 0, z = 0, ok = false;
+        for (let k = 0; k < 20 && !ok; k++) { const a = rand() * TAU, d = Math.sqrt(rand()) * pt.r * 0.5; x = pt.x + Math.cos(a) * d; z = pt.z + Math.sin(a) * d; ok = !(pt.ok ? !pt.ok(x, z) : isl.blocked && isl.blocked(x, z)) && !hitsObstacle(isl, x, z, 1.2); }
+        if (ok) { const w = makeWild(isl, { ...U.spec, lv: U.lv, shiny: true, aura: '#ffe680' }, new THREE.Vector3(x, isl.heightFn(x, z), z), true); w.unique = U; }
+      }
+    }
     const have = wilds.filter(w => w.patch === pt).length;
     for (let i = have; i < pt.count; i++) {
       const here = new Set(wilds.filter(w => w.patch === pt).map(w => w.mon.dex));
@@ -308,7 +319,7 @@ export function updateWilds(dt, trainerPos, ctx = null) {
     w.shadow.scale.setScalar(w.size * (w.wide ?? 0.6) * 0.75 * (w.shrink ?? 1) * (w.fly ? 0.7 : 1));
     if (w.emo && w.emo.visible) w.emo.position.set(w.pos.x, w.pos.y + s * breathe * (w.feet ?? 0.96) + hop + hover + 0.7 + w.size * 0.12, w.pos.z);
     if (w.aura) { w.aura.position.copy(w.sprite.position); w.aura.material.opacity = (0.35 + Math.sin(t * 3) * 0.15) * (w.fade ?? 1) * (w.shrink ?? 1); }
-    if (w.shiny && !w.legend && rand() < dt * 0.8) sparkle(w.sprite.position, w.size * 0.5, '#fff2a0', 6);
+    if (w.shiny && (!w.legend || w.unique) && rand() < dt * 0.8) sparkle(w.sprite.position, w.size * 0.5, '#fff2a0', 6);
     if (w.alpha && rand() < dt * 0.6) sparkle(w.sprite.position, w.size * 0.5, '#ff4a4a', 4, 2);
   }
   updateFx(dt);
@@ -411,9 +422,9 @@ export function runAnims(dt) { const list = anims.splice(0); for (const f of lis
 
 export function fleeWild(w) {
   return new Promise(res => {
-    let t = 0; Sound.cry(w.legend);
+    let t = 0; Sound.cry(w.legend); if (w.unique) w.unique.backAt = G.time + 90;
     const step = dt => { t += dt; w.fade = Math.max(0, 1 - t * 1.6); w.pos.y += dt * 3; if (t < 0.7) anims.push(step); else { removeWild(w); res(); } };
     anims.push(step);
   });
 }
-export function captureDone(w) { removeWild(w); }
+export function captureDone(w) { if (w.unique) { if (w.caught) w.unique.caught(); else w.unique.backAt = G.time + 90; } removeWild(w); }

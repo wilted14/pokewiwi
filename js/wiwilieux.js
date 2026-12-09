@@ -43,7 +43,9 @@ export function buildLieux(p) {
   // les légendaires de l'aventure
   for (const [dex, info] of [[378, 'la stèle en braille du froid'], [377, 'la stèle en braille de la roche'], [379, 'la stèle en braille de l\'acier']]) add(dex, '⭐', 'Ruines ensablées · Route 7', info);
   const f = (p && p.adv && p.adv.flags) || {};
-  for (const dex of f.r6leg ? [f.r6leg] : [245, 648, 898]) add(dex, '⭐', 'Sanctuaire de glace · Route 6', f.r6leg ? 'sur l\'autel de glace' : 'un seul des trois apparaît, au hasard');
+  const r6 = f.r6leg && (f.r6leg !== 648 || f.r6legPris) ? f.r6leg : 0;
+  for (const dex of r6 ? [r6] : [245, 898]) add(dex, '⭐', 'Sanctuaire de glace · Route 6', r6 ? 'sur l\'autel de glace' : 'un seul des deux apparaît, au hasard');
+  add(648, '✨', "Col de l'Émerveillement · Route Victoire", 'chromatique · une seule dans tout le jeu · dernières hautes herbes avant la Ligue');
   // starters et fossiles
   for (const dex of [906, 909, 912]) add(dex, '🎁', 'Labo du Prof. Fougère', 'Pokémon de départ (un au choix)');
   for (const [id, dex] of Object.entries(FOSSILS)) add(dex, '🦴', 'Maître des fossiles', `à partir du ${ITEMS[id] ? ITEMS[id].name : 'fossile'}`);

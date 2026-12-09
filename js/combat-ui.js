@@ -685,7 +685,7 @@ export async function startBattle(w) {
   X.Sound.cry(w.legend);
   if (w.shiny) { X.Sound.shiny(); sparkle(w.sprite.position, w.size * 0.6, '#fff2a0', 24); }
   const nm = UP(wildMon.name);
-  await say(w.legend ? `Le légendaire ${nm} apparaît !` : w.alpha ? `Un ${nm} ALPHA sauvage apparaît ! Il a l'air redoutable…` : w.shiny ? `✨ Un ${nm} chromatique sauvage apparaît ! ✨` : `Un ${nm} sauvage apparaît !`, 700);
+  await say(w.legend ? (w.shiny ? `✨ ${nm} chromatique apparaît ! Il n'en existe qu'une seule… ✨` : `Le légendaire ${nm} apparaît !`) : w.alpha ? `Un ${nm} ALPHA sauvage apparaît ! Il a l'air redoutable…` : w.shiny ? `✨ Un ${nm} chromatique sauvage apparaît ! ✨` : `Un ${nm} sauvage apparaît !`, 700);
   if (!S) return;
   // comme dans un vrai jeu Pokémon : ton Pokémon est envoyé tout de suite, puis ATTAQUE / POKÉMON / SAC / FUITE
   if (B) {

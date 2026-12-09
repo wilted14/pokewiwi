@@ -238,6 +238,8 @@ export function liguePatches() {
   const ok = (x, z) => !ligueBlocked(x - A.RX, z - A.RZ) && ligueWD(x - A.RX, z - A.RZ) < -0.8;
   GRASS_A.forEach(([u, v, r], i) => { const lx = LG.x + u, lz = LG.z + v; A.REGION.patches.push({ lx, lz, x: A.RX + lx, z: A.RZ + lz, r, lv: i < 3 ? [66, 70] : i < 6 ? [68, 72] : [70, 74], spawns: plaine, count: r >= 16 ? 4 : 3, ok }); });
   GRASS_B.forEach(([u, v, r]) => { const lx = LG.x + u, lz = LG.z + v; A.REGION.patches.push({ lx, lz, x: A.RX + lx, z: A.RZ + lz, r, lv: [74, 78], spawns: col, count: 3, ok }); });
+  // LA Meloetta chromatique : une seule dans tout le jeu, dans les dernières hautes herbes avant le Conseil des 4. Une fois capturée (drapeau meloShiny), elle ne revient plus jamais.
+  A.REGION.patches[A.REGION.patches.length - 1].unique = { spec: mon(648, 's', 'legend', 1), lv: [78, 78], done: () => !!F().meloShiny, caught: () => { F().meloShiny = true; } };
 }
 
 /* =====================================================================
