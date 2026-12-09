@@ -40,7 +40,7 @@ import { NORD_Z, initNeige, neigeWD, neigeH, aeroFlat, neigeBlocked, neigeSurfac
 import { initSable, sablePatches, buildSable, sableSync, sableUpdate, sableNpcs, sableWalkers, sableObjective } from './sable.js';
 import { initQG, buildQG, qgSync, qgUpdate, qgNpcs, qgWalkers, qgObjective, qgSceneChars } from './qg.js';
 import { woodBridge, bridgeEnds, pontFloor, pontBlocked } from './ponts.js';
-import { LIGUE_X, ligueLawn, initLigue, ligueH, ligueWD, ligueBlocked, ligueZone, ligueGround, ligueGateWD, ligueRidge, ligueFenceSkip, liguePatches, buildLigue, ligueSync, ligueUpdate, ligueNpcs, ligueObjective } from './ligue.js';
+import { LIGUE_X, ligueLawn, initLigue, ligueH, ligueWD, ligueBlocked, ligueZone, ligueGround, ligueGateWD, bourgUnderMtn, ligueFenceSkip, liguePatches, buildLigue, ligueSync, ligueUpdate, ligueNpcs, ligueObjective } from './ligue.js';
 import { initFossiles, fossileNpcs, buildFossiles, fossilesUpdate } from './fossiles.js';
 import { wiwidexLines, checkWiwidex } from './wiwidex.js';
 import { loadGazon, initGazon, updateGazon } from './gazon.js';
@@ -105,7 +105,6 @@ function heightLocal(lx, lz) {
   if (lx < -280 && lz > -260) { const pd = plateauD(lx, lz); if (pd < 80) h += PLAT_H * (1 - smooth(14, 80, pd)); }   // plateau de Castelmijot, entouré de sommets
   // rivière de la Route 2 (on la traverse par le pont)
   const rv = Math.abs(lz - RIVER_Z); if (rv < 8 && lz < -380) h -= smooth(8, 3.5, rv) * 3.4;   // (la rivière coule aussi SOUS le pont)
-  if (lz > 296 && lz < NORD_Z) h += ligueRidge(lx, lz);   // la colline à laquelle s'adosse la porte de la Ligue
   h -= gareDip(lx, lz);   // ruisseau et bassins de Lacsérène
   h = aeroFlat(lx, lz, h);   // l'aérodrome est tout plat
   const e = Math.hypot(lx / (lx < 0 ? 560 : 360), (lz + 230) / 720);
@@ -246,6 +245,7 @@ function buildNature(group) {
   const add = (type, lx, lz, sc, opts = {}) => {
     const q = pickNature(type, R); if (!q) return;
     const h = heightLocal(lx, lz), ck = Math.floor(lx / 120) + ',' + Math.floor(lz / 120), tree = type === 'pine' || type === 'broad' || type === 'grandArbre', bourg = tree && type !== 'grandArbre' && inStyled(lx, lz), key = q.name + (opts.tint || '') + '@' + ck + (bourg ? '#bourg' : '');
+    if (tree && opts.skip) { R(); return; }   // arbre écarté (sous une montagne) : même tirage au hasard, le reste de la forêt ne bouge pas
     if (tree) { const cd = cableDist(lx, lz); if (cd < 9) { R(); return; } if (cd < 110) CABLE_TREES.push([RX + lx, h, RZ + lz, sc]); }   // pas d'arbre sous le téléphérique (la cabine passerait dedans) ; on tire quand même le hasard pour garder le reste de la forêt identique
     let b = batches.get(key); if (!b) batches.set(key, b = { parts: q.parts, ms: [], tint: opts.tint, cast: opts.cast !== false, ck, tree, name: q.name, pine: type === 'pine', bourg });
     if (bourg) VILLAGE.trees.push([RX + lx, h - 0.2, RZ + lz, (Math.abs(lx * 12.9898 + lz * 78.233) % TAU), sc]);
@@ -254,10 +254,11 @@ function buildNature(group) {
   };
   // forêts sur les collines qui bordent les chemins (murs naturels comme dans Pokémon)
   for (let lx = -590; lx <= 380; lx += 8) for (let lz = -920; lz <= 410; lz += 8) {
-    const x = lx + (R() - 0.5) * 7, z = lz + (R() - 0.5) * 7, d = wdist(x, z), h = heightLocal(x, z);
-    if (d < 2.5 || h < 2 || h > 60) continue;
+    // h0 : la hauteur d'avant le remplacement de la colline de la porte par une montagne. Les choix au hasard se font dessus, pour que la forêt reste la même partout ailleurs.
+    const x = lx + (R() - 0.5) * 7, z = lz + (R() - 0.5) * 7, d = wdist(x, z), h = heightLocal(x, z), h0 = h + (z > 296 && z < NORD_Z ? smooth(300.5, 314, z) * smooth(80, 34, Math.abs(x)) * smooth(388, 352, z) * 26 : 0);
+    if (d < 2.5 || h0 < 2 || h0 > 60) continue;
     const dens = d < 16 ? 0.62 : d < 45 ? 0.2 : 0.05; if (R() > dens) continue;
-    add(h > 26 && R() < 0.6 ? 'pine' : 'broad', x, z, 0.85 + R() * 0.5, { col: d < 6 ? 0.7 : 0 });
+    add(h0 > 26 && R() < 0.6 ? 'pine' : 'broad', x, z, 0.85 + R() * 0.5, { col: d < 6 ? 0.7 : 0, skip: bourgUnderMtn(x, z, h + 2.5) });   // (rien sous les montagnes de la porte de la Ligue)
   }
   // buissons, fleurs et rochers le long des chemins
   for (let i = 0; i < 2300; i++) {
@@ -464,7 +465,7 @@ const TERR = { x0: -608, x1: 388, z0: -958, z1: 458 };
 /** colline herbeuse hors des chemins (sol « pierre » pour les pas) : ni ville, ni neige, ni plage, ni pente de falaise */
 function hillGrass(lx, lz) {
   if (lx < TERR.x0 || lx > TERR.x1 || lz < TERR.z0 || lz > Math.min(TERR.z1, NORD_Z - 20)) return false;
-  const h = heightLocal(lx, lz); if (h < 2.2 || h > 140) return false;
+  const h = heightLocal(lx, lz); if (h < 2.2 || h > 140 || bourgUnderMtn(lx, lz, h)) return false;
   return Math.hypot(heightLocal(lx + 1, lz) - heightLocal(lx - 1, lz), heightLocal(lx, lz + 1) - heightLocal(lx, lz - 1)) / 2 < 1.6;
 }
 const HCOV = { chunks: [], all: [], k: -1 };

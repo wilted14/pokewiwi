@@ -156,8 +156,6 @@ export const PORTE = { x: 0, z: 300.5 };
 const rectD = (px, pz, [x0, x1, z0, z1]) => { const dx = Math.max(x0 - px, 0, px - x1), dz = Math.max(z0 - pz, 0, pz - z1); return Math.hypot(dx, dz); };
 /** le parvis de la porte : on peut s'avancer jusqu'aux battants */
 export const ligueGateWD = (lx, lz) => rectD(lx, lz, [-4.6, 4.6, 289, 297.2]);
-/** la colline derrière la porte : un surcroît de relief auquel elle s'adosse */
-export const ligueRidge = (lx, lz) => smooth(300.5, 314, lz) * smooth(80, 34, Math.abs(lx)) * smooth(388, 352, lz) * 26;
 /** pas de clôture devant la porte */
 export const ligueFenceSkip = (lx, lz) => Math.abs(lx) < 13 && lz > 286;
 
@@ -181,22 +179,40 @@ const MTS = [
   ['chaine', -1500, -900, 1900, 2.1, 1.5, -40], ['chaine', 1500, -700, 1900, 4, 1.5, -40], ['chaine', 0, -2200, 2200, 0.6, 1.6, -40],
 ];
 let MT = [];
-const mtsIndex = () => { MT = MTS.map(([k, u, v, s, ry, sy, y]) => ({ k, u, v, s, ry, sy, y, c: Math.cos(ry), sn: Math.sin(ry), r: s * Math.hypot(0.5, MONTS[k].rz) })); };
+const mtIndex = L => L.map(([k, u, v, s, ry, sy, y]) => ({ k, u, v, s, ry, sy, y, c: Math.cos(ry), sn: Math.sin(ry), r: s * Math.hypot(0.5, MONTS[k].rz) }));
+const mtsIndex = () => { MT = mtIndex(MTS); };
 mtsIndex();
 /** altitude de la surface des montagnes au-dessus du point (u, v) ; -1e9 s'il n'y en a pas */
-function mtnTop(u, v) {
+const topOf = (L, u, v) => {
   let top = -1e9;
-  for (const m of MT) { const dx = u - m.u, dz = v - m.v; if (dx * dx + dz * dz > m.r * m.r) continue; const h = montagneH(m.k, (dx * m.c - dz * m.sn) / m.s, (dx * m.sn + dz * m.c) / m.s); if (h > 0.004) top = Math.max(top, m.y + h * m.s * m.sy); }
+  for (const m of L) { const dx = u - m.u, dz = v - m.v; if (dx * dx + dz * dz > m.r * m.r) continue; const h = montagneH(m.k, (dx * m.c - dz * m.sn) / m.s, (dx * m.sn + dz * m.c) / m.s); if (h > 0.004) top = Math.max(top, m.y + h * m.s * m.sy); }
   return top;
-}
+};
+function mtnTop(u, v) { return topOf(MT, u, v); }
 /** vrai si une montagne recouvre le sol en ce point (rien n'y pousse) */
 const underMtn = (u, v, h) => mtnTop(u, v) > h + 0.3;
 /* mise au point (console) : remplace la liste des montagnes et les reconstruit */
 export function ligueMonts(list) { if (list) { MTS.length = 0; MTS.push(...list); mtsIndex(); if (LS.g) mountains(LS.g); } return { MTS, mtnTop, Hh, wdPlain, riverD, ridgeD, fallK, FALLS }; }
 
+/* ---------- côté Bourg-Pépère : la porte s'adosse à de vraies montagnes (elles remplacent l'ancienne colline du terrain) ---------- */
+/* [modèle, x, z (coordonnées locales de la région), largeur, rotation, étirement vertical, altitude de la base] */
+const MTS_B = [
+  ['mont', 0, 363, 140, -1.57, 1.3, -14.3],   // le massif auquel la porte s'adosse : grand axe en travers, pied enterré, façade juste derrière la muraille
+];
+let MTB = mtIndex(MTS_B);
+/** vrai si une montagne de la porte recouvre le sol en ce point (rien n'y pousse) */
+/** vrai sous les montagnes de la porte, et dans la bande juste derrière la muraille (un arbre y passait ses branches à travers les battants) */
+export function bourgUnderMtn(lx, lz, h) { return lz > 270 && Math.abs(lx) < 300 && ((lz > 297.5 && lz < 311 && Math.abs(lx) < 38) || topOf(MTB, lx, lz) > h + 0.3); }
+function bourgMountains(group) {
+  for (const o of LS.montsB) group.remove(o); LS.montsB.length = 0;
+  for (const [k, x, z, sc, ry, sy, y] of MTS_B) { const m = montagne(k, sc, sy); if (!m) continue; m.position.set(A.RX + x, y, A.RZ + z); m.rotation.y = ry; m.updateMatrixWorld(); group.add(m); LS.montsB.push(m); }
+}
+/* mise au point (console) : remplace la liste et reconstruit */
+export function bourgMonts(list) { if (list) { MTS_B.length = 0; MTS_B.push(...list); MTB = mtIndex(MTS_B); if (LS.gB) bourgMountains(LS.gB); } return { MTS_B, top: (x, z) => topOf(MTB, x, z) }; }
+
 const W = (u, v) => A.L(LG.x + u, LG.z + v);                                       // point du monde, au sol
 const Hh = (u, v) => ligueH(LG.x + u, LG.z + v);
-const LS = { g: null, monts: [], fx: [], vis: false, gate: null, gateIn: null, busy: false, clouds: [], whenDefs: [], flames: [], vets: [] };
+const LS = { g: null, gB: null, monts: [], montsB: [], fx: [], vis: false, gate: null, gateIn: null, busy: false, clouds: [], whenDefs: [], flames: [], vets: [] };
 export function initLigue(api) { A = api; }
 const F = () => { try { return A.F() || {}; } catch (e) { return {}; } };
 const npc = id => A.ADV.byId && A.ADV.byId[id];
@@ -545,6 +561,7 @@ function makeGate() {
 function gateBourg(group) {
   const gt = makeGate(), y = A.heightLocal(PORTE.x, 296.5) - 0.6;
   gt.g.position.set(A.RX + PORTE.x, y, A.RZ + PORTE.z); gt.g.rotation.y = Math.PI; group.add(gt.g); LS.gate = gt;
+  LS.gB = group; bourgMountains(group);   // les montagnes auxquelles la porte s'adosse
   for (const s of [-1, 1]) { A.solid(s * 11, PORTE.z, 8.4, 7); A.solid(s * 23.5, PORTE.z + 0.6, 18, 4.4); LS.gateFlames = (LS.gateFlames || []).concat(flameAt(group, A.RX + s * 11, y + 19.9, A.RZ + PORTE.z, 1.6)); }
   A.REGION.boxes.push({ x0: A.RX - 7.2, x1: A.RX + 7.2, z0: A.RZ + PORTE.z - 1.4, z1: A.RZ + PORTE.z + 3 });   // les battants (fermés ou non : derrière, c'est le tunnel)
   A.ADV.signs.push({ x: A.RX, z: A.RZ + 296.4, r: 2.6, prompt: 'Examiner la grande porte', act: async () => {
