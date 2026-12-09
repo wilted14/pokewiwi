@@ -136,6 +136,7 @@ export function initCombat(ctx) {
   for (const id of ['teamModal', 'dexModal']) $(id).addEventListener('pointerdown', e => { if (e.target.id === id) X.closeModal(id); });
   $('bTabs').querySelectorAll('button').forEach(b => b.addEventListener('click', () => { if (!S || S.busy || b.disabled) return; X.Sound.blip(); if (b.dataset.t === 'run') return tryFlee(); if (S.forced && b.dataset.t !== 'mons') return; S.tab = b.dataset.t; S.sub = null; renderMenu(); }));
   $('bMsg').addEventListener('click', () => { if (S && S.busy) S.skip = true; });
+  $('bMsg').addEventListener('mousedown', e => e.preventDefault());   // pas de texte surligné en bleu quand on clique vite
   $('bCamReset').addEventListener('click', () => { if (S) S.orbitT = { ...S.orbit0 }; });
   camInput();
 }
@@ -963,7 +964,7 @@ function endInner(restore) {
 export function battleKey(e) {
   if (!S) return false;
   const ok = e.code === 'Space' || e.code === 'Enter';
-  if (S.busy) { if (ok && !e.repeat) S.skip = true; return true; }
+  if (S.busy) { if ((ok || e.code === 'KeyE') && !e.repeat) S.skip = true; return true; }   // E passe aussi le message en cours, comme dans les dialogues
   // touche gardée enfoncée, ou appui fait pour passer le dernier message : ça ne lance pas une attaque sans qu'on l'ait choisie
   if (ok && (e.repeat || performance.now() - (S.menuAt || 0) < 500)) return true;
   if (S.tab === 'fight' && S.B) {

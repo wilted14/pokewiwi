@@ -3,13 +3,13 @@
    - grande boîte de texte centrée en bas, nom du personnage, texte qui
      s'écrit lettre par lettre, ▼ pour continuer
    - choix (Oui / Non, liste) affichés au-dessus de la boîte
-   Touches : Espace / Entrée / E ou clic = continuer ; ↑ ↓ pour les choix
+   Touches : Espace / Entrée / E (la touche « parler ») ou clic = continuer ; touche gardée enfoncée = le texte défile vite ; ↑ ↓ pour les choix
    ===================================================================== */
 import { Sound } from './audio.js';
 
 const $ = id => document.getElementById(id);
 export const DLG = { open: false, speed: 1 };   // speed : 0.5 lent, 1 normal, 2 rapide
-let advance = null, typing = false, skip = false, choice = null;
+let advance = null, typing = false, skip = false, choice = null, heldAt = 0;
 
 document.body.insertAdjacentHTML('beforeend', `
 <div id="dlg" class="hidden">
@@ -17,10 +17,11 @@ document.body.insertAdjacentHTML('beforeend', `
   <div class="dlg-box" id="dlgBox">
     <div class="dlg-name" id="dlgName"></div>
     <p class="dlg-text" id="dlgText"></p>
-    <span class="dlg-next" id="dlgNext">▼</span>
+    <span class="dlg-next" id="dlgNext"><kbd data-k="act">E</kbd> ▼</span>
   </div>
 </div>`);
 $('dlgBox').addEventListener('click', () => next());
+$('dlg').addEventListener('mousedown', e => e.preventDefault());   // des clics rapides ne surlignent plus le texte en bleu (double-clic = sélection d'un mot)
 
 function next() {
   if (choice) return;
@@ -80,10 +81,11 @@ export function dialogKey(e) {
   if (choice) {
     if (['ArrowUp', 'KeyW'].includes(e.code)) choice.up();
     else if (['ArrowDown', 'KeyS'].includes(e.code)) choice.down();
-    else if (['Enter', 'Space', 'KeyE'].includes(e.code)) choice.ok();
+    else if (['Enter', 'Space', 'KeyE'].includes(e.code)) { if (!e.repeat) choice.ok(); }   // jamais avec une touche restée enfoncée : on ne répond pas à une question sans l'avoir lue
     else if (e.code === 'Escape') choice.cancel();
     e.preventDefault(); return true;
   }
-  if (['Enter', 'Space', 'KeyE'].includes(e.code) && !e.repeat) { e.preventDefault(); next(); }
+  // un appui = la suite ; touche gardée enfoncée = le texte défile (un pas toutes les 110 ms : fin de l'écriture, puis réplique suivante)
+  if (['Enter', 'Space', 'KeyE'].includes(e.code)) { e.preventDefault(); const t = performance.now(); if (!e.repeat || t - heldAt > 110) { heldAt = t; next(); } }
   return true;
 }
