@@ -39,11 +39,12 @@ import { PL, PLANET_X, planetH, planetWD, planetBlocked, planetZone, planetGroun
 import { NORD_Z, initNeige, neigeWD, neigeH, aeroFlat, neigeBlocked, neigeSurface, neigeGround, neigeZone, neigeFenceSkip, neigePatches, buildNeige, neigeSync, neigeUpdate, neigeNpcs, neigeWalkers, neigeObjective } from './neige.js';
 import { initSable, sablePatches, buildSable, sableSync, sableUpdate, sableNpcs, sableWalkers, sableObjective } from './sable.js';
 import { initQG, buildQG, qgSync, qgUpdate, qgNpcs, qgWalkers, qgObjective, qgSceneChars } from './qg.js';
-import { woodBridge } from './ponts.js';
+import { woodBridge, bridgeEnds, pontFloor, pontBlocked } from './ponts.js';
 import { LIGUE_X, ligueLawn, initLigue, ligueH, ligueWD, ligueBlocked, ligueZone, ligueGround, ligueGateWD, ligueRidge, ligueFenceSkip, liguePatches, buildLigue, ligueSync, ligueUpdate, ligueNpcs, ligueObjective } from './ligue.js';
 import { initFossiles, fossileNpcs, buildFossiles, fossilesUpdate } from './fossiles.js';
 import { wiwidexLines, checkWiwidex } from './wiwidex.js';
 import { loadGazon, initGazon, updateGazon } from './gazon.js';
+import { loadMontagnes, montagne, MONTS, montagnesUpdate } from './montagnes.js';
 import { preloadArenaDeco, decorateArenas } from './arenes-deco.js';
 
 let X = null;
@@ -103,7 +104,7 @@ function heightLocal(lx, lz) {
   if (d > 0) h += smooth(0, 38, d) * (9 + 14 * (0.5 + 0.5 * fbm(lx * 0.015 + 3, lz * 0.015, 3))) + Math.max(0, d - 45) * 0.22;
   if (lx < -280 && lz > -260) { const pd = plateauD(lx, lz); if (pd < 80) h += PLAT_H * (1 - smooth(14, 80, pd)); }   // plateau de Castelmijot, entouré de sommets
   // rivière de la Route 2 (on la traverse par le pont)
-  const rv = Math.abs(lz - RIVER_Z); if (rv < 8 && lz < -380 && !onBridge(lx, lz)) h -= smooth(8, 3.5, rv) * 3.4;
+  const rv = Math.abs(lz - RIVER_Z); if (rv < 8 && lz < -380) h -= smooth(8, 3.5, rv) * 3.4;   // (la rivière coule aussi SOUS le pont)
   if (lz > 296 && lz < NORD_Z) h += ligueRidge(lx, lz);   // la colline à laquelle s'adosse la porte de la Ligue
   h -= gareDip(lx, lz);   // ruisseau et bassins de Lacsérène
   h = aeroFlat(lx, lz, h);   // l'aérodrome est tout plat
@@ -121,11 +122,12 @@ function floorAt(x, z) { let y = -Infinity; for (const f of FLOORS) { const dx =
 const REGION = {
   id: 'lumibrise', name: 'Région de Lumibrise', onName: 'à Lumibrise', biome: 'prairie', x: RX, z: RZ, R: 330, lim: 420, limX: 620, limZ: 940,
   colliders: [], boxes: [], islets: [], shape: {}, levels: [2, 6], spawns: [], patches: [], noItems: true,
-  heightFn: (x, z) => { const lx = x - RX, lz = z - RZ, h = heightLocal(lx, lz); return Math.max(onBridge(lx, lz) ? Math.max(h, bridgeDeck()) : h + paveLift(lx, lz), floorAt(x, z)); },   // sur le pont, on marche SUR les planches
+  heightFn: (x, z) => { const lx = x - RX, lz = z - RZ, h = heightLocal(lx, lz); return Math.max(onBridge(lx, lz) ? Math.max(h, bridgeDeck()) : h + paveLift(lx, lz), floorAt(x, z), pontFloor(x, z)); },   // sur le pont, on marche SUR les planches
   walkable: (x, z) => { const lx = x - RX, lz = z - RZ; if (lx < LIGUE_X) return wdist(lx, lz) <= 1.5;   // (la rivière de la région ne coule pas sur la Route Victoire : sans ça, le pont suspendu renvoyait le joueur en arrière)
-    return wdist(lx, lz) <= 1.5 && !(Math.abs(lz - RIVER_Z) < 4.6 && lz < -380 && !onBridge(lx, lz)) && !inSea(lx, lz); },
+    return wdist(lx, lz) <= 1.5 && !(Math.abs(lz - RIVER_Z) < 4.6 && lz < -380 && !onBridge(lx, lz)) && !inSea(lx, lz) && !pontBlocked(x, z); },
   blocked: (x, z) => {
     const lx = x - RX, lz = z - RZ;
+    if (pontBlocked(x, z)) return true;   // les côtés des ponts : on y entre par les bouts
     if (lx > PLANET_X) return planetBlocked(lx, lz);
     if (lx < LIGUE_X) return ligueBlocked(lx, lz);
     if (wdist(lx, lz) > 1.5 || inSea(lx, lz)) return true;
@@ -2084,6 +2086,7 @@ function river(group) {
   const dark = mat('#573820'), wb = woodBridge(18, 6.4, 1.8); wb.g.position.y = 0.225; g.add(wb.g);
   for (const sx of [-1, 1]) for (const z of [-3.2, 3.2]) box(g, 0.7, 5.4, 0.7, dark, sx * 3.7, -1.2, z);
   addFloor(RX + bx, RZ + bz, 0.12, 3.5, 9, by + 0.225 + wb.top, wb.rise);
+  bridgeEnds(g, { wx: RX + bx, wz: RZ + bz, yaw: 0.12, half: 9, hw: 3.2, pw: 6.9, y0: 0.225 + wb.top, yWorld: by + 0.225 + wb.top, ground: (x, z) => heightLocal(x - RX, z - RZ) });   // culées et rampes : le pont touche terre
 }
 function chantier(group) {
   const purple = mat('#6b2fa0'), lime = mat('#b6ff3a', { emissive: '#7aff1a', emissiveIntensity: 0.25 }), white = mat('#f4f4f4'), red = mat('#d8302a');
@@ -2975,7 +2978,7 @@ export async function buildRegion(ctx) {
      la vidéo continue, le texte de chargement avance). ADV.loadT garde la durée de chaque étape (ms). */
   ADV.loadT = {}; let lastT = performance.now();
   const T = async (label, next) => { const now = performance.now(); ADV.loadT[label] = Math.round(now - lastT); (ADV.loadAt = ADV.loadAt || {})[label] = Math.round(now); if (next && X.progress) X.progress(next); await new Promise(r => setTimeout(r, 0)); lastT = performance.now(); };
-  await loadSignFont(); await loadCentreModel(); await loadLaboModel(); await loadGazon();
+  await loadSignFont(); await loadCentreModel(); await loadLaboModel(); await loadGazon(); await loadMontagnes();
   preloadArenaDeco();   // modèles 3D du décor des arènes (poly.pizza) : chargés pendant le reste de la construction
   await Promise.all([buildInteriors(), loadMedieval(), loadVie()]);
   await T('modeles', 'Les grottes…');
@@ -3203,7 +3206,7 @@ export function updateAdventure(dt, p) {
     { const isl = !area && p.island && p.island !== REGION && p.island.gazonCtx ? p.island : null;   // sur une île verte : le gazon la suit, son herbe procédurale est masquée
       GAZON_ISL.isl = isl && p.mode !== 'boat' ? isl : null;
       updateGazon(p.tpos.x, p.tpos.z, !CABLE.ride && (isl ? p.mode !== 'boat' : !area && p.island === REGION && p.mode !== 'boat' && VILLAGE.style !== 'ancien'), isl ? isl.gazonCtx : GAZON_REGION); }   // en téléphérique : pas de gazon (il suivrait la cabine en l'air)
-    cullChunks(p); cullZones(camera.position, !area); cullFar(); hillCoverUpdate(!area && p.island === REGION && VILLAGE.style !== 'ancien'); G.fogD = area ? 0 : (p.mode === 'boat' || (p.island && p.island !== REGION)) ? 0.00034 : 0.0021;   // brume de distance : les lointains se fondent dans le ciel
+    cullChunks(p); cullZones(camera.position, !area); cullFar(); montagnesUpdate(); hillCoverUpdate(!area && p.island === REGION && VILLAGE.style !== 'ancien'); G.fogD = area ? 0 : (p.mode === 'boat' || (p.island && p.island !== REGION)) ? 0.00034 : 0.0021;   // brume de distance : les lointains se fondent dans le ciel
     if (ADV.fogD != null) G.fogD = ADV.fogD;   // vol au-dessus des nuages : on voit loin
   } else if (p && !ADV.active) {   // mode libre (îles) : gazon 3D sur les îles vertes
     const isl = p.island && p.island.gazonCtx ? p.island : null;

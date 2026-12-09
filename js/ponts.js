@@ -56,3 +56,59 @@ export function woodBridge(length, width, ky = 2) {
     const pl = new THREE.Mesh(new THREE.BoxGeometry(width + 0.5 + (i % 3) * 0.12, 0.14, step - 0.07), mats[(i * 7 + (i >> 1)) % 4]); pl.position.set(0, y + 0.02, z); pl.rotation.x = -Math.atan(slope); pl.rotation.y = Math.sin(i * 12.9) * 0.02; pl.castShadow = pl.receiveShadow = true; g.add(pl); }
   return { g, rise, top: 0.09 };
 }
+
+/* =====================================================================
+   LES ABORDS DES PONTS
+   Un pont ne flotte pas : à chaque bout, une culée de pierre s'enfonce dans la berge et une rampe de planches
+   descend jusqu'à la terre ferme (on la monte à pied, pontFloor). Sur les côtés, on ne passe ni à travers
+   les lisses ni sous le tablier (pontBlocked) : on entre sur un pont par ses bouts, pas autrement.
+   ===================================================================== */
+const RAMPES = [], LISSES = [], PIERRE = new Map();
+const pierre = col => { if (!PIERRE.has(col)) PIERRE.set(col, new THREE.MeshStandardMaterial({ color: col, roughness: 0.95, flatShading: true })); return PIERRE.get(col); };
+let PLANCHES = null;
+
+/** hauteur de marche sur la rampe d'un pont (−Infinity ailleurs) — coordonnées du monde */
+export function pontFloor(x, z) {
+  let y = -Infinity;
+  for (const f of RAMPES) { const dx = x - f.cx, dz = z - f.cz, al = (f.s * dx + f.c * dz) * f.sg; if (al < f.a0 - 0.4 || al > f.a1 || Math.abs(f.c * dx - f.s * dz) > f.hw) continue; const fy = f.y - Math.max(0, al - f.a0) * f.k; if (fy > y) y = fy; }
+  return y;
+}
+/** les côtés d'un pont (lisses, dessous du tablier, flancs des rampes) : infranchissables — coordonnées du monde */
+export function pontBlocked(x, z) {
+  for (const f of LISSES) { const dx = x - f.cx, dz = z - f.cz, al = f.s * dx + f.c * dz; if (al < f.a0 || al > f.a1) continue; const lat = Math.abs(f.c * dx - f.s * dz); if (lat >= f.l0 && lat <= f.l1) return true; }
+  return false;
+}
+
+/**
+ * Pose les abords d'un pont.
+ * parent : groupe dont l'origine est au milieu du pont et dont l'axe z (local) suit le pont
+ * wx, wz, yaw : milieu et cap du pont dans le monde · half : demi-longueur · hw : demi-largeur praticable
+ * y0 : hauteur de marche aux bouts dans le repère de parent · yWorld : la même, dans le monde
+ * ground(x, z) : hauteur du terrain (monde) · pw : largeur des planches · stone : teinte des culées · planks : matériaux des planches
+ * Renvoie [rampe du bout −z, rampe du bout +z] (longueurs).
+ */
+export function bridgeEnds(parent, { wx, wz, yaw = 0, half, hw, y0 = 0.09, yWorld, ground, pw = hw * 2 + 0.5, stone = '#8d877c', planks = null, rail = 1.2, slope = 0.22, th = 0.14 }) {
+  const s = Math.sin(yaw), c = Math.cos(yaw), W = pw + 0.5, sm = pierre(stone), runs = [];
+  if (!planks) planks = PLANCHES || (PLANCHES = ['#c9935a', '#b07a45', '#bf8850', '#a36f3c'].map(col => new THREE.MeshStandardMaterial({ color: col, roughness: 0.9 })));
+  for (const sg of [-1, 1]) {
+    // jusqu'où descendre pour retrouver la terre ferme, au milieu comme sur les deux bords
+    const gAt = (d, lat) => ground(wx + s * (half + d) * sg + c * lat, wz + c * (half + d) * sg - s * lat);
+    let run = 12; for (let d = 0; d <= 12; d += 0.25) if (Math.min(gAt(d, 0), gAt(d, hw), gAt(d, -hw)) >= yWorld - d * slope - 0.02) { run = d; break; }
+    run += 0.7; runs.push(run);
+    const end = new THREE.Group(); end.position.z = half * sg; if (sg < 0) end.rotation.y = Math.PI; parent.add(end);   // ici, +z regarde vers la terre
+    const deep = run * slope + 3.6, add = m => { m.castShadow = m.receiveShadow = true; end.add(m); return m; };
+    // la culée : un massif de pierre sous le bout du tablier, enfoncé dans la berge
+    add(new THREE.Mesh(new THREE.BoxGeometry(W, deep, 2), sm)).position.set(0, y0 - th - 0.04 - deep / 2, -1);
+    // la rampe : un coin de pierre qui plonge dans le sol…
+    const geo = new THREE.BoxGeometry(W, 1, run), P = geo.attributes.position;
+    for (let i = 0; i < P.count; i++) P.setY(i, P.getY(i) > 0 ? y0 - th - 0.01 - (P.getZ(i) + run / 2) * slope : y0 - th - 0.04 - deep);
+    geo.computeVertexNormals();
+    add(new THREE.Mesh(geo, sm)).position.z = run / 2;
+    // … habillé des mêmes planches que le tablier
+    const n = Math.max(1, Math.round(run / 0.92)), step = run / n, ang = Math.atan(slope);
+    for (let i = 0; i < n; i++) { const d = (i + 0.5) * step, pl = add(new THREE.Mesh(new THREE.BoxGeometry(pw + (i % 3) * 0.12, th, step / Math.cos(ang) - 0.07), planks[(i * 7 + (i >> 1) + 1) % planks.length])); pl.position.set(0, y0 - th / 2 - d * slope, d); pl.rotation.x = ang; }
+    RAMPES.push({ cx: wx, cz: wz, c, s, sg, hw: hw + 0.05, a0: half, a1: half + run, y: yWorld, k: slope });
+  }
+  LISSES.push({ cx: wx, cz: wz, c, s, l0: hw, l1: hw + rail, a0: -(half + runs[0]), a1: half + runs[1] });
+  return runs;
+}

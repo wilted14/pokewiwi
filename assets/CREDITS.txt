@@ -226,3 +226,11 @@ Modifications : modèles recentrés et mis à l'échelle par le jeu, matériaux 
   https://sketchfab.com/3d-models/gravel-ground-module-scan-dry-2-6ef549171a894560ad5d70cfad87343e — licence CC-BY-4.0
 - Touffes basses au bord des chemins : « Stylised Low Poly Grass & Ground Cover » par Varvara (krauchankavarvara)
   https://sketchfab.com/3d-models/stylised-low-poly-grass-ground-cover-97bdb26e29214b5090f71990502648a0 — licence CC-BY-4.0
+
+Montagnes de la Route Victoire et du Col (assets/montagnes/, versions allégées et refermées pour le web — voir assets/montagnes/license.txt) :
+- mont.glb / mont.jpg — « Mountain » par WeSVa (WSVideoCarta) — licence Sketchfab Standard
+  https://sketchfab.com/3d-models/mountain-d9d25e9d0712430082b2d88bda20e0a1
+- pic.glb / pic.jpg — « Peak, cliff, mountain, rock » par Metazeon — licence CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+  https://sketchfab.com/3d-models/peak-cliff-mountain-rock-77809d638bc74232b10c564b178a0570 (modifié : relief reprojeté sur une grille, texture refaite d'un seul tenant, modèle refermé en miroir)
+- chaine.glb / chaine.jpg — « Mountain Range 01 » par solararchitect — licence CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+  https://sketchfab.com/3d-models/mountain-range-01-6dff907d427f4c9f8d301075f8019c82 (modifié : allégé, bords fondus dans le sol)

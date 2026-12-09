@@ -18,7 +18,7 @@ import { shake } from './feel.js';
 import { teamOf, healAll } from './combat-ui.js';
 import { startDuoBattle } from './duo.js';
 import { loadPolys, poly } from './polyprops.js';
-import { woodBridge } from './ponts.js';
+import { woodBridge, bridgeEnds } from './ponts.js';
 import { pickNature, lodTrees, NATURE } from './nature.js';
 import { BADGES } from './badges.js';
 import { VETERANS } from './ligue-equipes.js';
@@ -27,6 +27,7 @@ import { buildSalles, sallesNpcs, sallesUpdate, sallesObjective, sallesSync, CAV
 import { antiTile } from './anti-repetition.js';
 import { softGrassTex } from './village.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { montagne, montagneH, MONTS } from './montagnes.js';
 
 let A = null;
 const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -62,7 +63,7 @@ const GRASS_A = [[-54, 238, 16], [26, 200, 14], [-62, 152, 16], [64, 134, 16], [
 const RIVER = [[-124, 98], [-70, 92], [-22, 100], [10, 87], [40, 84], [82, 96], [112, 92]];
 const LAKE = [128, 92, 24];
 const BRIDGE_A = [[24.2, 97], [30.2, 74]];       // le pont de rondins sur la rivière
-const WATER_Y = 10.7, DECK_A = 12.75;
+const WATER_Y = 10.7, DECK_A = 12.35;
 /* --- le Col de l'Émerveillement --- */
 const PATH_B = [[0, -304], [-16, -330], [8, -360], [0, -392]];
 const COL_DISCS = [[0, -304, 14], [-30, -340, 15], [27, -366, 14]];
@@ -84,7 +85,7 @@ const CONN = MEADOWS.map(([x, z, r]) => {
 }).filter(Boolean);
 const connD = (u, v) => { let d = 1e9; for (const [x, z, px, pz] of CONN) d = Math.min(d, segD(u, v, x, z, px, pz)); return d; };
 const onBridgeA = (u, v) => segD(u, v, BRIDGE_A[0][0], BRIDGE_A[0][1], BRIDGE_A[1][0], BRIDGE_A[1][1]) < 2.7;
-const onBridgeB = (u, v) => Math.abs(u) < 3.3 && v < BRIDGE_B[0][1] + 2 && v > BRIDGE_B[1][1] - 2;
+const onBridgeB = (u, v) => Math.abs(u) < 3.3 && v < BRIDGE_B[0][1] + 3.4 && v > BRIDGE_B[1][1] - 3.4;   // (avec les rampes des deux bouts)
 const wdPlain = (u, v) => Math.min(lineD(u, v, PATH_A) - 12, discD(u, v, MEADOWS), connD(u, v) - 9);
 const ridgeD = (u, v) => Math.min(lineD(u, v, PATH_B) - 8, discD(u, v, COL_DISCS), Math.hypot(u - PLATEAU[0], v - PLATEAU[1]) - PLATEAU[2]);
 const wdCol = (u, v) => Math.min(ridgeD(u, v), onBridgeB(u, v) ? -1 : 1e9);
@@ -94,10 +95,12 @@ const fallK = (u, v) => { let k = 0; for (const [x, z] of FALLS) k = Math.max(k,
 function hPlain(u, v) {
   const wd = wdPlain(u, v), rd = riverD(u, v), d = Math.min(wd, rd - 9);
   let h = 12 + fbm(u * 0.02 + 11, v * 0.02, 3) * 0.9;
-  // des collines herbeuses aux formes douces (plus de gradins rocheux qui ressortent) ; une falaise nette derrière chaque cascade
-  if (d > 0) h += lerp(smooth(0, 17, d) * 15, smooth(0, 7, d) * 30, fallK(u, v)) + smooth(10, 52, d) * (41 + 18 * fbm(u * 0.011 + 5, v * 0.011, 3)) + Math.max(0, d - 52) * 0.3;
+  // autour de la plaine : un talus herbeux puis un replat — les montagnes sont des modèles 3D posés dessus (MTS), plus des collines du terrain.
+  // Une falaise nette derrière chaque cascade.
+  if (d > 0) h += lerp(smooth(0, 17, d) * 9, smooth(0, 7, d) * 30, fallK(u, v)) + smooth(8, 46, d) * (5 + 4 * fbm(u * 0.011 + 5, v * 0.011, 3));
   if (rd < 7) h -= smooth(7, 2, rd) * 3.2;        // le lit de la rivière et du lac
-  return h + smooth(-108, -262, v) * 138;          // au nord, le massif de la Victoire
+  // au nord, l'éperon qui monte au Col (la caverne passe dessous) : étroit, sans crête — il disparaît sous les montagnes 3D posées autour
+  return h + smooth(-108, -262, v) * 127 * smooth(150, 64, Math.abs(u));
 }
 /* le socle du Palais : le grand escalier (deux volées et un palier) puis la terrasse, 8 m au-dessus du plateau */
 let MESH = false;                                 // vrai pendant qu'on bâtit le maillage du terrain : le socle est un décor posé dessus
@@ -112,7 +115,8 @@ const podium = (u, v) => {
 function hCol(u, v) {
   const d = ridgeD(u, v);
   if (d <= 0) return COL_Y + (Math.hypot(u - PLATEAU[0], v - PLATEAU[1]) < PLATEAU[2] ? podium(u, v) : fbm(u * 0.04 + 3, v * 0.04, 2) * 0.6 * smooth(0, -5, d));
-  const peaks = Math.pow(clamp(0.5 + 0.5 * fbm(u * 0.013 + 9, v * 0.013 + 2, 4), 0, 1), 2.2) * 190 * smooth(30, 80, d);
+  // seuls les plus hauts pitons (ceux qui portent de la neige) restent du terrain : les autres sommets qui percent les nuages sont des modèles 3D (MTS)
+  const p0 = Math.pow(clamp(0.5 + 0.5 * fbm(u * 0.013 + 9, v * 0.013 + 2, 4), 0, 1), 2.2) * 190 * smooth(30, 80, d), peaks = p0 * smooth(105, 150, p0);
   return COL_Y - smooth(0, 26, d) * 46 - smooth(20, 90, d) * 50 + peaks;
 }
 /** hauteur du sol (coordonnées locales de la région) */
@@ -144,7 +148,7 @@ export function ligueGround(lx, lz) {
 export function ligueLawn(lx, lz) {
   const u = lx - LG.x, v = lz - LG.z; if (v <= -200) return false;
   const wd = wdPlain(u, v); if (wd <= 1.5 || wd > 70 || fallK(u, v) > 0.15 || riverD(u, v) < 4) return false;
-  const h = hPlain(u, v); if (h > 166) return false;
+  const h = hPlain(u, v); if (h > 166 || underMtn(u, v, h)) return false;
   return Math.hypot(hPlain(u + 1, v) - hPlain(u - 1, v), hPlain(u, v + 1) - hPlain(u, v - 1)) / 2 < 1.7;   // jusqu’à ~60° : au-delà c’est la roche
 }
 /* --- la porte, derrière Bourg-Pépère (coordonnées locales de la région) --- */
@@ -157,9 +161,42 @@ export const ligueRidge = (lx, lz) => smooth(300.5, 314, lz) * smooth(80, 34, Ma
 /** pas de clôture devant la porte */
 export const ligueFenceSkip = (lx, lz) => Math.abs(lx) < 13 && lz > 286;
 
+/* ---------- les montagnes (modèles 3D de montagnes.js) ----------
+   Elles REMPLACENT les anciennes collines du terrain autour de la plaine et les pitons verts du Col : le terrain n'y est plus qu'un replat.
+   [modèle, u, v, largeur (m), rotation, étirement vertical, altitude de la base] — la base est toujours sous le sol (aucun bord en l'air) */
+const MTS = [
+  // la plaine, à l'ouest puis à l'est (premier rang, au ras du talus)
+  ['mont', -149, 317, 230, 0.5, 1.1, -17], ['pic', -188, 215, 125, 1.57, 1, 5.7], ['mont', -275, 130, 260, 2.1, 1.1, -10.8], ['pic', -176, 35, 140, 1.82, 1, 5.2], ['mont', -176, -45, 250, 4, 1.15, -19.6], ['pic', 137, 305, 130, -1.77, 1, 7.8], ['mont', 203, 215, 250, 3.4, 1.1, -10.9], ['pic', 273, 130, 150, -1.42, 1, 3.9], ['mont', 225, 45, 200, 1.1, 1.3, -15.5], ['mont', 266, 10, 270, 5.3, 1.15, -13.9],
+  // au sud, derrière la porte
+  ['mont', 0, 441, 260, 1.2, 1.2, -16.7], ['mont', -107, 360, 200, 3, 1.1, -12.2], ['mont', 109, 366, 210, 5, 1.1, -8.9],
+  // le second rang, plus grand et plus loin : il bouche les cols entre les premiers
+  ['mont', -330, 250, 340, 1, 1.3, -28.9], ['pic', -350, 95, 200, 1.57, 1, 12], ['mont', -340, -40, 350, 3.1, 1.3, -30.5], ['mont', 340, 270, 350, 2.2, 1.3, -30], ['pic', 360, 150, 210, -1.57, 1, 11.8], ['mont', 390, -20, 340, 0.3, 1.3, -28.5], ['pic', -180, 470, 190, 0.2, 1, 12.8], ['mont', 40, 500, 360, 4.4, 1.3, -33], ['pic', 220, 450, 180, -0.3, 1, 12.7],
+  // au nord : elles recouvrent l'éperon qui monte au Col, de part et d'autre de la bouche de la caverne
+  ['mont', -76, -193, 220, 0.8, 1.75, -31], ['mont', 76, -178, 230, 3.9, 1.75, -32.5], ['mont', 0, -197, 200, 2.4, 1.9, -28.2], ['mont', -150, -120, 240, 5.6, 1.6, -23.5], ['mont', 160, -120, 250, 2.2, 1.6, -29.4], ['mont', 45, -164, 170, 1.5, 1.8, -21.7], ['mont', -52, -179, 160, 4.9, 1.8, -17], ['pic', -265, -215, 160, 0.15, 1, 14.1], ['pic', 245, -160, 165, -0.2, 1, 14.6], ['mont', 84, -218, 230, 4.6, 1.6, -19.2], ['mont', 165, -262, 240, 3, 1.5, -18.5],
+  // autour du Col et du Palais : leur pied est sous la mer de nuages
+  ['pic', -205, -335, 190, 1.57, 1, 13.2], ['mont', -150, -455, 330, 0.7, 1.35, 0.5], ['pic', -210, -585, 180, 1.87, 1, 44], ['mont', -120, -700, 300, 2.9, 1.35, 6.4], ['mont', 150, -345, 320, 3.3, 1.35, -26.8], ['pic', 215, -470, 200, -1.57, 1, 43], ['mont', 195, -600, 330, 5.1, 1.35, 1.8], ['mont', 0, -781, 380, 1.3, 1.45, -10.4],
+  // au loin dans les nuages
+  ['mont', -430, -380, 420, 4, 1.4, -44.8], ['pic', -440, -620, 230, 1.57, 1, 41.5], ['mont', 440, -430, 430, 2, 1.4, -20.1], ['pic', 430, -690, 240, -1.57, 1, 41], ['pic', -260, -900, 220, 0.3, 1, 42], ['mont', 250, -920, 400, 0.4, 1.4, -11.4],
+  // les chaînes de l'horizon, très loin (vues depuis le Col et le Palais)
+  ['chaine', -1500, -900, 1900, 2.1, 1.5, -40], ['chaine', 1500, -700, 1900, 4, 1.5, -40], ['chaine', 0, -2200, 2200, 0.6, 1.6, -40],
+];
+let MT = [];
+const mtsIndex = () => { MT = MTS.map(([k, u, v, s, ry, sy, y]) => ({ k, u, v, s, ry, sy, y, c: Math.cos(ry), sn: Math.sin(ry), r: s * Math.hypot(0.5, MONTS[k].rz) })); };
+mtsIndex();
+/** altitude de la surface des montagnes au-dessus du point (u, v) ; -1e9 s'il n'y en a pas */
+function mtnTop(u, v) {
+  let top = -1e9;
+  for (const m of MT) { const dx = u - m.u, dz = v - m.v; if (dx * dx + dz * dz > m.r * m.r) continue; const h = montagneH(m.k, (dx * m.c - dz * m.sn) / m.s, (dx * m.sn + dz * m.c) / m.s); if (h > 0.004) top = Math.max(top, m.y + h * m.s * m.sy); }
+  return top;
+}
+/** vrai si une montagne recouvre le sol en ce point (rien n'y pousse) */
+const underMtn = (u, v, h) => mtnTop(u, v) > h + 0.3;
+/* mise au point (console) : remplace la liste des montagnes et les reconstruit */
+export function ligueMonts(list) { if (list) { MTS.length = 0; MTS.push(...list); mtsIndex(); if (LS.g) mountains(LS.g); } return { MTS, mtnTop, Hh, wdPlain, riverD, ridgeD, fallK, FALLS }; }
+
 const W = (u, v) => A.L(LG.x + u, LG.z + v);                                       // point du monde, au sol
 const Hh = (u, v) => ligueH(LG.x + u, LG.z + v);
-const LS = { g: null, fx: [], vis: false, gate: null, gateIn: null, busy: false, clouds: [], whenDefs: [], flames: [], vets: [] };
+const LS = { g: null, monts: [], fx: [], vis: false, gate: null, gateIn: null, busy: false, clouds: [], whenDefs: [], flames: [], vets: [] };
 export function initLigue(api) { A = api; }
 const F = () => { try { return A.F() || {}; } catch (e) { return {}; } };
 const npc = id => A.ADV.byId && A.ADV.byId[id];
@@ -205,7 +242,7 @@ export function buildLigue(group) {
   loadPolys(POLY);
   const g = new THREE.Group(); g.position.set(A.RX, 0, A.RZ); g.visible = false; g.userData.farLim = 1e7; scene.add(g); LS.g = g;   // farLim : visibilité gérée par ligueUpdate
   EXTRA_LANDS.push({ x: A.RX + LG.x, z: A.RZ + LG.z - 190, limX: 290, limZ: 560, heightFn: (x, z) => ligueH(x - A.RX, z - A.RZ) });
-  terrain(g); water(g); bridgeA(g); flora(g); cover(g); pathTufts(g); caveMouths(g); suspension(g); palace(g); clouds(g);
+  terrain(g); water(g); bridgeA(g); flora(g); cover(g); pathTufts(g); mountains(g); caveMouths(g); suspension(g); palace(g); clouds(g);
   // la porte, vue de l'intérieur (toujours ouverte : on revient à Bourg-Pépère par là)
   { const gt = makeGate(); gt.g.position.copy(P3(GATE_IN.u, GATE_IN.v - 4)); gt.g.position.z = LG.z + GATE_IN.v; gt.g.rotation.y = Math.PI; g.add(gt.g); gt.setOpen(1); for (let i = 0; i < 8; i++) gt.lit(i, true); LS.gateIn = gt;
     for (const s of [-1, 1]) flame(g, LG.x + s * 11, gt.g.position.y + 19.4, LG.z + GATE_IN.v, 1.6); }
@@ -317,6 +354,7 @@ function bridgeA(g) {
   const dark = M('#573820', { roughness: 0.9 }), KY = 2, wb = woodBridge(len, 5.6, KY); B.add(wb.g);
   for (const z of [-len / 2 + 5, 0, len / 2 - 5]) for (const s of [-1, 1]) { const top = 1.1 * KY * (1 - (z / (len / 2)) ** 2) - 0.5; cyl(B, 0.38, 0.44, 6.4 + top, dark, s * 2.4, (top - 6.4) / 2, z, 8); }
   A.addFloor(A.RX + LG.x + mu, A.RZ + LG.z + mv, yaw, 2.8, len / 2, DECK_A + wb.top, wb.rise);   // tablier arqué
+  bridgeEnds(B, { wx: A.RX + LG.x + mu, wz: A.RZ + LG.z + mv, yaw, half: len / 2, hw: 2.8, y0: wb.top, yWorld: DECK_A + wb.top, ground: (x, z) => Hh(x - A.RX - LG.x, z - A.RZ - LG.z) });   // culées et rampes : le pont touche terre
 }
 
 /* ---------- arbres, buissons, fleurs, rochers ---------- */
@@ -324,7 +362,7 @@ function flora(g) {
   const R = rng(2026), trees = [], small = new Map(), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
   const mat = (x, y, z, ry, s) => { e.set(0, ry, 0); q.setFromEuler(e); return m4.compose(V3(x, y, z), q, V3(s, s, s)).clone(); };
   const flat = (u, v) => Math.abs(Hh(u + 1.6, v) - Hh(u - 1.6, v)) + Math.abs(Hh(u, v + 1.6) - Hh(u, v - 1.6)) < 1.5;
-  const put = (type, u, v, k = 1) => { const n = pickNature(type, R); if (!n) return false; const it = { name: n.name, m: mat(LG.x + u, Hh(u, v) - 0.12, LG.z + v, R() * TAU, n.k * k) }; if (['broad', 'pine', 'mystic', 'jungle', 'dead'].includes(type)) trees.push(it); else { if (!small.has(n.name)) small.set(n.name, []); small.get(n.name).push(it.m); } return true; };
+  const put = (type, u, v, k = 1) => { if (underMtn(u, v, Hh(u, v) + (type === 'bush' || type === 'fern' || type === 'bloom' || type === 'wisp' ? 0 : 2.5))) return false; const n = pickNature(type, R); if (!n) return false; const it = { name: n.name, m: mat(LG.x + u, Hh(u, v) - 0.12, LG.z + v, R() * TAU, n.k * k) }; if (['broad', 'pine', 'mystic', 'jungle', 'dead'].includes(type)) trees.push(it); else { if (!small.has(n.name)) small.set(n.name, []); small.get(n.name).push(it.m); } return true; };
   // les plaines : de grands arbres au pied des falaises et sur les corniches, quelques-uns dans les prés
   for (let i = 0, t = 0; i < 300 && t < 9000; t++) {
     const u = -170 + R() * 350, v = -108 + R() * 420, wd = wdPlain(u, v), rd = riverD(u, v);
@@ -379,8 +417,9 @@ function cover(g) {
   const R = rng(4242), CHK = 64, chunks = new Map(), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), qy = new THREE.Quaternion(), up = V3(0, 1, 0), nv = V3(), sv = V3(), pv = V3();
   const slope = (u, v) => Math.abs(Hh(u + 1.4, v) - Hh(u - 1.4, v)) + Math.abs(Hh(u, v + 1.4) - Hh(u, v - 1.4));
   const put = (type, u, v, s, tilt = 0.6) => {
+    const h = Hh(u, v); if (underMtn(u, v, h)) return;
     const n = pickNature(type, R); if (!n) return;
-    const h = Hh(u, v); nv.set(Hh(u - 1, v) - Hh(u + 1, v), 2, Hh(u, v - 1) - Hh(u, v + 1)).normalize(); nv.lerp(up, 1 - tilt).normalize();   // un peu couchée selon la pente
+    nv.set(Hh(u - 1, v) - Hh(u + 1, v), 2, Hh(u, v - 1) - Hh(u, v + 1)).normalize(); nv.lerp(up, 1 - tilt).normalize();   // un peu couchée selon la pente
     q.setFromUnitVectors(up, nv).multiply(qy.setFromAxisAngle(up, R() * TAU)); const k = n.k * s;
     m4.compose(pv.set(LG.x + u, h - 0.1, LG.z + v), q, sv.set(k, k * (0.85 + R() * 0.3), k));
     const ck = Math.floor(u / CHK) + ',' + Math.floor(v / CHK); let c = chunks.get(ck); if (!c) chunks.set(ck, c = { u: (Math.floor(u / CHK) + 0.5) * CHK, v: (Math.floor(v / CHK) + 0.5) * CHK, by: new Map() });
@@ -417,6 +456,11 @@ function cover(g) {
     COVER.chunks.push(cg);
   }
   COVER.all = all;
+}
+/* ---------- pose des montagnes 3D (liste MTS, plus haut) ---------- */
+function mountains(g) {
+  for (const o of LS.monts) g.remove(o); LS.monts.length = 0;
+  for (const [k, u, v, sc, ry, sy, y] of MTS) { const m = montagne(k, sc, sy); if (!m) continue; m.position.set(LG.x + u, y, LG.z + v); m.rotation.y = ry; m.updateMatrixWorld(); g.add(m); LS.monts.push(m); }
 }
 /** chaque image (Route Victoire à l'écran) : carrés lointains masqués ; densité selon la qualité graphique */
 function coverUpdate() {
@@ -558,6 +602,7 @@ function suspension(g) {
   }
   { const im = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.9, 1.3), new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.8 }), flags.length), c = new THREE.Color(); flags.forEach(([x, y, z], i) => { fm4.makeRotationY(Math.PI / 2).setPosition(x, y, z); im.setMatrixAt(i, fm4); im.setColorAt(i, c.set(BADGES[i % 8].col)); }); B.add(im); }
   A.addFloor(A.RX + LG.x, A.RZ + LG.z + mid, 0, 3.35, len / 2, Y);
+  { const E = new THREE.Group(); E.position.set(0, 0, mid); B.add(E); bridgeEnds(E, { wx: A.RX + LG.x, wz: A.RZ + LG.z + mid, half: len / 2, hw: 3.35, pw: 6.6, y0: Y, yWorld: Y, th: 0.24, planks: [wood], stone: '#cfc8b8', ground: (x, z) => Hh(x - A.RX - LG.x, z - A.RZ - LG.z) }); }
 }
 
 /* ---------- la mer de nuages ---------- */

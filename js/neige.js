@@ -12,6 +12,7 @@
    ===================================================================== */
 import { THREE, scene, camera, renderer, G, TAU, clamp, lerp, smooth, fbm, canvasTex, monTexture, glowTex, softTex, sparkTex, mulberry32 } from './core.js';
 import { benchModel } from './vie.js';
+import { bridgeEnds } from './ponts.js';
 import { NATURE, NATURE_MAP, lodTrees } from './nature.js';
 import { Sound } from './audio.js';
 import { healAll, startBattle } from './combat-ui.js';
@@ -559,6 +560,7 @@ function buildNord(group) {
     bx(g, BRIDGE.hw * 2, 0.3, BRIDGE.z1 - BRIDGE.z0, plank, BRIDGE.x, yb - 0.15, (BRIDGE.z0 + BRIDGE.z1) / 2);
     for (let z = BRIDGE.z0 + 0.6; z < BRIDGE.z1; z += 1.2) bx(g, BRIDGE.hw * 2 + 0.3, 0.12, 0.9, frost, BRIDGE.x, yb + 0.04, z);
     floorL(BRIDGE.x - BRIDGE.hw, BRIDGE.x + BRIDGE.hw, BRIDGE.z0, BRIDGE.z1, yb);
+    { const mz = (BRIDGE.z0 + BRIDGE.z1) / 2, E = new THREE.Group(); E.position.set(BRIDGE.x, 0, mz); g.add(E); bridgeEnds(E, { wx: A.RX + BRIDGE.x, wz: A.RZ + mz, half: (BRIDGE.z1 - BRIDGE.z0) / 2, hw: BRIDGE.hw, pw: BRIDGE.hw * 2 + 0.3, y0: yb + 0.1, yWorld: yb + 0.1, th: 0.12, planks: [frost], stone: '#b9c4cf', ground: (x, z) => A.heightLocal(x - A.RX, z - A.RZ) }); }   // culées et rampes : le pont touche terre
     for (const s of [-1, 1]) { for (let z = BRIDGE.z0; z <= BRIDGE.z1; z += 4) { cyl(g, 0.13, 0.13, 1.4, plank, BRIDGE.x + s * BRIDGE.hw, yb + 0.6, z, 6); for (let k = 0; k < 2; k++) { const ic = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.6 + Math.random() * 0.6, 5), frost); ic.rotation.x = Math.PI; ic.position.set(BRIDGE.x + s * BRIDGE.hw + (Math.random() - 0.5) * 0.4, yb - 0.6, z + Math.random() * 3); g.add(ic); } }
       const rp = bx(g, 0.08, 0.08, BRIDGE.z1 - BRIDGE.z0, rope, BRIDGE.x + s * BRIDGE.hw, yb + 1.25, (BRIDGE.z0 + BRIDGE.z1) / 2); rp.castShadow = false; }
     // le torrent gelé au fond du ravin

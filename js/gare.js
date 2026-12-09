@@ -9,6 +9,7 @@
    ===================================================================== */
 import { THREE, scene, camera, G, TAU, clamp, lerp, smooth, fbm, canvasTex, monTexture, glowTex, softTex, mulberry32 } from './core.js';
 import { benchModel } from './vie.js';
+import { bridgeEnds } from './ponts.js';
 import { Sound } from './audio.js';
 import { DEX, monSize } from './combat.js';
 import { teamOf, healAll } from './combat-ui.js';
@@ -49,7 +50,7 @@ const DJ = { x: 206, z: -154, w: 32, d: 22 };   // le dojo
 const PATH5 = [[200, 62], [200, 8], [194, -22], [204, -52], [196, -82], [206, -110], [206, -138]];
 const STREAM = [[250, 58], [244, 34], [236, 8], [240, -28], [232, -62], [228, -96], [228, -118]];
 const PONDS = [[186, -128, 7.5], [228, -127, 7.5]];
-const BRIDGE5 = [231, 249, -29.8, -26.2];
+const BRIDGE5 = [234, 246, -29.8, -26.2];
 /** données utiles à la grande carte de la région */
 export const GARE_MAP = { PATH5, DJ, WH, FR, LH };
 
@@ -856,6 +857,7 @@ function buildLac(group) {
   { const y = A.heightLocal(250, 58); for (let i = 0; i < 7; i++) { const a = i / 7 * TAU, r = new THREE.Mesh(new THREE.DodecahedronGeometry(1 + (i % 3) * 0.4, 0), M('#7f8a7a', { flatShading: true })); r.position.set(250 + Math.cos(a) * 2.4, y + 0.3, 58 + Math.sin(a) * 2.4 + 1.5); st.add(r); } colW(250, 60, 2.8); }
   { const bz = (BRIDGE5[2] + BRIDGE5[3]) / 2, x0 = BRIDGE5[0], x1 = BRIDGE5[1], yb = Math.max(A.heightLocal(x0, bz), A.heightLocal(x1, bz)) + 0.25;
     bx(st, x1 - x0, 0.3, BRIDGE5[3] - BRIDGE5[2], wood, (x0 + x1) / 2, yb, bz); floorRect(x0, x1, BRIDGE5[2], BRIDGE5[3], yb + 0.15);
+    { const E = new THREE.Group(); E.position.set((x0 + x1) / 2, 0, bz); E.rotation.y = Math.PI / 2; st.add(E); bridgeEnds(E, { wx: A.RX + (x0 + x1) / 2, wz: A.RZ + bz, yaw: Math.PI / 2, half: (x1 - x0) / 2, hw: (BRIDGE5[3] - BRIDGE5[2]) / 2, pw: BRIDGE5[3] - BRIDGE5[2], y0: yb + 0.15, yWorld: yb + 0.15, th: 0.3, planks: [wood], ground: (x, z) => A.heightLocal(x - A.RX, z - A.RZ) }); }   // culées et rampes : la passerelle touche terre
     for (const s of [-1, 1]) { bx(st, x1 - x0, 0.14, 0.14, red, (x0 + x1) / 2, yb + 1.1, bz + s * 1.75); for (let x = x0; x <= x1; x += 3) bx(st, 0.18, 1.1, 0.18, red, x, yb + 0.6, bz + s * 1.75); } }
   for (const [x, z, r] of PONDS) {
     const y = A.heightLocal(x, z) + 0.9; const w = new THREE.Mesh(new THREE.CircleGeometry(r + 0.6, 40).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#7fd4ee', transparent: true, opacity: 0.78, roughness: 0.05, metalness: 0.2, emissive: '#1f5a7a', emissiveIntensity: 0.3 })); w.position.set(A.RX + x, y, A.RZ + z); w.material.userData = { noToon: true }; w.userData.noToon = true; group.add(w);
