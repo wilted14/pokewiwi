@@ -14,7 +14,7 @@ import { Sound } from './audio.js';
 import { sparkle } from './wild.js';
 import { shake } from './feel.js';
 import { teamOf, healAll, ppMax } from './combat-ui.js';
-import { levelCap } from './regles.js';
+import { scaleCap } from './regles.js';
 import { maxHp as maxHpFn, MOVES as MV } from './combat.js';
 import { startDuoBattle, updateDuo, initDuo, isDuo, VGC_LEVEL } from './duo.js';
 import { makeForeuse, drillRide, drillSong, initForeuse } from './foreuse.js';
@@ -1219,7 +1219,7 @@ async function shortRide(down) {
 
 /* --- les combats Duo du QG --- */
 /** l'équipe d'un dresseur, au niveau voulu par rapport au plafond actuel du joueur (cap + lv) */
-const leveled = (tr, lv, tier) => ({ ...tr, tier, team: tr.team.map(x => ({ ...x, level: Math.max(5, Math.min(100, levelCap(A.P()) + lv)) })) });
+const leveled = (tr, lv, tier) => ({ ...tr, tier, team: tr.team.map(x => ({ ...x, level: Math.max(5, Math.min(100, scaleCap(A.P()) + lv)) })) });
 /** l'équipe a-t-elle besoin de soins (PV, K.O., statut, PP) ? */
 const teamHurt = () => teamOf(A.P()).some(m => m.hp < maxHpOf(m) || m.status || m.moves.some(x => x.pp < ppMax(x)));
 /** Toji, au quai devant le QG : il soigne l'équipe (pas de Centre Pokémon sous terre, inutile de remonter à la surface !) */

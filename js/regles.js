@@ -24,5 +24,7 @@ export function levelCap(p) {
   if (!p || !p.adv || !p.adv.flags) return LEAGUE_CAP;
   const a = nextArena(p);
   if (a) return maxLevelCap[a] || LEAGUE_CAP;
-  return p.adv.flags.ligue ? LEAGUE_CAP : PRE_LEAGUE_CAP;   // huit badges : plafond au niveau du Maître (88) tant que la Ligue n'est pas vaincue
+  return LEAGUE_CAP;   // huit badges : plus aucun plafond, on peut monter jusqu'au niveau 100 avant même la Ligue
 }
+/** niveau de référence des dresseurs qui se règlent sur le joueur (QG Flichte) : comme le plafond, mais sans bondir à 100 dès le 8e badge */
+export function scaleCap(p) { const cap = levelCap(p); return cap < LEAGUE_CAP || !p || !p.adv || !p.adv.flags || p.adv.flags.ligue ? cap : PRE_LEAGUE_CAP; }

@@ -812,7 +812,6 @@ async function hallOfFame() {
     if (w) w.char.play('talk');
     await say('Maître WiWi', 'J\'ai imaginé chaque épreuve de ce monde. Je n\'avais pas imaginé que quelqu\'un les surmonterait aussi bien. Bravo, {nom}.');
     await say('Maître WiWi', 'Mais une histoire ne s\'arrête pas au générique. Complète le WiWiDex : le Charme WiWi et les Îles Célestes n\'attendent que le Maître.');
-    await say(null, '🔓 Le plafond de niveau est levé : tes Pokémon peuvent désormais atteindre le niveau 100.');
     if (w) w.char.play('wave');
     await say('Maître WiWi', 'Le téléporteur, là, à ta droite, te ramène à Bourg-Pépère. Va voir ta maman : elle doit être morte d\'inquiétude… et de fierté.');
     await say(null, '— PokeWiwi — Un monde imaginé par WiWi. Merci d\'avoir joué jusqu\'au bout !');
