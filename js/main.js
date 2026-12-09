@@ -220,6 +220,7 @@ function openSlots() {
     }
     row.appendChild(btns); box.appendChild(row);
   });
+  $('slotImport').onclick = () => importSlot();
   openModal('slotModal');
 }
 /* Exporter / importer une aventure : un fichier que le joueur garde (copie de secours, autre PC, autre navigateur,
@@ -247,7 +248,8 @@ function readSaveFile(txt) {
   if (typeof s.player.cfg.pseudo !== 'string' || !s.adv || typeof s.adv !== 'object') return 'bad';
   delete s.badPos; return s;
 }
-function importSlot(i) {
+/** Importe un fichier dans l'emplacement visé ; sans emplacement visé : le premier libre, sinon on demande lequel remplacer */
+function importSlot(vise = -1) {
   const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.json,application/json';
   inp.addEventListener('change', async () => {
     const f = inp.files && inp.files[0]; if (!f) return;
@@ -256,7 +258,14 @@ function importSlot(i) {
     const s = readSaveFile(txt);
     if (s === 'newer') { toast('⚠️ Cette sauvegarde vient d’une version plus récente du jeu : mets d’abord le jeu à jour.', 6000); return; }
     if (s === 'bad') { toast('⚠️ Ce fichier n’est pas une sauvegarde PokeWiwi.', 4500); return; }
-    if (!slotFree(i) && !confirm(`Remplacer la sauvegarde de l’emplacement ${i + 1} par ce fichier ?`)) return;
+    let i = vise;
+    if (i < 0) i = SLOT_KEYS.findIndex((_, k) => slotFree(k));
+    if (i < 0) {
+      const r = prompt(`Les ${SLOT_KEYS.length} emplacements sont déjà pris.\nDans lequel mettre l’aventure de ${s.player.cfg.pseudo} ? Tape 1, 2 ou 3.\n\nElle remplacera l’aventure qui s’y trouve.`);
+      if (r == null) return;
+      i = parseInt(r, 10) - 1;
+      if (!(i >= 0 && i < SLOT_KEYS.length)) { toast('⚠️ Importation annulée : il fallait taper 1, 2 ou 3.', 4500); return; }
+    } else if (!slotFree(i) && !confirm(`Remplacer la sauvegarde de l’emplacement ${i + 1} par ce fichier ?`)) return;
     try { const old = localStorage.getItem(SLOT_KEYS[i]); if (old) localStorage.setItem(SLOT_KEYS[i] + '.bak', old); localStorage.setItem(SLOT_KEYS[i], JSON.stringify(s)); }
     catch { toast('⚠️ Importation impossible : l’espace de stockage du navigateur est plein.', 5000); return; }
     Sound.blip(); openSlots(); renderHomeSave(); if (readAdvSave()) $('tsNew').classList.remove('hidden');
