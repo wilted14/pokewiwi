@@ -87,6 +87,7 @@ async function buildRoom(id, idx, def) {
    le sol à y = 0 ; les meubles nommés deviennent des obstacles. Les murs du modèle n'ont qu'une face (vers
    l'intérieur) : vus de dehors ils disparaissent, la caméra voit donc toujours dans la pièce. */
 const modelCache = new Map();
+const roomModel = src => { if (!modelCache.has(src)) modelCache.set(src, loader.loadAsync(src).then(x => x.scene).catch(e => { console.warn('Pièce 3D', src, e); return null; })); return modelCache.get(src); };
 /** recolore une texture pixel par pixel (en HSL) ; mise en cache, partagée par toutes les pièces qui l'utilisent */
 const recolorCache = new Map();
 function recolorTex(tex, fn) {
@@ -170,8 +171,7 @@ function encloseModelRoom(g, room, M0, { x0, x1, z0, z1, xl, xr, gap, walls }) {
 }
 async function buildModelRoom(id, def, ox, oz, oy, g) {
   const M0 = def.model;
-  if (!modelCache.has(M0.src)) modelCache.set(M0.src, loader.loadAsync(M0.src).then(x => x.scene).catch(e => { console.warn('Pièce 3D', M0.src, e); return null; }));
-  const base = await modelCache.get(M0.src); if (!base) return null;
+  const base = await roomModel(M0.src); if (!base) return null;
   const src = base.clone(true);
   for (const n of M0.hide || []) { const o = src.getObjectByName(n); if (o) o.visible = false; }
   src.traverse(m => { if (!m.isMesh) return; m.castShadow = m.receiveShadow = true; const mt = m.material = m.material.clone(); mt.side = THREE.FrontSide; mt.roughness = 0.85; mt.metalness = 0; if (mt.map) { mt.map.magFilter = THREE.NearestFilter; mt.map.needsUpdate = true; if (M0.recolor) mt.map = recolorTex(mt.map, M0.recolor); } });
@@ -805,6 +805,8 @@ export async function buildInteriors() {
   // boîte noire autour des pièces : on ne voit pas le reste du monde depuis l'intérieur
   const voidBox = new THREE.Mesh(new THREE.BoxGeometry(6400, 500, 500), new THREE.MeshBasicMaterial({ color: '#100c0a', side: THREE.BackSide, fog: false }));
   voidBox.position.set(BASE.x + 2700, BASE.y + 150, BASE.z); voidBox.userData.noToon = true; voidBox.visible = false; scene.add(voidBox); ROOMS._void = voidBox;
+  // tous les meubles et toutes les pièces 3D sont demandés d'un coup : un par un, le site en ligne attendait ~10 s de plus (250 allers-retours à la file)
+  for (const def of Object.values(DEFS)) { for (const f of def.furn || []) furn(f[0]); if (def.model) roomModel(def.model.src); }
   let i = 0; for (const [id, def] of Object.entries(DEFS)) await buildRoom(id, i++, def);
   // éclairage doux d'intérieur (déplacé dans la pièce où l'on se trouve)
   const lamp = new THREE.PointLight('#ffe2b8', 0, 70, 1.4); scene.add(lamp); ROOMS._lamp = lamp;

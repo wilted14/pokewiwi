@@ -2439,16 +2439,19 @@ buildAtelierUI();
 const model3DPromise = Promise.resolve();
 const LT = window.__chargement = { debut: performance.now() };   // durée de chaque étape du chargement (ms), pour le débogage
 buildClouds(); addGradePass(GradeShader);
-buildWorld((k, name) => { $('loadBar').style.width = Math.round(k * 92) + '%'; $('loadText').textContent = k < 1 ? `Création de ${name}…` : 'Construction du port…'; }).then(async () => {
+/* avancement du chargement : la barre ET le texte de l'écran titre (« Chargement de la région… 42 % »), pour qu'on voie que ça avance */
+const tsLoadTxt = document.querySelector('#titleScreen .ts-load span'); let loadN = 0;
+function loadStep(k, text) { const pc = Math.min(99, Math.round(k * 100)); $('loadBar').style.width = pc + '%'; if (text) $('loadText').textContent = text; if (tsLoadTxt) tsLoadTxt.textContent = `Chargement de la région… ${pc} %`; }
+buildWorld((k, name) => loadStep(k * 0.2, k < 1 ? `Création de ${name}…` : 'Construction du port…')).then(async () => {
   LT.monde = Math.round(performance.now() - LT.debut);
   await model3DPromise;
   await new Promise(r => setTimeout(r, 0));
   { const t = performance.now(); buildPort(); LT.port = Math.round(performance.now() - t); }
   // tout ce qui appartient à l'ancien mode Archipel (îles, port, coffres) : masqué pendant l'aventure (gros gain de fluidité)
   for (const o of scene.children) if (!(o.isLight || o.isCamera || o.isSprite || o.isPoints || (o.layers.mask & 2) || o === sky || o === water || o === seabed)) ARCHI.push(o);
-  $('loadText').textContent = 'Construction de la région de Lumibrise…';
+  loadStep(0.22, 'Construction de la région de Lumibrise…');
   LT.t1 = performance.now();
-  await buildRegion({ progress: t => { $('loadText').textContent = t; }, cur, toast, saveGame, updateHUD: f => updateHUD(f), openShop, confetti, blocked: () => uiBlocked(), snapCam,
+  await buildRegion({ progress: t => loadStep(0.22 + 0.74 * Math.min(1, ++loadN / 11), t), cur, toast, saveGame, updateHUD: f => updateHUD(f), openShop, confetti, blocked: () => uiBlocked(), snapCam,
     giveBoat: () => { const p = cur(); moorAtBrume(p); Sound.jingle('item'); toast('⛵ Tu as un bateau ! Il t’attend au bout du ponton.', 4200); },
     openShipyard: () => openAdvShipyard(),
     boatStyle: () => cur().cfg.style || 'classique',
@@ -2458,7 +2461,7 @@ buildWorld((k, name) => { $('loadBar').style.width = Math.round(k * 92) + '%'; $
   onCapButton(() => openCap());
   { const t0 = performance.now(); buildOccluders(); OCC.ms = Math.round(performance.now() - t0); }   // grille anti-murs de la caméra, préparée pendant le chargement
   // les « recettes » de dessin de la carte graphique (shaders) sont préparées maintenant, en tâche de fond, au lieu de figer la première image du jeu
-  $('loadText').textContent = 'Préparation de la carte graphique…'; await new Promise(r => setTimeout(r, 0));
+  loadStep(0.97, 'Préparation de la carte graphique…'); await new Promise(r => setTimeout(r, 0));
   { const t0 = performance.now(); try { await Promise.race([renderer.compileAsync(scene, camera), new Promise(r => setTimeout(r, 10000))]); } catch { } LT.shaders = Math.round(performance.now() - t0); }
   $('loadBar').style.width = '100%';
   previewShip = createShip(defaultCfg(0)); previewShip.cfg.sailArt2 = previewShip.cfg.sailArt;
