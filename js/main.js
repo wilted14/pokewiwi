@@ -2040,6 +2040,9 @@ function titleLaunch() {
   snd.addEventListener('click', e => { e.stopPropagation(); Sound.unlock(); vidSound(); setTimeout(sndCheck, 400); });
   const sndT = setInterval(() => { sndCheck(); if (ts.classList.contains('hidden')) clearInterval(sndT); }, 700); setTimeout(sndCheck, 1500);
   $('tsNew').addEventListener('click', () => titleGo('new')); $('tsSlots').addEventListener('click', () => { Sound.init(); Sound.blip(); openSlots(); }); $('tsModes').addEventListener('click', () => titleGo('modes'));
+  // version à télécharger (zip Windows, fabriqué par outils/telechargement/faire-zip.cjs) : proposée seulement sur le site, sur un PC Windows
+  if (/Windows/.test(navigator.userAgent) && !/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && !matchMedia('(pointer: coarse)').matches) { const dl = $('tsDl'); dl.classList.remove('hidden');
+    dl.addEventListener('click', () => { if (confirm("Télécharger PokeWiwi pour Windows ? (zip d'environ 330 Mo)\n\nEnsuite : extrais le zip, ouvre le dossier PokeWiwi et double-clique sur « Jouer ».\nAttention : la version téléchargée a ses propres sauvegardes, séparées de celles du site.")) location.href = 'https://github.com/wilted14/pokewiwi/releases/download/telechargement/PokeWiwi.zip'; }); }
   addEventListener('keydown', e => { if (!TITLE.go && !ts.classList.contains('hidden') && !openModals.has('slotModal') && (e.code === 'Enter' || e.code === 'Space' || e.code === 'NumpadEnter')) { e.preventDefault(); e.stopImmediatePropagation(); titleGo('start'); } }, true);
 }
 $('advNewBtn').addEventListener('click', () => { if (!pickNewSlot()) return; Sound.init(); Sound.blip(); openCreate(); });
