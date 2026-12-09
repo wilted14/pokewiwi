@@ -212,11 +212,57 @@ function openSlots() {
       const nw = el('button', 'chip', '✨ Nouvelle'); nw.addEventListener('click', () => { if (!confirm(`Remplacer l’aventure de l’emplacement ${i + 1} (${s.player.cfg.pseudo}) ?`)) return; slot = i; bakAt = 0; closeModal('slotModal'); titleGo('new', true); });
       const del = el('button', 'chip', '🗑️'); del.title = 'Effacer';
       del.addEventListener('click', () => { if (!confirm(`Effacer l’aventure de l’emplacement ${i + 1} (${s.player.cfg.pseudo}) ? Une copie de secours est gardée jusqu’à la prochaine partie dans cet emplacement.`)) return; try { localStorage.setItem(SLOT_KEYS[i] + '.bak', localStorage.getItem(SLOT_KEYS[i])); localStorage.removeItem(SLOT_KEYS[i]); } catch { } openSlots(); renderHomeSave(); });
-      btns.append(nw, del);
+      const ex = el('button', 'chip', '📤 Exporter'); ex.title = 'Enregistrer cette aventure dans un fichier'; ex.addEventListener('click', () => exportSlot(i));
+      btns.append(nw, ex, del);
+    } else {
+      const im = el('button', 'chip', '📥 Importer'); im.title = 'Charger une aventure depuis un fichier exporté'; im.addEventListener('click', () => importSlot(i));
+      btns.appendChild(im);
     }
     row.appendChild(btns); box.appendChild(row);
   });
   openModal('slotModal');
+}
+/* Exporter / importer une aventure : un fichier que le joueur garde (copie de secours, autre PC, autre navigateur,
+   passage du site à la version téléchargée). Le fichier contient la sauvegarde telle qu'elle est rangée dans le navigateur. */
+function exportSlot(i) {
+  const s = readAdvSave(i); if (!s) { toast('⚠️ Rien à exporter dans cet emplacement.'); return; }
+  delete s.badPos;
+  const d = new Date(), p2 = n => String(n).padStart(2, '0');
+  const nom = String(s.player.cfg.pseudo || '').normalize('NFD').replace(/[^A-Za-z0-9_-]+/g, '').slice(0, 24) || 'partie';
+  const blob = new Blob([JSON.stringify({ jeu: 'PokeWiwi', type: 'sauvegarde-aventure', format: 1, date: d.toISOString(), save: s })], { type: 'application/json' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `PokeWiwi-${nom}-${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}.json`;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  Sound.blip(); toast('📤 Aventure exportée : garde bien ce fichier, il sert à la retrouver ailleurs.', 4500);
+}
+// un fichier reçu de quelqu'un d'autre reste une donnée : on en retire les chevrons pour qu'aucun texte ne puisse devenir du HTML
+const cleanSave = o => typeof o === 'string' ? o.replace(/[<>]/g, '') : Array.isArray(o) ? o.map(cleanSave)
+  : o && typeof o === 'object' ? Object.fromEntries(Object.entries(o).map(([k, v]) => [k.replace(/[<>]/g, ''), cleanSave(v)])) : o;
+/** Lit le texte d'un fichier : une aventure prête à ranger, ou 'newer' / 'bad' */
+function readSaveFile(txt) {
+  let o = null; try { o = JSON.parse(txt); } catch { return 'bad'; }
+  const brut = o && typeof o === 'object' && o.jeu === 'PokeWiwi' && o.save ? o.save : o;   // fichier exporté, ou sauvegarde nue
+  if (!brut || typeof brut !== 'object') return 'bad';
+  const s = parseAdv(JSON.stringify(cleanSave(brut)));
+  if (!s || typeof s !== 'object') return s === 'newer' ? 'newer' : 'bad';
+  if (typeof s.player.cfg.pseudo !== 'string' || !s.adv || typeof s.adv !== 'object') return 'bad';
+  delete s.badPos; return s;
+}
+function importSlot(i) {
+  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.json,application/json';
+  inp.addEventListener('change', async () => {
+    const f = inp.files && inp.files[0]; if (!f) return;
+    if (f.size > 8e6) { toast('⚠️ Ce fichier est trop gros pour être une sauvegarde PokeWiwi.', 4500); return; }
+    let txt = ''; try { txt = await f.text(); } catch { }
+    const s = readSaveFile(txt);
+    if (s === 'newer') { toast('⚠️ Cette sauvegarde vient d’une version plus récente du jeu : mets d’abord le jeu à jour.', 6000); return; }
+    if (s === 'bad') { toast('⚠️ Ce fichier n’est pas une sauvegarde PokeWiwi.', 4500); return; }
+    if (!slotFree(i) && !confirm(`Remplacer la sauvegarde de l’emplacement ${i + 1} par ce fichier ?`)) return;
+    try { const old = localStorage.getItem(SLOT_KEYS[i]); if (old) localStorage.setItem(SLOT_KEYS[i] + '.bak', old); localStorage.setItem(SLOT_KEYS[i], JSON.stringify(s)); }
+    catch { toast('⚠️ Importation impossible : l’espace de stockage du navigateur est plein.', 5000); return; }
+    Sound.blip(); openSlots(); renderHomeSave(); if (readAdvSave()) $('tsNew').classList.remove('hidden');
+    toast(`📥 Aventure de ${s.player.cfg.pseudo} importée dans l’emplacement ${i + 1}.`, 4500);
+  });
+  inp.click();
 }
 function saveGame(manual) {
   if (ADV.active) {
