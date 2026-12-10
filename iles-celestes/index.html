@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maquette — Îles Célestes</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  #ecran { display: block; width: 100vw; height: 100vh; image-rendering: pixelated; cursor: pointer; }
+  #aide { position: fixed; left: 0; right: 0; bottom: 6px; text-align: center; font: 600 15px "Barlow Condensed", system-ui, sans-serif; color: rgba(255,255,255,.72); text-shadow: 0 1px 3px #000; pointer-events: none; letter-spacing: .3px; transition: opacity .4s; }
+  #aide b { color: #ffd84a; font-weight: 700; }
+  #credit { display: block; margin-top: 1px; font-size: 12px; font-weight: 600; color: rgba(255,255,255,.55); }
+  #credit a { color: inherit; pointer-events: auto; }
+  svg { position: absolute; width: 0; height: 0; }
+</style>
+</head>
+<body>
+<svg aria-hidden="true"><filter id="poster" color-interpolation-filters="sRGB"><feComponentTransfer>
+  <feFuncR type="discrete" tableValues="0 .1 .2 .3 .4 .5 .6 .7 .8 .9 1"/><feFuncG type="discrete" tableValues="0 .1 .2 .3 .4 .5 .6 .7 .8 .9 1"/><feFuncB type="discrete" tableValues="0 .1 .2 .3 .4 .5 .6 .7 .8 .9 1"/>
+</feComponentTransfer></filter></svg>
+<canvas id="ecran"></canvas>
+<div id="aide">MAQUETTE · <b>Espace</b> ou clic : parler / continuer · <b>Flèches</b> ou ZQSD : marcher · <b>Maj</b> : courir · <b>Échap</b> ou M : menu (équipe, sac, retour au monde 3D) · hautes herbes : combats · <b>R</b> : revoir depuis le début · <b>V</b> : aller tout de suite à la ville<span id="credit">Héros d'après « <a href="https://sketchfab.com/3d-models/trainer-red-pokemon-3d-sprite-0cb27c180a874785a835a8ef2605f7bd" target="_blank" rel="noopener">Trainer Red - Pokémon (3D Sprite)</a> » de MatiasH290, licence <a href="http://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC-BY-4.0</a> (casquette recolorée, marche ajoutée)</span></div>
+<script src="art.js?v=30bffd2a"></script>
+<script src="combat.js?v=12ab4856"></script>
+<script src="jeu.js?v=9fb45ada"></script>
+</body>
+</html>
