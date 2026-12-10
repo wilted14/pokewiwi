@@ -15,6 +15,7 @@ import { startTrainerBattle, healAll, teamOf, prepPlayer, askLearn, openRelearn 
 import { ensureBattleData, DEX, MOVES, monSize } from './combat.js';
 import { populatePatches, wilds, sparkle } from './wild.js';
 import { Sound } from './audio.js';
+import { initCeleste, goCeleste } from './celeste.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { ROOMS, buildInteriors, roomLight, animateRooms, showRooms } from './interieurs.js';
 import { loadMedieval, buildHouse, buildCastle, bake, piece } from './medieval.js';
@@ -2470,6 +2471,8 @@ const VILLAGERS = [
 ];
 for (const v of VILLAGERS) v.villager = true;
 NPC_DEFS.push(...VILLAGERS);
+// Séraphine, la messagère des Îles Célestes : elle attend au milieu de Bourg-Pépère une fois la Ligue vaincue
+NPC_DEFS.push({ id: 'seraphine', name: 'Séraphine', title: 'Messagère', look: { model: 'casual', vr: 'shino', colors: { LightBrown: '#1f2a44', LightBlue: '#1f5a48', Hair: '#f0d890' } }, at: [2.6, 226, 0], talk: talkSeraphine, when: f => !!f.ligue });
 
 
 /* ---------- conversations entre habitants (petites bulles qu'on entend en passant, voir pnj-vie.js) ----------
@@ -2756,6 +2759,36 @@ async function talkProf(npc) {
   return talk(npc, ['Le Badge Rocaille ! Bravo {nom} ! Je le savais. Enfin, je l\'espérais. Enfin, j\'avais parié contre toi, mais ne le dis à personne.']);
 }
 /** l'Archiviste du WiWiDex (labo du Prof. Fougère) : la quête des 20 Pokémon par génération */
+/* ---------- Séraphine : le départ pour les Îles Célestes (le monde 2D en pixels, js/celeste.js) ---------- */
+initCeleste({ ADV, fade, say, closeDialog, Sound, saveGame: m => X.saveGame(m), snapCam: () => X.snapCam && X.snapCam(), heightAt: (x, z) => REGION.heightFn(x, z) });
+async function talkSeraphine(npc) {
+  const p = P(), who = 'Messagère Séraphine', cel = p.adv.celeste && p.adv.celeste.team && p.adv.celeste.team.length ? p.adv.celeste : null;
+  let start = null;
+  if (cel) {   // l'aventure là-haut est déjà commencée : on y retourne
+    const lead = cel.team[0].nick || (DEX[cel.team[0].dex] || {}).name || 'Ton Pokémon';
+    await talk(npc, ['Te revoilà, {nom} ! Là-haut, ' + lead + ' t\'attend pour continuer votre aventure.'], 'wave');
+    if (await ask(who, 'Veux-tu repartir pour les {b}Îles Célestes{/b} ?', ['☁️ Oui, je pars', 'Pas encore']) !== 0) { await say(who, 'Prends ton temps : je ne bouge pas d\'ici.'); return; }
+  } else {
+    await talk(npc, ['Te voilà enfin, Maître de la Ligue. Ta victoire s\'est vue jusque tout là-haut… au-dessus des nuages.',
+      'Je viens des {b}Îles Célestes{/b}. Là-bas, rien ne ressemble à ce que tu connais : le monde y est resté comme autrefois, dessiné pixel par pixel.',
+      'Attention : choisis {b}un seul{/b} de tes Pokémon dans ton équipe. Ce sera le seul qui te restera pour commencer ton aventure dans les Îles Célestes.',
+      'Là-haut, tout repart de zéro : il sera au {b}niveau 10{/b}, et ton sac ne contiendra que quelques Potions et Poké Balls. Une toute nouvelle aventure !',
+      'Rassure-toi : ton équipe et ton sac d\'ici ne bougent pas. Tu pourras revenir quand tu voudras, depuis ton menu.']);
+    for (;;) {
+      if (await ask(who, 'Veux-tu partir pour les {b}Îles Célestes{/b} ?', ['☁️ Oui, je pars', 'Pas encore']) !== 0) { await say(who, 'Je comprends. Prends ton temps : je t\'attends ici, au milieu de Bourg-Pépère.'); return; }
+      const team = teamOf(p); if (!team.length) { await say(who, 'Il te faut au moins un Pokémon dans ton équipe pour partir.'); return; }
+      const i = await ask(who, 'Quel Pokémon emmènes-tu ? Ce sera ton seul compagnon pour commencer.', [...team.map(m => m.name + ' · N. ' + m.level + (m.shiny ? ' ✨' : '')), 'Je réfléchis encore']);
+      if (i >= team.length) continue;
+      const m = team[i];
+      if (await ask(who, '{b}' + m.name + '{/b} repartira du {b}niveau 10{/b}, et ce sera ton seul Pokémon là-haut. On y va ?', ['Oui, c\'est mon choix !', 'Je change de Pokémon']) === 0) { start = { dex: m.dex, shiny: !!m.shiny, nick: m.nick || null }; break; }
+    }
+  }
+  await talk(npc, ['Alors ne bouge plus… et laisse-toi devenir pixel.']);
+  closeDialog();
+  await goCeleste(p, npc, { start });
+}
+/** au chargement d'une partie sauvegardée dans les Îles Célestes : on y retourne directement */
+export function celesteResume(p) { const n = ADV.byId && ADV.byId.seraphine; if (n && p.adv && p.adv.celeste && p.adv.celeste.in && p.adv.celeste.team) { n.char.group.visible = true; goCeleste(p, n, { resume: true }); } }
 async function talkWiwidex(npc) {
   const p = P();
   await talk(npc, wiwidexLines(p));
@@ -3199,6 +3232,7 @@ const gazonOk = (lx, lz) => { const gk = groundKind(RX + lx, RZ + lz, REGION); i
 export function updateAdventure(dt, p) {
   if (ADV.active && p) {
     { const b6 = !!(F() && F().badge6); for (const n of ADV.npcs) if (n.ctv && !n.camHid) n.char.group.visible = b6; }   // le vendeur de CT apparaît avec le 6e badge
+    { const s = ADV.byId && ADV.byId.seraphine; if (s) s.char.group.visible = !!(F() && F().ligue); }   // Séraphine arrive dès que la Ligue est vaincue
     const area = p.island && p.island.interior ? p.island : null;
     for (const n of ADV.npcs) { const g = n.char.group.position; setCharActive(n.char, (n.room ? ROOMS[n.room] : null) === area && (area || (g.x - p.tpos.x) ** 2 + (g.z - p.tpos.z) ** 2 < (n.villager ? 140 * 140 : 230 * 230))); }
     for (const c of ADV.crowd || []) setCharActive(c, c.room === area);

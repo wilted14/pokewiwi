@@ -234,3 +234,9 @@ Montagnes de la Route Victoire et du Col (assets/montagnes/, versions allégées
   https://sketchfab.com/3d-models/peak-cliff-mountain-rock-77809d638bc74232b10c564b178a0570 (modifié : relief reprojeté sur une grille, texture refaite d'un seul tenant, modèle refermé en miroir)
 - chaine.glb / chaine.jpg — « Mountain Range 01 » par solararchitect — licence CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
   https://sketchfab.com/3d-models/mountain-range-01-6dff907d427f4c9f8d301075f8019c82 (modifié : allégé, bords fondus dans le sol)
+
+Îles Célestes, le monde en pixels (dossier iles-celestes/) :
+- Héros en pixels : d'après « Trainer Red - Pokémon (3D Sprite) » par MatiasH290 — licence CC-BY-4.0
+  https://sketchfab.com/3d-models/trainer-red-pokemon-3d-sprite-0cb27c180a874785a835a8ef2605f7bd (modifié : vues de face, de dos et de profil tirées du modèle, casquette recolorée, profil élargi, pas de marche ajoutés)
+- Habitants (iles-celestes/pnj/foret.png et eau.png) : planches « ForestNpcs » et « WaterNPCs » fournies par le créateur du jeu — auteur et licence à préciser
+- Centre Pokémon, maisons, mare, fleurs : dessinés pour le jeu

@@ -19,7 +19,8 @@ import { updateAir } from './air.js';
 import { updatePostfx, focusOn, CINE } from './postfx.js';
 import { BRUME, brumeLanding, RZ, RZ_OLD } from './aventure.js';
 import { snowPrint, snowSink } from './neige.js';
-import { ADV, REGION, groundKind, buildRegion, spawnNPCs, updateAdventure, advPrompt, advInteract, startPosition, introScene, healPlaceName, healSpot, placeStart, placeHeal, restoreRoom } from './aventure.js';
+import { CEL } from './celeste.js';
+import { celesteResume, ADV, REGION, groundKind, buildRegion, spawnNPCs, updateAdventure, advPrompt, advInteract, startPosition, introScene, healPlaceName, healSpot, placeStart, placeHeal, restoreRoom } from './aventure.js';
 import { makeChar } from './persos.js';
 import { floorAt } from './sol.js';
 import { updateCompanion, toggleCompanion, companionStatus } from './compagnon.js';
@@ -1073,6 +1074,7 @@ function virtualKey(e, act) {
 addEventListener('keydown', e => {
   if (e.target.matches && e.target.matches('input,textarea,select')) return;
   if (state !== 'play') return;
+  if (CEL.frame) { CEL.focus(); return; }   // les touches vont au monde 2D
   const act = actOf(e.code), ve = virtualKey(e, act);
   if (dialogKey(ve)) return;
   if (e.code === 'Tab') { e.preventDefault(); if (!uiBlocked()) nextPlayer(); return; }
@@ -1866,6 +1868,7 @@ addEventListener('keydown', e => {
 });
 function loop(now) {
   requestAnimationFrame(loop);
+  if (CEL.paused) { last = now; return; }   // les Îles Célestes (monde 2D) sont affichées par-dessus : le monde 3D attend
   perfWatch(now - last);
   const dt = Math.min((now - last) / 1000, 0.05); last = now; G.time += dt; G.uTime.value = G.time;
   pollPad(dt);   // manette
@@ -2057,6 +2060,7 @@ async function loadAdventure(s) {
   if (s.badPos) placeStart(p);
   if (typeof s.hour === 'number') G.hour = s.hour; dayNum = s.day || 1; G.day = dayNum; prevHour = G.hour;
   await spawnNPCs(); enterPlay(); toast(`▶ Bon retour, ${p.cfg.pseudo} !`);
+  celesteResume(p);   // partie sauvegardée dans les Îles Célestes : on y retourne
 }
 /* ---------- écran titre (vidéo) : Start lance directement la partie ---------- */
 const TITLE = { ready: false, go: null };
