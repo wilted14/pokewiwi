@@ -8,6 +8,7 @@
    ===================================================================== */
 import { THREE, camera, composer, renderer } from './core.js';
 import { DEX, MOVES } from './combat.js';
+import { BIND, setKey, resetKeys, keyName } from './touches.js';
 
 export const CEL = { open: false, paused: false, frame: null };
 let K = null;   // les outils d'aventure.js (dialogues, fondu, sauvegarde…)
@@ -66,6 +67,7 @@ function shoot(p, cam) {
 
 /* ---------- ouvrir le monde 2D, puis en revenir ---------- */
 const warn = on => { const w = document.getElementById('gpuWarn'); if (w) w.style.display = on ? '' : 'none'; };   // le message « le jeu tourne lentement » parle du monde 3D : on le cache tant qu'on est en pixels
+const quiet = () => { const S = K.Sound; if (!S) return; try { S.setMusic && S.setMusic(null); S.setAmbience && S.setAmbience(null); } catch (e) { } };   // là-haut, le monde 2D joue ses propres musiques : celle du monde 3D se tait (elle revient au retour)
 function openFrame(p, mode, photos, start) {
   return new Promise(done => {
     const f = document.createElement('iframe'); CEL.frame = f; f.id = 'celesteFrame'; f.title = 'Les Îles Célestes';
@@ -74,10 +76,12 @@ function openFrame(p, mode, photos, start) {
     window.__celeste = {
       mode, photos, state, start, species: species2d,
       volume: () => K.Sound && K.Sound.muted ? 0 : 1,
+      keys: { bind: BIND, set: setKey, reset: resetKeys, name: keyName },   // les touches choisies dans Menu → Options : les mêmes là-haut, et on peut les y changer
+      opt(k, v) { if (window.__pwOpt) window.__pwOpt(k, v); },              // volume des sons, vitesse du texte
       store(s) { p.adv.celeste = Object.assign({}, s, { in: true }); },
       save() { K.saveGame(true); },
       title() { if (confirm('Retourner à l’écran titre ? Tout ce qui n’a pas été sauvegardé sera perdu.')) location.reload(); },
-      ready() { f.style.opacity = '1'; CEL.focus(); warn(false); setTimeout(() => { if (CEL.frame === f) CEL.paused = true; }, 450); },   // le monde 3D se met en pause derrière
+      ready() { f.style.opacity = '1'; CEL.focus(); warn(false); quiet(); setTimeout(() => { if (CEL.frame === f) { CEL.paused = true; quiet(); } }, 450); },   // le monde 3D se met en pause derrière
       async back() {
         CEL.paused = false; warn(true); if (p.adv.celeste) p.adv.celeste.in = false;
         await wait(160); f.style.opacity = '0'; await wait(380); f.remove(); CEL.frame = null; window.__celeste = null; window.focus(); done();

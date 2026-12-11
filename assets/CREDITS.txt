@@ -239,4 +239,10 @@ Montagnes de la Route Victoire et du Col (assets/montagnes/, versions allégées
 - Héros en pixels : d'après « Trainer Red - Pokémon (3D Sprite) » par MatiasH290 — licence CC-BY-4.0
   https://sketchfab.com/3d-models/trainer-red-pokemon-3d-sprite-0cb27c180a874785a835a8ef2605f7bd (modifié : vues de face, de dos et de profil tirées du modèle, casquette recolorée, profil élargi, pas de marche ajoutés)
 - Habitants (iles-celestes/pnj/foret.png et eau.png) : planches « ForestNpcs » et « WaterNPCs » fournies par le créateur du jeu — auteur et licence à préciser
+- Dresseurs en combat (iles-celestes/pnj/foret-combat.png et eau-combat.png) : planches « _Trainers » des mêmes packs — auteur et licence à préciser. Max et la Team Pflicht reprennent ces dessins, recolorés par le code
+- Héros de dos en combat (iles-celestes/dresseurs/heros-dos.png) : rendu en pixels du modèle 3D du héros du jeu (voir plus haut pour le modèle)
+- Arène, Boutique, leurs intérieurs, objets et icônes : dessinés par le code du jeu (iles-celestes/art.js, combat.js)
 - Centre Pokémon, maisons, mare, fleurs : dessinés pour le jeu
+- Bâtiments extérieurs (maisons, Centre, Arène, Boutique) : redessinés par le code du jeu (iles-celestes/art.js), aucune image reprise
+- Musiques des Îles Célestes (iles-celestes/musiques/ : ville, route, Centre, Boutique, Arène, grottes, combats sauvages, dresseurs, Pflicht, champions Max et K6, Pokémon légendaires) : morceaux « Pixelaise », « Pixel Petanque », « Pixel Peace », « Grotte Pixel », « légende pixel » et « Pixel Pokémon », fournis par le créateur du jeu (faits avec Suno)
+- Thème du champion Toji, airs « un dresseur t'a vu », « victoire » et « capture », cris des Pokémon et bruitages : composés pour le jeu et joués par le code (iles-celestes/musique.js, combat.js)

@@ -2444,6 +2444,7 @@ function applyOptions() {
   Object.assign(Sound.lvl, { sfx: OPT.sfx / 90, amb: OPT.amb / 100, punch: OPT.coups / 100 }); Sound.applyLevels(); DLG.speed = OPT.text; FEEL.strength = OPT.shake;
   try { localStorage.setItem(OPT_KEY, JSON.stringify(OPT)); } catch { }
 }
+window.__pwOpt = (k, v) => { if (k === 'sfx' || k === 'text' || k === 'music') { OPT[k] = v; applyOptions(); } };   // les Îles Célestes (monde en pixels) règlent le volume des sons et la vitesse du texte par ici
 function openOptions() {
   const box = $('optList'); box.innerHTML = '';
   const slider = (label, key, min, max, step, fmtv) => { const r = el('div', 'opt-row'); r.appendChild(el('span', 'opt-lbl', label)); const i = el('input'); i.type = 'range'; i.min = min; i.max = max; i.step = step; i.value = OPT[key]; const v = el('b', 'opt-val', fmtv(OPT[key])); i.addEventListener('input', () => { OPT[key] = +i.value; v.textContent = fmtv(OPT[key]); applyOptions(); }); r.append(i, v); box.appendChild(r); };
